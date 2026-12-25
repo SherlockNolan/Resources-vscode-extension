@@ -82,6 +82,39 @@ export function hunks(diff: string) {
   }
   return result
 }
+// Keep the raw patch and its indices in the extension host. Native picker rows
+// address the same change even when a hunk contains both deletions and additions.
+export function patchChoices(diff: string) {
+  const choices: { label: string; description: string; indices: number[] }[] = []
+  for (const h of hunks(diff)) {
+    const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/.exec(h.header)
+    if (!match) throw Error(tr('Unsupported patch format'))
+    let before = Number(match[1]),
+      after = Number(match[2])
+    const indices: number[] = []
+    choices.push({
+      label: '$(diff) ' + tr('Entire Hunk') + '  −' + before + '  +' + after,
+      description: match[3].trim(),
+      indices,
+    })
+    for (const [i, line] of h.lines.entries()) {
+      const sign = line[0]
+      if (sign === '\\') continue
+      if (sign === '+' || sign === '-') {
+        const n = h.start + i + 1
+        indices.push(n)
+        choices.push({
+          label: sign === '+' ? '$(add) ' + after : '$(remove) ' + before,
+          description: line.slice(1, 301).replaceAll('$(', '\\$('),
+          indices: [n],
+        })
+      }
+      if (sign !== '+') before++
+      if (sign !== '-') after++
+    }
+  }
+  return choices
+}
 export function selectedPatch(diff: string, indices: number[], reverse: boolean) {
   const lines = diff.split('\n'),
     blocks = hunks(diff),

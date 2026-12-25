@@ -1,6 +1,10 @@
-param([ValidateSet('files','git')][string]$Suite = 'git')
+param(
+    [string]$ExtensionPath,
+    [ValidateSet('files','git')][string]$Suite = 'git'
+)
 $ErrorActionPreference = 'Stop'
 $base = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+if (!$ExtensionPath) { $ExtensionPath = $base }
 $target = Join-Path $base '.test-output'
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 $run = Join-Path $target ('host-' + [Guid]::NewGuid().ToString('N'))
@@ -13,7 +17,7 @@ $arguments = @(
     '--skip-welcome'
     '--skip-release-notes'
     '--disable-updates'
-    "--extensionDevelopmentPath=$base"
+    "--extensionDevelopmentPath=$ExtensionPath"
     "--extensionTestsPath=$base/tests/$Suite-vscode.cjs"
 )
 $quoted = $arguments | ForEach-Object { '"{0}"' -f $_ }

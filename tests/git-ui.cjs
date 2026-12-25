@@ -85,24 +85,6 @@ const detail = {
   parents: [sha(1)],
   files: files.map((f) => ({ ...f, area: 'history' })),
 }
-const diff = [
-  'diff --git a/train.py b/train.py',
-  '--- a/train.py',
-  '+++ b/train.py',
-  '@@ -100,9 +100,10 @@ def train_one_epoch():',
-  '     model.train()',
-  '     total_loss = 0.0',
-  '     for batch in loader:',
-  '-        inputs = batch["input"].to(device)',
-  '-        outputs = model(inputs)',
-  '+        with torch.cuda.amp.autocast():',
-  '+            inputs = batch["input"].to(device)',
-  '+            outputs = model(inputs)',
-  '         loss = criterion(outputs, target)',
-  '         optimizer.zero_grad()',
-  '         loss.backward()',
-  '         optimizer.step()',
-].join('\n')
 async function main() {
   await fs.mkdir(root, { recursive: true })
   const browser = await chromium.launch({
@@ -132,7 +114,7 @@ async function main() {
             '"><div id="root"></div></body></html>',
         )
         await page.evaluate(
-          ({ rows, detail, diff }) => {
+          ({ rows, detail }) => {
             window.calls = []
             window.acquireVsCodeApi = () => ({
               getState: () => ({}),
@@ -143,11 +125,10 @@ async function main() {
                 window.calls.push(m)
                 if (m.type === 'history') window.postMessage({ ...m, rows }, '*')
                 if (m.type === 'detail') window.postMessage({ ...m, detail }, '*')
-                if (m.type === 'diff') window.postMessage({ ...m, text: diff }, '*')
               },
             })
           },
-          { rows, detail, diff },
+          { rows, detail },
         )
         await page.addStyleTag({ path: 'dist/view.css' })
         await page.addScriptTag({ path: 'dist/view.js' })
@@ -160,7 +141,26 @@ async function main() {
         await page.waitForFunction(() => window.calls.some((x) => x.type === 'ready'))
         if (kind === 'git') {
           await send({ type: 'state', state })
-          await page.locator('.gplus').first().waitFor()
+          const file = (name) => page.locator('.growLine').getByRole('button', { name, exact: true })
+          await file('train.py').waitFor()
+          const requests = () =>
+            page.evaluate(() => window.calls.filter((x) => ['native', 'diff'].includes(x.type)))
+          assert.deepEqual(await requests(), [])
+          await file('train.py').click()
+          assert.deepEqual(await requests(), [
+            { type: 'native', change: detail.files[0], hash: detail.hash, base: detail.base, pinned: false },
+          ])
+          await file('data.py').dblclick()
+          assert.deepEqual((await requests()).at(-1), {
+            type: 'native',
+            change: detail.files[1],
+            hash: detail.hash,
+            base: detail.base,
+            pinned: true,
+          })
+          await send({ type: 'state', state })
+          assert.equal((await requests()).length, 3)
+          assert.equal(await page.locator('.gdiff, .gline, .gseg').count(), 0)
           assert.ok((await page.locator('.gcommitRow').count()) < 60)
           await page.getByRole('button', { name: ui('Fetch', '提取'), exact: true }).waitFor()
           const terminal = page
@@ -177,6 +177,10 @@ async function main() {
             ),
           )
           await snap('git-history')
+          await page.setViewportSize({ width: 610, height: 790 })
+          assert.ok((await page.locator('.gtop').boundingBox()).height < 50)
+          await snap('git-beside')
+          await page.setViewportSize({ width: 1290, height: 790 })
           const split = await page.locator('.gdivider').first().boundingBox()
           await page.mouse.move(split.x + 2, split.y + 42)
           await page.mouse.down()
@@ -189,10 +193,19 @@ async function main() {
             .click({ modifiers: ['Control'] })
           await page.waitForFunction(() => window.calls.some((x) => x.type === 'detail' && x.base))
           await page.getByText(ui('Working Tree Changes', '工作区更改')).click()
-          await page.locator('.gplus button').first().click()
-          await page.getByText(ui('Stage Selected Lines', '暂存选中行'), { exact: true }).click()
-          await page.waitForFunction(() =>
-            window.calls.some((x) => x.type === 'patch' && x.indices.length === 1),
+          await file('config.yaml').click()
+          assert.equal((await requests()).at(-1).change.area, 'index')
+          await page.getByTitle(ui('Unstage Hunks or Lines…', '按块或行取消暂存…')).click()
+          await file('train.py').click()
+          assert.equal((await requests()).at(-1).change.area, 'changes')
+          await page.getByTitle(ui('Stage Hunks or Lines…', '按块或行暂存…')).click()
+          assert.deepEqual(
+            await page.evaluate(() => window.calls.filter((x) => x.type === 'patch').map((x) => x.id)),
+            ['unstage', 'stage'],
+          )
+          assert.equal(
+            (await requests()).some((x) => x.type === 'diff'),
+            false,
           )
           await page.locator('textarea').fill('Enable mixed precision')
           await snap('git-worktree')

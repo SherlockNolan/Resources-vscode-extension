@@ -15,7 +15,7 @@ import { SCM, RepoTree, type Node } from './scm'
 import { Runner, checkedURL, clean } from './runner'
 import { repoKey, Repository, oid } from './repository'
 import { operate, chooseAction, remoteOf, noDirty } from './actions'
-import type { FileChange, AccountData } from './model'
+import { patchChoices, type FileChange, type AccountData } from './model'
 const prefix = 'personalResources.git.'
 const config = () => v.workspace.getConfiguration('personalResources.git')
 const settingsKey = (loc: Location) => (loc.host || 'local') + ':' + loc.path
@@ -35,7 +35,6 @@ type Tab = {
   loc: Location
   repo?: Repository
   ready?: boolean
-  diff?: { file: FileChange; text: string }
 }
 export class Git {
   readonly repos = new Map<string, Repository>()
@@ -518,7 +517,7 @@ export class Git {
         r.state.draft = this.scm.input(r)?.value ?? r.state.draft
         this.post(r, { type: 'state', state: r.state })
         this.sendAccounts()
-      } else this.post(r, { type: 'pulse' })
+      }
     })()
     this.updating.set(r, update)
     try {
@@ -699,17 +698,13 @@ export class Git {
           return reply({ group: m.group, rows: await r.extra(m.group === 'log' ? 'log' : 'module') })
         case 'detail':
           return reply({ detail: await r.detail(m.hash, m.base) })
-        case 'diff': {
-          const text = await r.diff(f, m.hash, m.base)
-          if (text.length > 4 * 1024 * 1024)
-            throw Error(tr('Diff exceeds 4 MiB. Use the native diff editor.'))
-          if (f.area !== 'history') tab.diff = { file: f, text }
-          return reply({ text })
-        }
         case 'copyHash':
           return v.env.clipboard.writeText(oid(m.hash))
         case 'native':
-          return this.scm.diff(r, f, m.hash, m.base)
+          return this.scm.diff(r, f, m.hash, m.base, {
+            pinned: m.pinned === true,
+            conflict: m.conflict,
+          })
         case 'snapshot':
           return v.window.showTextDocument(this.scm.snapshot(r, m.rev, m.file), {
             preview: true,
@@ -720,42 +715,38 @@ export class Git {
             preview: false,
             viewColumn: v.ViewColumn.Beside,
           })
-        case 'conflict': {
-          const file = m.file
-          if (!r.state.files.some((x) => x.area === 'conflicts' && x.file === file))
-            throw Error(tr('The file has no conflicts'))
-          const stages = await r.run(['ls-files', '-u', '--', file])
-          const texts = await Promise.all(
-            [1, 2, 3].map((n) => (stages.includes(' ' + n + '\t') ? r.blob(':' + n, file) : '')),
-          )
-          return reply({ texts })
-        }
-        case 'patch': {
-          const d = tab.diff
-          if (
-            !d ||
-            d.file.file !== f.file ||
-            d.file.area !== f.area ||
-            !['stage', 'unstage', 'discard'].includes(m.id)
-          )
-            throw Error(tr('The diff has changed'))
-          noDirty(r, [f.file])
-          if (m.id === 'discard')
-            await confirm(
-              tr('Discard the selected changes?'),
-              f.file + '\ngit apply --reverse -',
-              tr('Discard'),
-            )
-          await r.patch(d.file, d.text, m.indices, m.id)
-          tab.diff = undefined
-          this.filesChanged()
-          await this.refresh(r)
-          break
-        }
+        case 'patch':
+          return this.pickPatch(r, f, m.id)
         case 'action':
           return this.action(r, m)
       }
     })
+  }
+  private async pickPatch(r: Repository, f: FileChange, action: 'stage' | 'unstage' | 'discard') {
+    const file = r.state.files.find((x) => x.file === f.file && x.area === f.area && x.kind === f.kind)
+    if (!file || !['stage', 'unstage', 'discard'].includes(action)) throw Error(tr('The diff has changed'))
+    noDirty(r, [file.file])
+    const diff = await r.diff(file)
+    if (diff.length > 4 * 1024 * 1024) throw Error(tr('Diff exceeds 4 MiB. Apply changes to the whole file.'))
+    const choices = patchChoices(diff)
+    if (!choices.length) throw Error(tr('Only plain text changes are supported'))
+    const title = action === 'discard' ? tr('Discard') : action === 'stage' ? tr('Stage') : tr('Unstage')
+    const selected = await v.window.showQuickPick(choices, {
+      title: title + ' · ' + file.file,
+      placeHolder: tr('Select hunks or individual lines'),
+      canPickMany: true,
+      matchOnDescription: true,
+    })
+    if (!selected?.length) return
+    const indices = [...new Set(selected.flatMap((x) => x.indices))]
+    if (action === 'discard')
+      await confirm(tr('Discard the selected changes?'), file.file + '\ngit apply --reverse -', tr('Discard'))
+    if (this.repos.get(r.key) !== r || !this.online(r.loc.host))
+      throw Error(tr('Reopen the repository first'))
+    noDirty(r, [file.file])
+    await r.patch(file, diff, indices, action)
+    this.filesChanged()
+    await this.refresh(r)
   }
   private draft(r: Repository, text: string) {
     r.state.draft = text

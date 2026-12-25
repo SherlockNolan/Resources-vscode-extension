@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { send, Button, icon, useMessages } from '../common'
 import { graph, type Ref, type Commit, type State, type Step, type FileChange } from '../../src/git/model'
 import { remember, Split, ErrorBar } from './parts'
-import { act, request, FileList, Diff, Workspace } from './diff'
+import { act, request, FileList, FileActions, Workspace } from './diff'
 const groups = [
   ['branch', 'Local Branches', 'git-branch'],
   ['remote', 'Remote Branches', 'cloud'],
@@ -142,7 +142,7 @@ function History({
       }
     } else if (m.request === details.current && m.type === 'detail') {
       show(m.detail)
-      choose(m.detail.files[0])
+      choose(undefined)
     }
   }, false)
   function pick(hash: string, e?: React.MouseEvent) {
@@ -155,10 +155,10 @@ function History({
   }
   const from = Math.max(0, pos - 5),
     end = Math.min(rows.length, pos + count)
-  const col = { gridTemplateColumns: width + 'px minmax(190px,1fr) minmax(76px,12%) 135px 85px' }
+  const col = { '--graph-width': width + 'px' } as React.CSSProperties
   return (
     <Split vertical start={0.53} id="timeline">
-      <div className="gcol">
+      <div className="gcol gtimeline">
         <div className="growHead" style={col}>
           <span>{tr('Graph')}</span>
           <span>{tr('Message')}</span>
@@ -286,7 +286,11 @@ function History({
                 {icon('ellipsis')}
               </button>
             </div>
-            <Split id="changedFiles" start={0.26} min={135}>
+            <div className="gcol gchanged">
+              <div className="gbar">
+                <span>{tr('Changed Files ({0})', detail.files.length)}</span>
+                <FileActions change={f} hash={detail.hash} base={detail.base} />
+              </div>
               <div className="gscroll">
                 <details className="gdetails">
                   <summary>{detail.author}</summary>
@@ -294,17 +298,15 @@ function History({
                   <p>{detail.body}</p>
                   <code>{detail.hash}</code>
                 </details>
-                <div className="gbar">{tr('Changed Files ({0})', detail.files.length)}</div>
-                <FileList items={detail.files} select={choose} chosen={f} />
+                <FileList
+                  items={detail.files}
+                  select={choose}
+                  chosen={f}
+                  hash={detail.hash}
+                  base={detail.base}
+                />
               </div>
-              <Diff
-                f={f}
-                hash={detail.hash}
-                base={detail.base}
-                revision={0}
-                clear={() => choose(undefined)}
-              />
-            </Split>
+            </div>
           </>
         )}
       </div>
@@ -373,8 +375,7 @@ export function Workbench() {
     [work, working] = useState(false),
     [scope, filter] = useState<Scope>(empty),
     [query, search] = useState('')
-  const [rev, tick] = useState(0),
-    [menu, popup] = useState<Menu>(),
+  const [menu, popup] = useState<Menu>(),
     [compare, setCompare] = useState(''),
     [plan, rebase] = useState<{ base: string; steps: Step[] }>(),
     [extra, add] = useState<Record<string, Ref[]>>({})
@@ -394,9 +395,7 @@ export function Workbench() {
       off('')
       set(m.state)
       remember({ host: m.state.host, path: m.state.path })
-      tick((n) => n + 1)
     }
-    if (m.type === 'pulse' && work) tick((n) => n + 1)
     if (m.type === 'menu') act('menu')
     if (m.type === 'filterFile') go({ ...empty, file: m.file })
     if (m.type === 'extra') add((x) => ({ ...x, [m.group]: m.rows }))
@@ -509,9 +508,14 @@ export function Workbench() {
       )}
       <Split id="navigation" start={0.175} min={145}>
         <div className="gscroll gnav">
-          <button className={work ? 'gsel' : ''} onClick={() => working(true)}>
+          <button
+            className={work ? 'gsel' : ''}
+            title={tr('Working Tree Changes')}
+            onClick={() => working(true)}
+          >
             {icon('files')}
-            <span className="grow">{tr('Working Tree Changes')}</span>
+            <span className="grow gworkLong">{tr('Working Tree Changes')}</span>
+            <span className="grow gworkShort">{tr('Changes')}</span>
             <span className="gbadge">{state.files.length}</span>
           </button>
           <button className={!work && !scope.filter ? 'gsel' : ''} onClick={() => go(empty)}>
@@ -583,7 +587,7 @@ export function Workbench() {
           })}
         </div>
         {work ? (
-          <Workspace state={state} revision={rev} drafted={(draft) => set({ ...state, draft })} />
+          <Workspace state={state} drafted={(draft) => set({ ...state, draft })} />
         ) : (
           <History scope={scope} state={state} compare={compare} setCompare={setCompare} context={context} />
         )}
