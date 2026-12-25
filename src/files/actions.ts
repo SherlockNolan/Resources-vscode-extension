@@ -173,6 +173,7 @@ export class FileActions {
     const line = (loc as Entry).line
     const options: v.TextDocumentShowOptions = { preview: false }
     if (line) options.selection = new v.Range(line - 1, 0, line - 1, 0)
-    return v.commands.executeCommand('vscode.open', uri(target), options)
+    await v.commands.executeCommand('vscode.open', uri(target), options)
+    await this.tree.visited(parent(target))
   }
 }

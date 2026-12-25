@@ -1,11 +1,25 @@
 import { tr } from '../i18n'
 import * as v from 'vscode'
 import { Connections, report } from '../core/connections'
-import { basename, Storage } from './storage'
+import { basename, child, paths, Storage } from './storage'
+import { closestRoot, locationId, orderEntries, Profiles } from './profiles'
 import { uri } from './provider'
 import { Transfers } from './transfers'
 import { keyOf, type Location, type Entry, type TransferInfo } from '../types'
-export type NodeKind = 'local' | 'ssh' | 'stars' | 'connected' | 'host' | 'folder' | 'file' | 'pin' | 'root'
+export type NodeKind =
+  | 'local'
+  | 'ssh'
+  | 'stars'
+  | 'connected'
+  | 'host'
+  | 'folder'
+  | 'file'
+  | 'pin'
+  | 'root'
+  | 'recent'
+  | 'visit'
+  | 'project'
+  | 'serverGroup'
 export interface Item {
   label: string
   kind: NodeKind
@@ -13,25 +27,138 @@ export interface Item {
   parent?: Item
   host?: string
   entry?: Entry
+  profile?: string
+  branch?: string
 }
 const command = (name: string) => 'personalResources.' + name
 export const fileMime = 'application/vnd.code.tree.personalresources.files'
 export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropController<Item> {
-  private changed = new v.EventEmitter<void>()
+  private changed = new v.EventEmitter<Item | undefined>()
+  private projectsChanged = new v.EventEmitter<void>()
+  readonly profiles: Profiles
+  readonly projects: v.TreeDataProvider<Item> = {
+    getTreeItem: (item) => this.getTreeItem(item),
+    getParent: (item) => item.parent,
+    getChildren: (item) =>
+      !item || item.kind === 'serverGroup' ? this.projectItems(item) : this.getChildren(item),
+    onDidChangeTreeData: this.projectsChanged.event,
+  }
   readonly onDidChangeTreeData = this.changed.event
-  readonly dragMimeTypes = [fileMime, 'text/uri-list']
+  readonly dragMimeTypes = [fileMime, 'text/uri-list', 'application/vnd.resources.project']
   readonly dropMimeTypes = this.dragMimeTypes
   readonly groups: Item[] = [
     { label: tr('Favorites'), kind: 'stars' },
     { label: tr('Local'), kind: 'local' },
     { label: tr('SSH Servers'), kind: 'ssh' },
+    { label: tr('Recent'), kind: 'recent' },
   ]
   constructor(
     private sessions: Connections,
     private files: Storage,
     private ctx: v.ExtensionContext,
     private transfers: Transfers,
-  ) {}
+  ) {
+    this.profiles = new Profiles(ctx.globalState, ctx.workspaceState)
+  }
+  dispose() {
+    this.changed.dispose()
+    this.projectsChanged.dispose()
+  }
+  get integrated() {
+    return v.workspace.getConfiguration('personalResources.files').get('integrateInExplorer', true)
+  }
+  online(loc: Location) {
+    return !loc.host || !!this.sessions.all.get(loc.host)?.online
+  }
+  private projectItems(parent?: Item): Item[] {
+    const profile = this.profiles.active
+    const folders = this.profiles.ordered()
+    if (profile.grouped && !parent) {
+      return [...new Set(folders.map((f) => f.host))].map((host) => ({
+        kind: 'serverGroup',
+        host,
+        label: host || tr('Local'),
+        profile: profile.id,
+        branch: 'group/' + host,
+      }))
+    }
+    return folders
+      .filter((f) => !parent || parent.host === f.host)
+      .map((loc) => ({
+        label: basename(loc),
+        loc,
+        parent,
+        kind: 'project',
+        profile: profile.id,
+        branch: 'project/' + locationId(loc),
+      }))
+  }
+  private branch(item: Item) {
+    return item.branch || item.kind + '/' + (item.loc ? locationId(item.loc) : item.label)
+  }
+  private identity(item: Item) {
+    return JSON.stringify([this.branch(item), item.loc ? locationId(item.loc) : ''])
+  }
+  rememberExpansion(item: Item, expanded: boolean) {
+    if (item.profile && (!item.loc || this.online(item.loc)))
+      return this.profiles.expand(item.profile, this.identity(item), expanded)
+  }
+  private descendant(parent: Item, loc: Location, file: boolean, entry?: Entry): Item {
+    return {
+      label: basename(loc),
+      loc,
+      entry,
+      parent,
+      kind: file ? 'file' : 'folder',
+      profile: parent.profile,
+      branch: this.branch(parent),
+    }
+  }
+  // Construct only the ancestor chain. VS Code loads each visible parent on demand.
+  async target(loc: Location, file: boolean, workspace: boolean): Promise<Item | undefined> {
+    if (!this.online(loc)) return
+    let node: Item | undefined
+    if (workspace) {
+      const folder = closestRoot(this.profiles.active.roots, loc)
+      if (!folder) return
+      const group = this.profiles.active.grouped
+        ? this.projectItems().find((i) => i.host === loc.host)
+        : undefined
+      node = this.projectItems(group).find((i) => i.loc && locationId(i.loc) === locationId(folder))
+    } else {
+      const pin = closestRoot(this.pins, loc)
+      if (pin) node = { label: basename(pin), loc: pin, kind: 'pin', parent: this.groups[0] }
+      else {
+        const parent = loc.host
+          ? (await this.getChildren(this.groups[2])).find((i) => i.host === loc.host)
+          : this.groups[1]
+        if (!parent) return
+        const roots = await this.getChildren(parent)
+        const folder = closestRoot(
+          roots.flatMap((i) => (i.loc ? [i.loc] : [])),
+          loc,
+        )
+        node = roots.find((i) => i.loc === folder)
+      }
+    }
+    if (!node?.loc) return
+    const p = paths(loc),
+      relative = p.relative(node.loc.path, loc.path)
+    if (!relative) return node
+    let current = node.loc
+    const segments = relative.split(p.sep)
+    for (const [i, name] of segments.entries()) {
+      if (!this.hidden && name.startsWith('.')) return node
+      current = child(current, name)
+      node = this.descendant(node, current, file && i === segments.length - 1)
+    }
+    return node
+  }
+  async visited(folder: Location) {
+    await this.profiles.visit(folder)
+    this.changed.fire(this.groups[3])
+    if (['recent', 'frequent'].includes(this.profiles.active.order)) this.projectsChanged.fire()
+  }
   get hidden() {
     return this.ctx.globalState.get<boolean>('hidden', false)
   }
@@ -49,7 +176,8 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     this.refresh()
   }
   refresh() {
-    this.changed.fire()
+    this.changed.fire(undefined)
+    this.projectsChanged.fire()
   }
   getParent(item: Item) {
     return item.parent
@@ -57,17 +185,28 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   getTreeItem(item: Item) {
     const group = this.groups.includes(item)
     const type =
-      group && item.kind !== 'stars'
+      group && !this.integrated && (item.kind === 'local' || item.kind === 'ssh')
         ? v.TreeItemCollapsibleState.Expanded
         : ['file', 'host'].includes(item.kind)
           ? v.TreeItemCollapsibleState.None
           : v.TreeItemCollapsibleState.Collapsed
     const row = new v.TreeItem(item.label, type)
     row.contextValue = item.kind
+    if (item.loc || item.profile) row.id = JSON.stringify([item.profile || '', this.identity(item)])
+    if (
+      item.profile &&
+      type !== v.TreeItemCollapsibleState.None &&
+      this.profiles.expanded(item.profile, this.identity(item))
+    )
+      row.collapsibleState = v.TreeItemCollapsibleState.Expanded
     if (group) {
       if (item.kind === 'local') row.iconPath = new v.ThemeIcon('device-desktop')
       if (item.kind === 'stars') row.iconPath = new v.ThemeIcon('star-empty')
+      if (item.kind === 'recent') row.iconPath = new v.ThemeIcon('history')
       row.id = item.kind
+    } else if (item.kind === 'serverGroup') {
+      row.iconPath = new v.ThemeIcon(item.host ? 'server' : 'device-desktop')
+      if (item.host && !this.sessions.all.get(item.host)?.online) row.description = tr('Disconnected')
     } else if (item.host) {
       const active = this.sessions.all.get(item.host)
       row.iconPath = new v.ThemeIcon(
@@ -88,21 +227,31 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
             ? item.loc.path !== '/'
             : !/^[A-Za-z]:[\\/]$/.test(item.loc.path)
         row.iconPath = new v.ThemeIcon(home ? 'home' : 'root-folder')
-        row.id = 'root/' + keyOf(item.loc)
+      } else if (item.kind === 'project') {
+        row.iconPath = new v.ThemeIcon('root-folder')
+        if (!item.parent) {
+          const host = item.loc.host || tr('Local')
+          if (this.profiles.active.prefix) row.label = host + ' / ' + item.label
+          else row.description = host
+        }
       } else row.iconPath = new v.ThemeIcon(item.kind === 'pin' ? 'star-full' : 'folder-opened')
       row.tooltip = (item.loc.host || tr('Local')) + ' · ' + item.loc.path
-      if (item.kind === 'pin') row.description = item.loc.host || tr('Local')
+      if (item.kind === 'pin' || item.kind === 'visit') row.description = item.loc.host || tr('Local')
       if (item.kind === 'file')
         row.command = { command: command('open'), arguments: [item], title: tr('Open') }
-      if (item.kind === 'pin' && item.loc.host && !this.sessions.all.get(item.loc.host)?.online) {
+      if (['pin', 'visit', 'project'].includes(item.kind) && !this.online(item.loc)) {
         row.collapsibleState = v.TreeItemCollapsibleState.None
-        row.command = { command: command('connect'), title: tr('Connect'), arguments: [item.loc.host] }
+        row.contextValue = item.kind + 'Offline'
+        row.description = [row.description, tr('Disconnected')].filter(Boolean).join(' · ')
+        row.command = { command: command('connectFolder'), title: tr('Connect'), arguments: [item] }
       }
     }
     return row
   }
   async getChildren(parent?: Item): Promise<Item[]> {
-    if (!parent) return this.groups
+    if (!parent) return [this.groups[0], this.groups[3], this.groups[1], this.groups[2]]
+    if (parent.kind === 'recent')
+      return this.profiles.recent.map((loc) => ({ label: basename(loc), kind: 'visit', loc, parent }))
     if (parent.kind === 'ssh')
       return this.sessions.list().map((h) => {
         const connected = this.sessions.all.get(h.host)?.online
@@ -121,34 +270,45 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     if (!parent.loc) return []
     if (parent.kind === 'connected') {
       const { host, path } = parent.loc
-      return [...new Set([path, '/'])].map((dir) => ({
-        label: dir,
+      const last = this.profiles.last(host)?.path
+      return [...new Set([path, '/', ...(last ? [last] : [])])].map((dir) => ({
+        label: dir === last && dir !== path && dir !== '/' ? tr('Last folder · {0}', dir) : dir,
         loc: { host, path: dir },
         parent,
         kind: 'root',
       }))
     }
+    if (!this.online(parent.loc)) return []
     try {
-      return (await this.files.list(parent.loc, this.hidden)).map((entry) => ({
-        label: entry.name,
-        loc: entry,
-        entry,
-        parent,
-        kind: entry.directory ? 'folder' : 'file',
-      }))
+      return orderEntries(await this.files.list(parent.loc, this.hidden), this.profiles.active).map((entry) =>
+        this.descendant(parent, entry, !entry.directory, entry),
+      )
     } catch (e) {
       report(e)
       return []
     }
   }
   handleDrag(source: Item[], data: v.DataTransfer) {
+    if (source.some((s) => s.kind === 'project')) {
+      if (source.length === 1)
+        data.set('application/vnd.resources.project', new v.DataTransferItem(source[0].loc))
+      return
+    }
     const files = source.flatMap((item) => (item.loc ? [item.loc] : []))
     data.set(fileMime, new v.DataTransferItem(files))
     data.set('text/uri-list', new v.DataTransferItem(files.map((f) => uri(f).toString()).join('\r\n')))
   }
   async handleDrop(target: Item | undefined, data: v.DataTransfer) {
+    const moving = data.get('application/vnd.resources.project')?.value
+    if (moving) {
+      if (!target || target.kind === 'project') {
+        await this.profiles.move(moving, target?.loc)
+        this.projectsChanged.fire()
+      }
+      return
+    }
     const folder = target?.kind === 'file' ? target.parent?.loc : target?.loc
-    if (!folder) return
+    if (!folder || !this.online(folder)) return
     const source = data.get(fileMime)?.value
     if (Array.isArray(source)) {
       this.transfers.add(source, folder)

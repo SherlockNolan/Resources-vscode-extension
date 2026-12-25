@@ -28,7 +28,7 @@ exports.run = async function () {
     assert.ok(api)
     assert.equal(api.sessions.all.size, 0)
     await log('activated offline, aliases ' + api.sessions.aliases.length)
-    await v.commands.executeCommand('workbench.view.extension.personalResources-filesContainer')
+    await cmd('explorerFiles.focus')
     const local = await api.tree.getChildren(api.tree.groups[1])
     const aliases = await api.tree.getChildren(api.tree.groups[2])
     assert.ok(local.length)

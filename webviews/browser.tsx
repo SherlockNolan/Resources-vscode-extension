@@ -274,10 +274,10 @@ export function Browser() {
       onChange={(e) => {
         const selected = hosts.find((h) => h.host === e.target.value)
         if (!selected) {
-          if (page?.roots[0]) go(page.roots[0])
+          send('switchHost', { host: '' })
           return
         }
-        if (selected.status === 'Connected') go({ host: selected.host, path: selected.home || '/' })
+        if (selected.status === 'Connected') send('switchHost', { host: selected.host })
         else send('connect', { host: selected.host })
       }}
     >
@@ -408,6 +408,11 @@ export function Browser() {
           click={() => send('monitor')}
         />
         <span className="grow" />
+        <Button
+          name="folder-library"
+          title={tr('Add Current Folder to Resources Workspace')}
+          click={() => send('addProject')}
+        />
         <Button
           name={togglePin === 'pin' ? 'star-empty' : 'star-full'}
           title={tr('Toggle Favorite for Current Folder')}

@@ -56,13 +56,23 @@
     "views": {
       "personalResources-filesContainer": [
         {
+          "id": "personalResources.workspace",
+          "name": "%workspace.name%",
+          "icon": "resources/files.svg",
+          "when": "!config.personalResources.files.integrateInExplorer"
+        },
+        {
           "id": "personalResources.files",
           "name": "%files.name%",
-          "icon": "resources/files.svg"
+          "icon": "resources/files.svg",
+          "when": "!config.personalResources.files.integrateInExplorer"
         },
         {
           "id": "personalResources.tasks",
-          "name": "%tasks.name%"
+          "name": "%tasks.name%",
+          "icon": "resources/files.svg",
+          "when": "!config.personalResources.files.integrateInExplorer",
+          "collapsed": true
         }
       ],
       "personalResources-monitorContainer": [
@@ -92,6 +102,29 @@
           "id": "personalResources.git.repos",
           "name": "%git.repos.name%",
           "icon": "resources/git.svg"
+        }
+      ],
+      "explorer": [
+        {
+          "id": "personalResources.explorerWorkspace",
+          "name": "%explorerWorkspace.name%",
+          "icon": "resources/files.svg",
+          "when": "config.personalResources.files.integrateInExplorer",
+          "collapsed": false
+        },
+        {
+          "id": "personalResources.explorerFiles",
+          "name": "%explorerFiles.name%",
+          "icon": "resources/files.svg",
+          "when": "config.personalResources.files.integrateInExplorer",
+          "collapsed": false
+        },
+        {
+          "id": "personalResources.explorerTasks",
+          "name": "%explorerTasks.name%",
+          "icon": "resources/files.svg",
+          "when": "config.personalResources.files.integrateInExplorer",
+          "collapsed": true
         }
       ]
     },
@@ -431,48 +464,115 @@
         "title": "%git.forget.title%",
         "icon": "$(trash)",
         "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.profiles",
+        "title": "%profiles.title%",
+        "category": "Resources",
+        "icon": "$(folder-library)"
+      },
+      {
+        "command": "personalResources.newProfile",
+        "title": "%newProfile.title%",
+        "category": "Resources",
+        "icon": "$(add)"
+      },
+      {
+        "command": "personalResources.renameProfile",
+        "title": "%renameProfile.title%",
+        "category": "Resources",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "personalResources.deleteProfile",
+        "title": "%deleteProfile.title%",
+        "category": "Resources",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "personalResources.addProject",
+        "title": "%addProject.title%",
+        "category": "Resources",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "personalResources.removeProject",
+        "title": "%removeProject.title%",
+        "category": "Resources",
+        "icon": "$(remove)"
+      },
+      {
+        "command": "personalResources.sortFiles",
+        "title": "%sortFiles.title%",
+        "category": "Resources",
+        "icon": "$(list-selection)"
+      },
+      {
+        "command": "personalResources.toggleFollow",
+        "title": "%toggleFollow.title%",
+        "category": "Resources",
+        "icon": "$(target)",
+        "toggled": "config.personalResources.files.autoReveal"
+      },
+      {
+        "command": "personalResources.locateFile",
+        "title": "%locateFile.title%",
+        "category": "Resources",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "personalResources.clearRecent",
+        "title": "%clearRecent.title%",
+        "category": "Resources",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "personalResources.connectFolder",
+        "title": "%connectFolder.title%",
+        "category": "Resources",
+        "icon": "$(plug)"
       }
     ],
     "menus": {
       "view/title": [
         {
           "command": "personalResources.explore",
-          "when": "view == personalResources.files",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
           "group": "navigation@0"
         },
         {
           "command": "personalResources.connect",
-          "when": "view == personalResources.files",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
           "group": "navigation@1"
         },
         {
           "command": "personalResources.refresh",
-          "when": "view == personalResources.files",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
           "group": "navigation@2"
         },
         {
           "command": "personalResources.hidden",
-          "when": "view == personalResources.files",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
           "command": "personalResources.search",
-          "when": "view == personalResources.files",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
           "command": "personalResources.config",
-          "when": "view == personalResources.files",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
           "command": "personalResources.forward",
-          "when": "view == personalResources.files",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
           "command": "personalResources.batch",
-          "when": "view == personalResources.files",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
@@ -544,172 +644,237 @@
           "command": "personalResources.git.settings",
           "when": "view == personalResources.git.repos",
           "group": "1_git@3"
+        },
+        {
+          "command": "personalResources.profiles",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "navigation@0"
+        },
+        {
+          "command": "personalResources.addProject",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "personalResources.sortFiles",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "personalResources.toggleFollow",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "navigation@3"
+        },
+        {
+          "command": "personalResources.locateFile",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "1_workspace@0"
+        },
+        {
+          "command": "personalResources.newProfile",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "1_workspace@1"
+        },
+        {
+          "command": "personalResources.renameProfile",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "1_workspace@2"
+        },
+        {
+          "command": "personalResources.deleteProfile",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "1_workspace@3"
+        },
+        {
+          "command": "personalResources.refresh",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "2_files@1"
+        },
+        {
+          "command": "personalResources.hidden",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "group": "2_files@2"
+        },
+        {
+          "command": "personalResources.sortFiles",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "group": "1_files@1"
+        },
+        {
+          "command": "personalResources.locateFile",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "group": "1_files@2"
+        },
+        {
+          "command": "personalResources.clearRecent",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "group": "1_files@3"
         }
       ],
       "view/item/context": [
         {
           "command": "personalResources.connect",
-          "when": "view == personalResources.files && viewItem == host",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
           "group": "inline"
         },
         {
           "command": "personalResources.interactive",
-          "when": "view == personalResources.files && viewItem == host",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
           "group": "1_ssh"
         },
         {
           "command": "personalResources.monitor",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "inline@0"
         },
         {
           "command": "personalResources.terminal",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "inline@1"
         },
         {
           "command": "personalResources.forward",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "inline@2"
         },
         {
           "command": "personalResources.disconnect",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "inline@3"
         },
         {
           "command": "personalResources.monitor",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@0"
         },
         {
           "command": "personalResources.explore",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@1"
         },
         {
           "command": "personalResources.terminal",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@2"
         },
         {
           "command": "personalResources.disconnect",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@3"
         },
         {
           "command": "personalResources.addForward",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@4"
         },
         {
           "command": "personalResources.forward",
-          "when": "view == personalResources.files && (viewItem == connected || viewItem == host)",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == connected || viewItem == host)",
           "group": "1_server@4.5"
         },
         {
           "command": "personalResources.services",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@5"
         },
         {
           "command": "personalResources.cron",
-          "when": "view == personalResources.files && viewItem == connected",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@6"
         },
         {
           "command": "personalResources.explore",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
           "group": "1_open@0"
         },
         {
           "command": "personalResources.newFile",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
           "group": "1_open@1"
         },
         {
           "command": "personalResources.newFolder",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
           "group": "1_open@2"
         },
         {
           "command": "personalResources.upload",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
           "group": "1_open@3"
         },
         {
           "command": "personalResources.paste",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
           "group": "1_open@4"
         },
         {
           "command": "personalResources.terminal",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
           "group": "1_open@5"
         },
         {
           "command": "personalResources.search",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
           "group": "1_open@6"
         },
         {
           "command": "personalResources.pin",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
           "group": "1_open@7"
         },
         {
           "command": "personalResources.copy",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|file|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
           "group": "2_file@0"
         },
         {
           "command": "personalResources.cut",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|file)$/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)$/",
           "group": "2_file@1"
         },
         {
           "command": "personalResources.copyPath",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|file|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
           "group": "2_file@2"
         },
         {
           "command": "personalResources.download",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|file|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
           "group": "2_file@3"
         },
         {
           "command": "personalResources.rename",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|file)$/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)$/",
           "group": "2_file@4"
         },
         {
           "command": "personalResources.properties",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|file|root|pin)/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
           "group": "2_file@5"
         },
         {
           "command": "personalResources.delete",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|file)$/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)$/",
           "group": "2_file@6"
         },
         {
           "command": "personalResources.unpin",
-          "when": "view == personalResources.files && viewItem == pin",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem =~ /^(pin|pinOffline)$/",
           "group": "inline"
         },
         {
           "command": "personalResources.cancel",
-          "when": "view == personalResources.tasks && viewItem == running",
+          "when": "view =~ /^personalResources\\.(tasks|explorerTasks)$/ && viewItem == running",
           "group": "inline"
         },
         {
           "command": "personalResources.retry",
-          "when": "view == personalResources.tasks && viewItem == failed",
+          "when": "view =~ /^personalResources\\.(tasks|explorerTasks)$/ && viewItem == failed",
           "group": "inline"
         },
         {
           "command": "personalResources.git.open",
-          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)$/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
           "group": "1_repo@1"
         },
         {
@@ -756,6 +921,21 @@
           "command": "personalResources.git.forget",
           "when": "view == personalResources.git.repos && viewItem =~ /^git(Recent|Active)$/",
           "group": "2_repo@2"
+        },
+        {
+          "command": "personalResources.addProject",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(root|folder|pin|pinOffline|visit|visitOffline)$/",
+          "group": "1_open@8"
+        },
+        {
+          "command": "personalResources.removeProject",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && viewItem =~ /^(project|projectOffline)$/",
+          "group": "1_open@8"
+        },
+        {
+          "command": "personalResources.clearRecent",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == recent",
+          "group": "1_files"
         }
       ],
       "commandPalette": [
@@ -890,6 +1070,14 @@
         {
           "command": "personalResources.git.forget",
           "when": "false"
+        },
+        {
+          "command": "personalResources.removeProject",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.connectFolder",
+          "when": "false"
         }
       ],
       "explorer/context": [
@@ -897,6 +1085,11 @@
           "command": "personalResources.git.open",
           "when": "explorerResourceIsFolder && resourceScheme == file",
           "group": "1_repo@1"
+        },
+        {
+          "command": "personalResources.addProject",
+          "when": "explorerResourceIsFolder && (resourceScheme == file || resourceScheme == resources-ssh)",
+          "group": "1_repo@2"
         }
       ],
       "scm/repository": [
@@ -1003,38 +1196,100 @@
           "when": "scmProvider == resourcesGit && scmResourceGroup == conflicts",
           "group": "inline@1"
         }
+      ],
+      "editor/title/context": [
+        {
+          "command": "personalResources.locateFile",
+          "when": "resourceScheme == file || resourceScheme == resources-ssh",
+          "group": "navigation@8"
+        }
       ]
     },
     "keybindings": [
       {
         "command": "personalResources.copy",
         "key": "ctrl+c",
-        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "workspace"
+        }
+      },
+      {
+        "command": "personalResources.copy",
+        "key": "ctrl+c",
+        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "files"
+        }
       },
       {
         "command": "personalResources.paste",
         "key": "ctrl+v",
-        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "workspace"
+        }
+      },
+      {
+        "command": "personalResources.paste",
+        "key": "ctrl+v",
+        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "files"
+        }
       },
       {
         "command": "personalResources.cut",
         "key": "ctrl+x",
-        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "workspace"
+        }
+      },
+      {
+        "command": "personalResources.cut",
+        "key": "ctrl+x",
+        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "files"
+        }
       },
       {
         "command": "personalResources.rename",
         "key": "f2",
-        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "workspace"
+        }
+      },
+      {
+        "command": "personalResources.rename",
+        "key": "f2",
+        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "files"
+        }
       },
       {
         "command": "personalResources.delete",
         "key": "delete",
-        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "workspace"
+        }
+      },
+      {
+        "command": "personalResources.delete",
+        "key": "delete",
+        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "files"
+        }
       },
       {
         "command": "personalResources.refresh",
         "key": "f5",
-        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && listFocus && !inputFocus"
       }
     ],
     "configuration": {
@@ -1142,9 +1397,31 @@
             "server"
           ],
           "markdownDescription": "%git.authorization.markdownDescription%"
+        },
+        "personalResources.files.integrateInExplorer": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%files.integrateInExplorer.description%"
+        },
+        "personalResources.files.autoReveal": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "%files.autoReveal.description%"
         }
       }
-    }
+    },
+    "viewsWelcome": [
+      {
+        "view": "personalResources.workspace",
+        "contents": "%workspace.welcome%"
+      },
+      {
+        "view": "personalResources.explorerWorkspace",
+        "contents": "%workspace.welcome%"
+      }
+    ]
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -1152,7 +1429,8 @@
     "test": "node --test --test-concurrency=1 tests/*.test.cjs",
     "test:ui": "node tests/webviews.cjs && node tests/git-ui.cjs && node tests/tunnels-ui.cjs",
     "package": "pnpm run build && node scripts/package.mjs",
-    "test:git-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1"
+    "test:git-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1",
+    "test:files-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1 -Suite files"
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.40",

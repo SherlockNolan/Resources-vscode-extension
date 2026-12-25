@@ -7,7 +7,8 @@ import { Connections, report, safely, settings } from './core/connections'
 import { configPath, message, Session } from './core/ssh'
 import { cudaExportCommand } from './core/cuda'
 import { Storage, basename, parent } from './files/storage'
-import { Tree, TaskTree, Item } from './files/tree'
+import { Tree, Item } from './files/tree'
+import { FilesSidebar } from './files/sidebar'
 import { RemoteFiles, scheme } from './files/provider'
 import { Transfers } from './files/transfers'
 import { FileActions } from './files/actions'
@@ -87,13 +88,6 @@ export async function activate(ctx: v.ExtensionContext) {
     return pick?.id ?? 'Cancel'
   })
   const tree = new Tree(sessions, storage, ctx, transfers)
-  const filesView = v.window.createTreeView(id + 'files', {
-    treeDataProvider: tree,
-    canSelectMany: true,
-    dragAndDropController: tree,
-    showCollapseAll: true,
-  })
-  const tasksView = v.window.createTreeView(id + 'tasks', { treeDataProvider: new TaskTree(transfers) })
   const provider = new RemoteFiles(storage, () => sessions.online().map((s) => s.host), refresh)
   const ops = new Operations(sessions, ctx)
   const tunnelPanel = new TunnelPanel(ctx, sessions, render, () => {
@@ -105,8 +99,6 @@ export async function activate(ctx: v.ExtensionContext) {
   status.command = id + 'monitor'
   ctx.subscriptions.push(
     sessions,
-    filesView,
-    tasksView,
     status,
     v.workspace.registerFileSystemProvider(scheme, provider, { isCaseSensitive: true }),
   )
@@ -120,6 +112,16 @@ export async function activate(ctx: v.ExtensionContext) {
         }
       }),
     )
+  const sidebar = new FilesSidebar(
+    ctx,
+    tree,
+    provider,
+    sessions,
+    storage,
+    transfers,
+    () => [...tabs].find((tab) => tab.panel.active && tab.ready)?.folder,
+    register,
+  )
   const selectHost = (arg?: Item | string) => (typeof arg === 'string' ? arg : arg?.host || arg?.loc?.host)
   const current = async (arg?: Item | string) => {
     const alias = selectHost(arg) || (await sessions.choose())
@@ -139,7 +141,7 @@ export async function activate(ctx: v.ExtensionContext) {
     for (const tab of tabs) if (tab.ready && tab.panel.visible) safely(loadTab(tab, 'refresh'))
   }
   let drives: ReturnType<Storage['roots']> | undefined
-  async function loadTab(tab: Tab, reason: string, next?: Location, query?: Tab['search']) {
+  async function loadTab(tab: Tab, reason: string, next?: Location, query?: Tab['search'], remember = true) {
     const loc = validate(next || tab.folder)
     const serial = ++tab.serial
     tab.address.clear()
@@ -173,6 +175,10 @@ export async function activate(ctx: v.ExtensionContext) {
         tasks: transfers.items.slice(0, 30),
       }
       await web.postMessage({ type: 'files', page, reason })
+      if (serial === tab.serial && tab.panel.active) {
+        if (remember && reason !== 'refresh' && reason !== 'search') safely(sidebar.visit(loc))
+        else sidebar.schedule()
+      }
     } catch (error) {
       if (serial === tab.serial)
         void web.postMessage({
@@ -181,7 +187,7 @@ export async function activate(ctx: v.ExtensionContext) {
         })
     }
   }
-  function bindTab(panel: v.WebviewPanel, folder: Location, search = false) {
+  function bindTab(panel: v.WebviewPanel, folder: Location, search = false, restored = false) {
     const address = new AddressBar(storage)
     const tab: Tab = { panel, folder, serial: 0, ready: false, address }
     tabs.add(tab)
@@ -191,6 +197,7 @@ export async function activate(ctx: v.ExtensionContext) {
       tabs.delete(tab)
     })
     panel.onDidChangeViewState(() => {
+      if (panel.active && tab.ready) sidebar.schedule()
       if (panel.visible && tab.ready) safely(loadTab(tab, 'refresh'))
     })
     const web = panel.webview
@@ -200,11 +207,14 @@ export async function activate(ctx: v.ExtensionContext) {
           switch (m.type) {
             case 'ready':
               tab.ready = true
-              await loadTab(tab, 'initial')
+              await loadTab(tab, 'initial', undefined, undefined, !restored)
               if (search) void web.postMessage({ type: 'focusSearch' })
               break
             case 'git':
               await git.open(tab.folder)
+              break
+            case 'addProject':
+              await sidebar.add([tab.folder])
               break
             case 'monitor':
               showMonitor(tab.folder.host, true)
@@ -264,14 +274,22 @@ export async function activate(ctx: v.ExtensionContext) {
             case 'abort':
               tab.abort?.abort()
               break
+            case 'switchHost':
             case 'connect': {
-              const s = await sessions.connect(m.host)
-              if (s)
-                await loadTab(
-                  tab,
-                  'push',
-                  s.host === tab.folder.host ? tab.folder : { host: s.host, path: s.home },
-                )
+              const s = m.host
+                ? m.type === 'connect'
+                  ? await sessions.connect(m.host)
+                  : sessions.get(m.host)
+                : undefined
+              if (m.host && !s) break
+              const host = s?.host || ''
+              let target = s ? { host, path: s.home } : localHome
+              if (host === tab.folder.host) target = tab.folder
+              else {
+                const last = tree.profiles.last(host)
+                if (last && (await storage.stat(last, true).catch(() => undefined))?.directory) target = last
+              }
+              await loadTab(tab, 'push', target)
               break
             }
             case 'preview': {
@@ -487,7 +505,7 @@ export async function activate(ctx: v.ExtensionContext) {
     ),
     v.window.registerWebviewPanelSerializer(id + 'browser', {
       deserializeWebviewPanel: async (p, state) =>
-        bindTab(p, (state as { folder?: Location })?.folder || localHome),
+        bindTab(p, (state as { folder?: Location })?.folder || localHome, false, true),
     }),
     v.window.registerWebviewPanelSerializer(id + 'metrics', {
       deserializeWebviewPanel: async (p, state) => bindBoard(p, (state as { host?: string })?.host),
@@ -499,6 +517,7 @@ export async function activate(ctx: v.ExtensionContext) {
     }),
     sessions.onChange((host) => {
       tree.refresh()
+      sidebar.schedule()
       for (const board of boards) send(board)
       indicators()
       for (const tab of tabs)
@@ -515,7 +534,6 @@ export async function activate(ctx: v.ExtensionContext) {
   )
   transfers.on('refresh', refresh)
   transfers.on('change', () => {
-    filesView.badge = transfers.active ? { value: transfers.active, tooltip: tr('Transfers') } : undefined
     for (const tab of tabs)
       if (tab.panel.visible)
         void tab.panel.webview.postMessage({ type: 'tasks', tasks: transfers.items.slice(0, 30) })
@@ -582,8 +600,11 @@ export async function activate(ctx: v.ExtensionContext) {
     'reveal',
   ]
   for (const action of fileActions)
-    register(action, async (arg?: Item, multi?: Item[]) => {
-      const item = arg || filesView.selection[0]
+    register(action, async (arg?: Item | { filesPane: 'workspace' | 'files' }, multi?: Item[]) => {
+      const selection = arg && 'filesPane' in arg ? sidebar[arg.filesPane].selection : sidebar.selection
+      const clicked = arg && 'kind' in arg ? arg : undefined
+      const item = clicked || selection[0]
+      if (arg && 'filesPane' in arg && !item?.loc) return
       const loc = item?.loc || localHome
       if (
         action === 'terminal' &&
@@ -595,7 +616,7 @@ export async function activate(ctx: v.ExtensionContext) {
         if (s?.online) return ops.terminal({ host: s.host, path: s.home }, s.mode === 'windows')
       }
       const folder = item?.kind === 'file' ? parent(loc) : loc
-      const chosen = multi?.length ? multi : arg ? [arg] : filesView.selection
+      const chosen = multi?.length ? multi : clicked ? [clicked] : selection
       const items = chosen.flatMap((n) => (n.loc ? [n.loc] : []))
       if (
         ['cut', 'delete', 'rename'].includes(action) &&
@@ -606,5 +627,17 @@ export async function activate(ctx: v.ExtensionContext) {
     })
   await sessions.load()
   if (ctx.extensionMode === v.ExtensionMode.Test)
-    return { sessions, tabs, boards, storage, tree, provider, filesView, git }
+    return {
+      sessions,
+      tabs,
+      boards,
+      storage,
+      tree,
+      provider,
+      get filesView() {
+        return sidebar.files
+      },
+      sidebar,
+      git,
+    }
 }

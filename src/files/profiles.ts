@@ -1,0 +1,199 @@
+import type { Memento } from 'vscode'
+import { randomUUID } from 'node:crypto'
+import { displayLanguage, tr } from '../i18n'
+import { contains, paths } from './storage'
+import type { Entry, Location } from '../types'
+
+export type ProjectOrder = 'manual' | 'name' | 'recent' | 'frequent'
+export type FileOrder = 'name' | 'mtime' | 'type' | 'size'
+export interface Profile {
+  id: string
+  name: string
+  roots: Location[]
+  grouped: boolean
+  prefix: boolean
+  order: ProjectOrder
+  field: FileOrder
+  descending: boolean
+}
+interface Visit extends Location {
+  time: number
+  count: number
+}
+
+function fresh(id: string, name: string): Profile {
+  return {
+    id,
+    name,
+    roots: [],
+    grouped: false,
+    prefix: false,
+    order: 'manual',
+    field: 'name',
+    descending: false,
+  }
+}
+export function canonical(loc: Location): Location {
+  const p = paths(loc)
+  const path = p.resolve(loc.path)
+  return { host: loc.host, path }
+}
+export function locationId(loc: Location) {
+  const { host, path } = canonical(loc)
+  return JSON.stringify([host, !host && process.platform === 'win32' ? path.toLowerCase() : path])
+}
+export function closestRoot(roots: Location[], target: Location) {
+  return roots.filter((r) => contains(r, target)).sort((a, b) => b.path.length - a.path.length)[0]
+}
+function collator() {
+  return new Intl.Collator(displayLanguage(), { numeric: true, sensitivity: 'base' })
+}
+export function orderEntries(files: Entry[], profile: Profile) {
+  const { field, descending } = profile
+  const { compare } = collator()
+  const type = (e: Entry) => (e.directory ? '' : paths(e).extname(e.name))
+  return files.sort((a, b) => {
+    if (a.directory !== b.directory) return a.directory ? -1 : 1
+    const delta =
+      field === 'type'
+        ? compare(type(a), type(b))
+        : field === 'name'
+          ? compare(a.name, b.name)
+          : a[field] - b[field]
+    return (descending ? -delta : delta) || compare(a.name, b.name)
+  })
+}
+
+const listKey = 'files.profiles'
+const selectedKey = 'files.activeProfile'
+const visitsKey = 'files.recent'
+const lastKey = 'files.lastFolders'
+export class Profiles {
+  constructor(
+    private global: Memento,
+    private workspace: Memento,
+  ) {}
+  get all() {
+    return this.global.get<Profile[]>(listKey, [fresh('default', '')])
+  }
+  title(p = this.active) {
+    return p.name || tr('Default')
+  }
+  get active() {
+    const list = this.all
+    const id = this.workspace.get<string>(selectedKey) || this.global.get<string>(selectedKey)
+    return list.find((p) => p.id === id) || list[0]
+  }
+  async select(id: string) {
+    if (!this.all.some((p) => p.id === id)) return
+    await Promise.all([this.workspace.update(selectedKey, id), this.global.update(selectedKey, id)])
+  }
+  async create(name: string) {
+    const next = fresh(randomUUID(), name)
+    await this.global.update(listKey, [...this.all, next])
+    await this.select(next.id)
+  }
+  async remove() {
+    const id = this.active.id
+    const rest = this.all.filter((p) => p.id !== id)
+    if (!rest.length) return
+    await this.global.update(listKey, rest)
+    await this.global.update('files.expanded.' + id, undefined)
+    await this.select(rest[0].id)
+  }
+  async update(change: Partial<Omit<Profile, 'id'>>) {
+    const id = this.active.id
+    await this.global.update(
+      listKey,
+      this.all.map((p) => (p.id === id ? { ...p, ...change } : p)),
+    )
+  }
+  async add(folders: Location[]) {
+    const roots = new Map(this.active.roots.map((r) => [locationId(r), r]))
+    for (const loc of folders) roots.set(locationId(loc), canonical(loc))
+    await this.update({ roots: [...roots.values()] })
+  }
+  async forget(folders: Location[]) {
+    const ids = new Set(folders.map(locationId))
+    await this.update({ roots: this.active.roots.filter((r) => !ids.has(locationId(r))) })
+  }
+  async move(source: Location, target?: Location) {
+    const roots = this.ordered()
+    const from = roots.findIndex((r) => locationId(r) === locationId(source))
+    const to = target ? roots.findIndex((r) => locationId(r) === locationId(target)) : roots.length - 1
+    if (from < 0 || to < 0 || from === to) return
+    if (this.active.grouped && target && target.host !== source.host) return
+    roots.splice(to, 0, ...roots.splice(from, 1))
+    await this.update({ roots, order: 'manual' })
+  }
+  private get stats() {
+    return this.global.get<Visit[]>('files.usage', [])
+  }
+  ordered() {
+    const p = this.active
+    const { compare } = collator()
+    const by = new Map(this.stats.map((v) => [locationId(v), v]))
+    const rank = (r: Location) => by.get(locationId(r))?.[p.order === 'recent' ? 'time' : 'count'] || 0
+    return [...p.roots].sort((a, b) =>
+      p.order === 'manual'
+        ? 0
+        : p.order === 'name'
+          ? compare(paths(a).basename(a.path), paths(b).basename(b.path))
+          : rank(b) - rank(a),
+    )
+  }
+  get recent() {
+    return this.global.get<Location[]>(visitsKey, [])
+  }
+  last(host: string) {
+    return this.global.get<Location[]>(lastKey, []).find((l) => l.host === host)
+  }
+  async clearRecent() {
+    await Promise.all([
+      this.global.update(visitsKey, []),
+      this.global.update(lastKey, []),
+      this.global.update('files.usage', []),
+    ])
+  }
+  // Count deliberate navigation only. Tree reveals and background refreshes never update recents.
+  async visit(folder: Location) {
+    const loc = canonical(folder)
+    const project = closestRoot(this.active.roots, loc)
+    const writes = [
+      this.global.update(
+        visitsKey,
+        [loc, ...this.recent.filter((r) => locationId(r) !== locationId(loc))].slice(0, 30),
+      ),
+      this.global.update(lastKey, [
+        loc,
+        ...this.global.get<Location[]>(lastKey, []).filter((r) => r.host !== loc.host),
+      ]),
+    ]
+    if (project) {
+      const stats = this.stats
+      const key = locationId(project)
+      const count = (stats.find((v) => locationId(v) === key)?.count || 0) + 1
+      writes.push(
+        this.global.update(
+          'files.usage',
+          [{ ...project, time: Date.now(), count }, ...stats.filter((v) => locationId(v) !== key)].slice(
+            0,
+            500,
+          ),
+        ),
+      )
+    }
+    await Promise.all(writes)
+  }
+  expanded(profile: string, key: string) {
+    return this.global.get<string[]>('files.expanded.' + profile, []).includes(key)
+  }
+  async expand(profile: string, key: string, open: boolean) {
+    const name = 'files.expanded.' + profile
+    const keys = new Set(this.global.get<string[]>(name, []))
+    if (keys.has(key) === open) return
+    if (open) keys.add(key)
+    else keys.delete(key)
+    await this.global.update(name, [...keys].slice(-500))
+  }
+}

@@ -101,6 +101,12 @@ async function test() {
         }
         await send({ type: 'files', page: body, reason: 'initial' })
         await page.locator('.item').first().waitFor()
+        await page
+          .getByRole('button', {
+            name: label('Add Current Folder to Resources Workspace', '将当前文件夹添加到 Resources 工作区'),
+          })
+          .click()
+        assert.ok(await page.evaluate(() => window.calls.some((m) => m.type === 'addProject')))
         await page.getByText('config.yaml', { exact: true }).click()
         await page.keyboard.press('Control+c')
         await page.keyboard.press('Control+v')
