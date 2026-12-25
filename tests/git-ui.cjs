@@ -163,6 +163,13 @@ async function main() {
           await page.locator('.gplus').first().waitFor()
           assert.ok((await page.locator('.gcommitRow').count()) < 60)
           await page.getByRole('button', { name: ui('Fetch', '提取'), exact: true }).waitFor()
+          const terminal = page
+            .locator('.gtop')
+            .getByRole('button', { name: ui('Open Terminal', '打开终端'), exact: true })
+          await terminal.click()
+          assert.deepEqual(await page.evaluate(() => window.calls.filter((m) => m.type === 'action')), [
+            { type: 'action', id: 'terminal' },
+          ])
           const stamp = new Date(rows[0].time * 1000)
           assert.ok(
             (await page.locator('.gcommitRow').first().innerText()).includes(
@@ -203,8 +210,10 @@ async function main() {
           await send({ type: 'rebased' })
           await page.setViewportSize({ width: 720, height: 600 })
           await snap('git-small')
+          assert.ok(await terminal.isVisible())
           await send({ type: 'offline', loc })
           await page.getByText(ui('Connect to Server', '连接服务器')).waitFor()
+          assert.equal(await terminal.count(), 0)
           assert.ok(await page.evaluate(() => !window.calls.some((m) => m.type === 'connect')))
         } else if (kind === 'gitActivity') {
           const tasks = [

@@ -484,6 +484,7 @@ export function Workbench() {
           <Button name="search" title={tr('Search')} click={() => go({ ...scope, query })} />
         </div>
         <Button name="refresh" title={tr('Refresh')} click={() => send('refresh')} />
+        <Button name="terminal" title={tr('Open Terminal')} click={() => act('terminal')} />
         <Button name="pulse" title={tr('Git Activity')} click={() => act('activities')} />
         <Button name="ellipsis" title={tr('More Git Actions')} click={() => act('menu')} />
       </div>
