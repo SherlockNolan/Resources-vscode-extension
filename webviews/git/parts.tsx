@@ -1,3 +1,4 @@
+import { tr, displayLanguage } from '../../src/i18n'
 import React, { useEffect, useRef, useState } from 'react'
 import { send, saved, persist, Button, icon, useMessages } from '../common'
 import type { AccountData, Activity } from '../../src/git/model'
@@ -52,7 +53,7 @@ export function Split({
         role="separator"
         tabIndex={0}
         aria-orientation={vertical ? 'horizontal' : 'vertical'}
-        title="拖动调整大小 · 双击恢复布局"
+        title={tr('Drag to resize · Double-click to reset')}
         onDoubleClick={() => apply(start)}
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) e.currentTarget.setPointerCapture(e.pointerId)
@@ -71,10 +72,10 @@ export function Split({
             )
         }}
       >
-        <button title="折叠或展开前一栏" onClick={() => apply(frac === 0 ? start : 0)}>
+        <button title={tr('Toggle First Pane')} onClick={() => apply(frac === 0 ? start : 0)}>
           {icon('chevron-' + (vertical ? (frac ? 'up' : 'down') : frac ? 'left' : 'right'))}
         </button>
-        <button title="折叠或展开后一栏" onClick={() => apply(frac === 0.996 ? start : 0.996)}>
+        <button title={tr('Toggle Second Pane')} onClick={() => apply(frac === 0.996 ? start : 0.996)}>
           {icon(
             'chevron-' + (vertical ? (frac === 0.996 ? 'up' : 'down') : frac === 0.996 ? 'left' : 'right'),
           )}
@@ -90,11 +91,11 @@ export function ErrorBar({ error, clear }: { error: string; clear: () => void })
   return error ? (
     <div className="gerror row">
       <span>{error}</span>
-      <Button name="close" title="关闭" click={clear} />
+      <Button name="close" title={tr('Close')} click={clear} />
     </div>
   ) : null
 }
-const host = (x: Activity) => x.host || '本机'
+const host = (x: Activity) => x.host || tr('Local')
 const name = (x: Activity) => x.path.split(/[\\/]/).pop() || x.path
 const seconds = (ms: number) =>
   ms < 1000
@@ -104,13 +105,13 @@ const seconds = (ms: number) =>
       : Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0')
 const status = (x: Activity) =>
   ({
-    排队中: 'clock',
-    成功: 'pass',
-    运行中: 'loading codicon-modifier-spin',
-    等待授权: 'key',
-    已取消: 'circle-slash',
-    失败: 'error',
-    结果未知: 'question',
+    'In Queue': 'clock',
+    Succeeded: 'pass',
+    Running: 'loading codicon-modifier-spin',
+    'Waiting for authorization': 'key',
+    Canceled: 'circle-slash',
+    Failed: 'error',
+    'Result unknown': 'question',
   })[x.status]
 export function Activities() {
   const [tasks, set] = useState<Activity[]>([]),
@@ -139,7 +140,7 @@ export function Activities() {
   const rows = filtered[filter],
     t =
       rows.find((x) => x.id === id) ||
-      rows.find((x) => x.status === '运行中') ||
+      rows.find((x) => x.status === 'Running') ||
       rows.find((x) => !x.ended) ||
       rows[0]
   useEffect(() => {
@@ -153,23 +154,23 @@ export function Activities() {
     <div className="git gcol">
       <ErrorBar error={err} clear={() => error('')} />
       <div className="gbar">
-        <strong>Git 活动</strong>
+        <strong>{tr('Git Activity')}</strong>
         <span className="gbadge">{tasks.filter((x) => !x.ended).length}</span>
         <select
-          aria-label="服务器"
+          aria-label={tr('Server')}
           value={server}
           onChange={(e) => {
             chooseHost(e.target.value)
             chooseRepo('')
           }}
         >
-          <option value="">全部服务器</option>
+          <option value="">{tr('All Servers')}</option>
           {[...new Set(tasks.map(host))].map((h) => (
             <option key={h}>{h}</option>
           ))}
         </select>
-        <select aria-label="仓库" value={repo} onChange={(e) => chooseRepo(e.target.value)}>
-          <option value="">全部仓库</option>
+        <select aria-label={tr('Repository')} value={repo} onChange={(e) => chooseRepo(e.target.value)}>
+          <option value="">{tr('All Repositories')}</option>
           {[...new Map(subset.map((x) => [JSON.stringify([x.host, x.path]), x]))].map(([k, x]) => (
             <option key={k} value={k}>
               {host(x)} · {x.path}
@@ -180,7 +181,7 @@ export function Activities() {
       <Split id="activity" start={0.32} min={185}>
         <div className="gcol">
           <div className="gtabs">
-            {['全部', '用户', '后台'].map((s, i) => (
+            {[tr('All'), tr('User'), tr('Background')].map((s, i) => (
               <button key={s} className={filter === i ? 'on' : ''} onClick={() => scope(i)}>
                 {s} <small>{filtered[i].length}</small>
               </button>
@@ -201,13 +202,13 @@ export function Activities() {
                 <div className="grow">
                   <b>{x.label}</b>
                   <small>
-                    {name(x)} · {host(x)}　{x.background ? '后台' : '用户'}
+                    {name(x)} · {host(x)}　{x.background ? tr('Background') : tr('User')}
                   </small>
                 </div>
-                <small>{x.status === '排队中' ? x.status : duration(x)}</small>
+                <small>{x.status === 'In Queue' ? tr(x.status) : duration(x)}</small>
               </button>
             ))}
-            {!rows.length && <div className="center">暂无活动</div>}
+            {!rows.length && <div className="center">{tr('No Activities')}</div>}
           </div>
         </div>
         {t ? (
@@ -215,26 +216,30 @@ export function Activities() {
             <div className="row gflow">
               <span data-state={t.status}>{icon(status(t))}</span>
               <b className="grow">
-                {t.label}　<small>{t.background ? '后台' : '用户'}</small>
+                {t.label}　<small>{t.background ? tr('Background') : tr('User')}</small>
               </b>
               <Button
                 name="copy"
-                title="复制命令"
-                label="复制命令"
+                title={tr('Copy Command')}
+                label={tr('Copy Command')}
                 click={() => send('copy', { id: t.id })}
               />
-              <Button name="terminal" title="打开对应终端" click={() => send('terminal', { id: t.id })} />
+              <Button
+                name="terminal"
+                title={tr('Open Terminal Here')}
+                click={() => send('terminal', { id: t.id })}
+              />
               {!t.ended ? (
                 <button className="primary" onClick={() => send('cancel', { id: t.id })}>
-                  取消任务
+                  {tr('Cancel Task')}
                 </button>
               ) : (
                 t.retry &&
-                t.status !== '成功' && (
+                t.status !== 'Succeeded' && (
                   <Button
                     name="refresh"
-                    title="重试"
-                    label="重试"
+                    title={tr('Retry')}
+                    label={tr('Retry')}
                     click={() => send('retry', { id: t.id })}
                   />
                 )
@@ -246,21 +251,28 @@ export function Activities() {
               {t.path}
             </div>
             <div className="gmeta">
-              {t.status}　{new Date(t.started || t.queued).toLocaleTimeString()}　{duration(t)}　
-              {t.code != null ? '退出码 ' + t.code : ''}
+              {tr(t.status)}　{new Date(t.started || t.queued).toLocaleTimeString(displayLanguage())}　
+              {duration(t)}　{t.code != null ? tr('Exit code {0}', t.code) : ''}
             </div>
-            {t.status === '运行中' && now - t.last >= t.stall * 1000 && (
+            {t.status === 'Running' && now - t.last >= t.stall * 1000 && (
               <div className="gwarn">
-                {icon('warning')} 已连续 {Math.floor((now - t.last) / 1000)}{' '}
-                秒无新输出，请检查网络、代理或认证
+                {icon('warning')}{' '}
+                {tr(
+                  'No new output for {0} seconds. Check the network, proxy or authentication.',
+                  Math.floor((now - t.last) / 1000),
+                )}
               </div>
             )}
-            {t.status === '结果未知' && (
-              <div className="gwarn">请检查仓库和远端状态后再操作。此次写入不会自动重放。</div>
+            {t.status === 'Result unknown' && (
+              <div className="gwarn">
+                {tr(
+                  'Check the repository and remote before continuing. This write will not be replayed automatically.',
+                )}
+              </div>
             )}
-            <strong>命令</strong>
+            <strong>{tr('Command')}</strong>
             <code className="gcmd">{t.command}</code>
-            <strong>{t.ended ? '执行结果' : '实时输出'}</strong>
+            <strong>{t.ended ? tr('Result') : tr('Live Output')}</strong>
             <pre
               ref={pre}
               onScroll={(e) => {
@@ -269,11 +281,14 @@ export function Activities() {
               }}
               className="goutput"
             >
-              {(t.output || '').replace(/\r(?!\n)/g, '\n') || (t.ended ? t.status : '等待输出…')}
+              {(t.output || '').replace(/\r(?!\n)/g, '\n') ||
+                (t.ended ? tr(t.status) : tr('Waiting for output…'))}
             </pre>
           </div>
         ) : (
-          <div className="center">{icon('git-branch')} 尚未选择活动</div>
+          <div className="center">
+            {icon('git-branch')} {tr('No Selected Activity')}
+          </div>
         )}
       </Split>
     </div>
@@ -287,23 +302,30 @@ export function AccountsPage() {
     if (m.type === 'accounts') set(m.data)
     if (m.type === 'error') error(m.message)
   })
-  const hosts = [...new Set([...data.repos, ...data.bindings].map((x) => x.host || '本机'))]
+  const hosts = [...new Set([...data.repos, ...data.bindings].map((x) => x.host || tr('Local')))]
   return (
     <div className="git gaccounts">
       <div className="gaccountPage">
         <div className="row">
-          <h2 className="grow">Git 账号与授权</h2>
-          <Button name="settings-gear" title="Git 设置" label="Git 设置" click={() => send('settings')} />
+          <h2 className="grow">{tr('Git Accounts and Access')}</h2>
+          <Button
+            name="settings-gear"
+            title={tr('Git Settings')}
+            label={tr('Git Settings')}
+            click={() => send('settings')}
+          />
         </div>
         <ErrorBar error={err} clear={() => error('')} />
         <div className="gwarn">
-          {icon('shield')} 仅向可信服务器授权。远端进程在任务期间可能访问 HTTPS 令牌或借助转发的 SSH
-          代理签名。撤销绑定后，已泄露的令牌仍需在托管平台撤销。
+          {icon('shield')}{' '}
+          {tr(
+            'Only authorize trusted servers. Remote processes may access HTTPS tokens or use the forwarded SSH agent during the task. Revoke any exposed token at the hosting provider.',
+          )}
         </div>
         <h3 className="row">
-          <span className="grow">本机账号与认证方式</span>
+          <span className="grow">{tr('Local Accounts and Authentication')}</span>
           <button className="primary" onClick={() => send('token')}>
-            添加 HTTPS 令牌
+            {tr('Add HTTPS Token')}
           </button>
         </h3>
         {data.sources.map((x) => (
@@ -314,71 +336,84 @@ export function AccountsPage() {
               {
                 {
                   token: 'SecretStorage · ' + x.id?.slice(0, 6),
-                  gcm: 'HTTPS · 本机凭据',
-                  agent: 'SSH · 仅单次任务转发',
-                  server: '沿用执行端配置',
+                  gcm: tr('HTTPS · Local credentials'),
+                  agent: tr('SSH · Forwarded per task'),
+                  server: tr('Use target configuration'),
                 }[x.type]
               }
             </small>
             {x.id && (
               <>
-                <button onClick={() => send('token', { id: x.id })}>更新</button>
-                <button onClick={() => send('remove', { id: x.id })}>移除</button>
+                <button onClick={() => send('token', { id: x.id })}>{tr('Update')}</button>
+                <button onClick={() => send('remove', { id: x.id })}>{tr('Remove')}</button>
               </>
             )}
           </div>
         ))}
         <h3 className="row">
-          <span className="grow">服务器与仓库</span>
-          <select aria-label="服务器" value={host} onChange={(e) => filter(e.target.value)}>
-            <option value="">全部服务器</option>
+          <span className="grow">{tr('Servers and Repositories')}</span>
+          <select aria-label={tr('Server')} value={host} onChange={(e) => filter(e.target.value)}>
+            <option value="">{tr('All Servers')}</option>
             {hosts.map((h) => (
               <option key={h}>{h}</option>
             ))}
           </select>
-          <Button name="repo" title="打开仓库" label="打开仓库" click={() => send('open')} />
+          <Button
+            name="repo"
+            title={tr('Open Repository')}
+            label={tr('Open Repository')}
+            click={() => send('open')}
+          />
         </h3>
         {data.repos
-          .filter((r) => !host || (r.host || '本机') === host)
+          .filter((r) => !host || (r.host || tr('Local')) === host)
           .map((r) => (
             <div key={r.key} className="grepo">
               <div className="row">
                 <strong className="grow">
-                  {r.host || '本机'}　{r.path}
+                  {r.host || tr('Local')}　{r.path}
                 </strong>
                 <button onClick={() => send('identity', { key: r.key })}>
-                  {icon('edit')} {r.identity || '设置提交身份'}
+                  {icon('edit')} {r.identity || tr('Set Commit Identity')}
                 </button>
               </div>
-              {!r.remotes.length && <small>尚未配置 Remote</small>}
+              {!r.remotes.length && <small>{tr('No remote configured')}</small>}
               {r.remotes.map((remote) => (
                 <div key={remote} className="gaccountRow">
                   <span className="grow">
                     {icon('cloud')} {remote}
                   </span>
-                  <button onClick={() => send('select', { key: r.key, remote })}>选择账号</button>
-                  <button onClick={() => send('select', { key: r.key, remote, push: true })}>推送授权</button>
-                  <button onClick={() => send('test', { key: r.key, remote })}>测试访问</button>
+                  <button onClick={() => send('select', { key: r.key, remote })}>
+                    {tr('Select Account')}
+                  </button>
+                  <button onClick={() => send('select', { key: r.key, remote, push: true })}>
+                    {tr('Push Access')}
+                  </button>
+                  <button onClick={() => send('test', { key: r.key, remote })}>
+                    {tr('Test Connection')}
+                  </button>
                 </div>
               ))}
             </div>
           ))}
-        <h3>已记住的授权</h3>
+        <h3>{tr('Saved Permissions')}</h3>
         {data.bindings
-          .filter((b) => !host || (b.host || '本机') === host)
+          .filter((b) => !host || (b.host || tr('Local')) === host)
           .map((b) => (
             <div key={b.scope} className="gaccountRow">
               <div className="grow" title={b.url}>
-                {b.host || '本机'} · {b.path}
+                {b.host || tr('Local')} · {b.path}
                 <small>
                   {b.remote}　{b.url}
                 </small>
               </div>
               <b>{b.source.name}</b>
-              <button onClick={() => send('revoke', { scope: b.scope })}>撤销授权</button>
+              <button onClick={() => send('revoke', { scope: b.scope })}>{tr('Revoke Access')}</button>
             </div>
           ))}
-        {!data.bindings.length && <small>首次使用 Git 网络操作时，将按仓库确认授权。</small>}
+        {!data.bindings.length && (
+          <small>{tr('The first Git network operation will ask for access to each repository.')}</small>
+        )}
       </div>
     </div>
   )

@@ -111,89 +111,113 @@ async function main() {
   })
   const errors = []
   try {
-    for (const kind of ['git', 'gitActivity', 'gitAccounts']) {
-      const page = await browser.newPage({
-        viewport: { width: 1290, height: kind === 'gitActivity' ? 480 : 790 },
-      })
-      page.setDefaultTimeout(5000)
-      page.on('pageerror', (e) => errors.push(e.message))
-      await page.setContent(
-        '<!doctype html><html><style>' +
-          style +
-          '</style><body data-view="' +
-          kind +
-          '"><div id="root"></div></body></html>',
-      )
-      await page.evaluate(
-        ({ rows, detail, diff }) => {
-          window.calls = []
-          window.acquireVsCodeApi = () => ({
-            getState: () => ({}),
-            setState: (x) => {
-              window.saved = x
-            },
-            postMessage: (m) => {
-              window.calls.push(m)
-              if (m.type === 'history') window.postMessage({ ...m, rows }, '*')
-              if (m.type === 'detail') window.postMessage({ ...m, detail }, '*')
-              if (m.type === 'diff') window.postMessage({ ...m, text: diff }, '*')
-            },
+    for (const language of ['en', 'zh-cn']) {
+      const zh = language === 'zh-cn'
+      const ui = (en, cn) => (zh ? cn : en)
+      for (const kind of ['git', 'gitActivity', 'gitAccounts']) {
+        const page = await browser.newPage({
+          // Browser locale deliberately differs from VS Code's display language.
+          locale: zh ? 'en-US' : 'zh-CN',
+          viewport: { width: 1290, height: kind === 'gitActivity' ? 480 : 790 },
+        })
+        page.setDefaultTimeout(5000)
+        page.on('pageerror', (e) => errors.push(e.message))
+        await page.setContent(
+          '<!doctype html><html lang="' +
+            language +
+            '"><style>' +
+            style +
+            '</style><body data-view="' +
+            kind +
+            '"><div id="root"></div></body></html>',
+        )
+        await page.evaluate(
+          ({ rows, detail, diff }) => {
+            window.calls = []
+            window.acquireVsCodeApi = () => ({
+              getState: () => ({}),
+              setState: (x) => {
+                window.saved = x
+              },
+              postMessage: (m) => {
+                window.calls.push(m)
+                if (m.type === 'history') window.postMessage({ ...m, rows }, '*')
+                if (m.type === 'detail') window.postMessage({ ...m, detail }, '*')
+                if (m.type === 'diff') window.postMessage({ ...m, text: diff }, '*')
+              },
+            })
+          },
+          { rows, detail, diff },
+        )
+        await page.addStyleTag({ path: 'dist/view.css' })
+        await page.addScriptTag({ path: 'dist/view.js' })
+        const send = (m) => page.evaluate((m) => window.postMessage(m, '*'), m)
+        const snap = async (name) => {
+          await page.evaluate(() => document.fonts.ready)
+          if (!zh) assert.doesNotMatch(await page.locator('body').innerText(), /[\u4e00-\u9fff]/)
+          await page.screenshot({ path: root + '/' + name + '-' + language + '.png' })
+        }
+        await page.waitForFunction(() => window.calls.some((x) => x.type === 'ready'))
+        if (kind === 'git') {
+          await send({ type: 'state', state })
+          await page.locator('.gplus').first().waitFor()
+          assert.ok((await page.locator('.gcommitRow').count()) < 60)
+          await page.getByRole('button', { name: ui('Fetch', '提取'), exact: true }).waitFor()
+          const stamp = new Date(rows[0].time * 1000)
+          assert.ok(
+            (await page.locator('.gcommitRow').first().innerText()).includes(
+              stamp.toLocaleDateString(language),
+            ),
+          )
+          await snap('git-history')
+          const split = await page.locator('.gdivider').first().boundingBox()
+          await page.mouse.move(split.x + 2, split.y + 42)
+          await page.mouse.down()
+          await page.mouse.move(split.x + 55, split.y + 40)
+          await page.mouse.up()
+          assert.ok(await page.evaluate(() => window.saved.layout.navigation > 0.2))
+          await page
+            .locator('.gcommitRow')
+            .nth(1)
+            .click({ modifiers: ['Control'] })
+          await page.waitForFunction(() => window.calls.some((x) => x.type === 'detail' && x.base))
+          await page.getByText(ui('Working Tree Changes', '工作区更改')).click()
+          await page.locator('.gplus button').first().click()
+          await page.getByText(ui('Stage Selected Lines', '暂存选中行'), { exact: true }).click()
+          await page.waitForFunction(() =>
+            window.calls.some((x) => x.type === 'patch' && x.indices.length === 1),
+          )
+          await page.locator('textarea').fill('Enable mixed precision')
+          await snap('git-worktree')
+          await send({
+            type: 'rebase',
+            steps: [{ oid: sha(0), subject: 'abc', action: 'pick' }],
+            base: sha(1),
           })
-        },
-        { rows, detail, diff },
-      )
-      await page.addStyleTag({ path: 'dist/view.css' })
-      await page.addScriptTag({ path: 'dist/view.js' })
-      const send = (m) => page.evaluate((m) => window.postMessage(m, '*'), m)
-      const snap = async (name) => {
-        await page.evaluate(() => document.fonts.ready)
-        await page.screenshot({ path: root + '/' + name + '.png' })
-      }
-      await page.waitForFunction(() => window.calls.some((x) => x.type === 'ready'))
-      if (kind === 'git') {
-        await send({ type: 'state', state })
-        await page.locator('.gplus').first().waitFor()
-        assert.ok((await page.locator('.gcommitRow').count()) < 60)
-        await snap('git-history')
-        const split = await page.locator('.gdivider').first().boundingBox()
-        await page.mouse.move(split.x + 2, split.y + 42)
-        await page.mouse.down()
-        await page.mouse.move(split.x + 55, split.y + 40)
-        await page.mouse.up()
-        assert.ok(await page.evaluate(() => window.saved.layout.navigation > 0.2))
-        await page
-          .locator('.gcommitRow')
-          .nth(1)
-          .click({ modifiers: ['Control'] })
-        await page.waitForFunction(() => window.calls.some((x) => x.type === 'detail' && x.base))
-        await page.getByText('工作区更改').click()
-        await page.locator('.gplus button').first().click()
-        await page.getByText('暂存选中行', { exact: true }).click()
-        await page.waitForFunction(() =>
-          window.calls.some((x) => x.type === 'patch' && x.indices.length === 1),
-        )
-        await page.locator('textarea').fill('Enable mixed precision')
-        await snap('git-worktree')
-        await send({ type: 'rebase', steps: [{ oid: sha(0), subject: 'abc', action: 'pick' }], base: sha(1) })
-        await page.locator('.gmodal select').selectOption('reword')
-        await page.locator('.gmodal input').fill('test reword')
-        await page.getByText('开始变基').click()
-        await page.waitForFunction(() =>
-          window.calls.some((x) => x.id === 'rebaseApply' && x.steps[0].message === 'test reword'),
-        )
-        await send({ type: 'rebased' })
-        await page.setViewportSize({ width: 720, height: 600 })
-        await snap('git-small')
-        await send({ type: 'offline', loc })
-        await page.getByText('连接服务器').waitFor()
-        assert.ok(await page.evaluate(() => !window.calls.some((m) => m.type === 'connect')))
-      } else if (kind === 'gitActivity') {
-        const tasks = ['Fetch origin', 'Pull origin', 'Commit', '刷新仓库', '读取提交历史'].map(
-          (label, id) => ({
+          await page.locator('.gmodal select').selectOption('reword')
+          await page.locator('.gmodal input').fill('test reword')
+          await page.getByText(ui('Start Rebase', '开始变基')).click()
+          await page.waitForFunction(() =>
+            window.calls.some((x) => x.id === 'rebaseApply' && x.steps[0].message === 'test reword'),
+          )
+          await send({ type: 'rebased' })
+          await page.setViewportSize({ width: 720, height: 600 })
+          await snap('git-small')
+          await send({ type: 'offline', loc })
+          await page.getByText(ui('Connect to Server', '连接服务器')).waitFor()
+          assert.ok(await page.evaluate(() => !window.calls.some((m) => m.type === 'connect')))
+        } else if (kind === 'gitActivity') {
+          const tasks = [
+            'Fetch origin',
+            'Pull origin',
+            'Commit',
+            ui('Refresh Repository', '刷新仓库'),
+            ui('Read Commit History', '读取提交历史'),
+          ].map((label, id) => ({
             ...loc,
             label,
             id,
-            status: id === 0 ? '运行中' : id === 1 ? '排队中' : '成功',
+            status: id === 0 ? 'Running' : id === 1 ? 'In Queue' : 'Succeeded',
             started: now - 103000,
             ended: id >= 2 ? now - 102600 : undefined,
             queued: now - 103000,
@@ -202,44 +226,52 @@ async function main() {
             output: 'Fetching origin',
             last: now - 91000,
             stall: 30,
-          }),
-        )
-        await send({ type: 'activities', tasks })
-        await page.locator('.gwarn').waitFor()
-        await snap('git-activity')
-        await page.getByText('取消任务').click()
-        await page.waitForFunction(() => window.calls.some((x) => x.type === 'cancel' && x.id === 0))
-        await page.getByText('后台', { exact: false }).first().click()
-        assert.equal(await page.locator('.gjob').count(), 3)
-      } else {
-        await send({
-          type: 'accounts',
-          data: {
-            sources: [
-              { type: 'gcm', name: 'Git Credential Manager' },
-              { type: 'agent', name: '本机 SSH Agent' },
-              { type: 'token', id: 'account-example', name: 'lab' },
-            ],
-            repos: [{ ...state, key: 'repo' }],
-            bindings: [
-              {
-                ...loc,
-                url: 'https://example.invalid/lab/training.git',
-                source: { name: 'lab' },
-                remote: 'origin',
-                scope: 'demo',
-              },
-            ],
-          },
-        })
-        await page.getByText('撤销授权').waitFor()
-        await snap('git-accounts')
-        await page.getByText('选择账号').click()
-        await page.waitForFunction(() =>
-          window.calls.some((x) => x.type === 'select' && x.remote === 'origin'),
-        )
+          }))
+          await send({ type: 'activities', tasks })
+          await page.locator('.gwarn').waitFor()
+          const metadata = await page.locator('.gmeta').innerText()
+          assert.ok(metadata.includes(ui('Running', '运行中')))
+          assert.ok(
+            metadata.includes(
+              new Date(tasks[0].started).toLocaleTimeString(language).replaceAll('\u202f', ' '),
+            ),
+          )
+          await snap('git-activity')
+          await page.getByText(ui('Cancel Task', '取消任务')).click()
+          await page.waitForFunction(() => window.calls.some((x) => x.type === 'cancel' && x.id === 0))
+          await page.getByText(ui('Background', '后台'), { exact: false }).first().click()
+          assert.equal(await page.locator('.gjob').count(), 3)
+        } else {
+          await send({
+            type: 'accounts',
+            data: {
+              sources: [
+                { type: 'gcm', name: 'Git Credential Manager' },
+                { type: 'agent', name: ui('Local SSH Agent', '本机 SSH Agent') },
+                { type: 'token', id: 'account-example', name: 'lab' },
+              ],
+              repos: [{ ...state, key: 'repo' }],
+              bindings: [
+                {
+                  ...loc,
+                  url: 'https://example.invalid/lab/training.git',
+                  source: { name: 'lab' },
+                  remote: 'origin',
+                  scope: 'demo',
+                },
+              ],
+            },
+          })
+          await page.getByText(ui('Revoke Access', '撤销授权')).waitFor()
+          await snap('git-accounts')
+          await page.getByText(ui('Select Account', '选择账号')).click()
+          await page.waitForFunction(() =>
+            window.calls.some((x) => x.type === 'select' && x.remote === 'origin'),
+          )
+        }
+        console.log(kind + ' ' + language + ' OK')
+        await page.close()
       }
-      console.log(kind + ' OK')
     }
     assert.deepEqual(errors, [])
   } finally {

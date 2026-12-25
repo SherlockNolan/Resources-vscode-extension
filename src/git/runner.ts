@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
@@ -51,21 +52,22 @@ export function checkedURL(url: string) {
     /%(?:00|0a|0d)/i.test(url) ||
     /[\x00-\x20]|^[-!]|::(?![0-9a-f]*\])/i.test(url)
   )
-    throw Error('无效的 Git 地址')
+    throw Error(tr('Invalid Git URL'))
   if (/^https:\/\//i.test(url)) {
     const u = new URL(url)
     if (u.password || u.username || u.search || u.hash)
-      throw Error('请移除 URL 中的凭据和参数，在账号面板设置授权')
+      throw Error(tr('Remove credentials and parameters from the URL and choose an account in Git Accounts'))
     return 'https'
   }
   if (/^ssh:\/\//i.test(url)) {
     const u = new URL(url)
-    if (!u.hostname || u.password || u.search || u.hash) throw Error('SSH 地址不能包含密码或参数')
+    if (!u.hostname || u.password || u.search || u.hash)
+      throw Error(tr('SSH URLs cannot contain passwords or parameters'))
     return 'ssh'
   }
   if (/^(?:[\w.-]+@)?[\w.-]+:[^/\\].+/.test(url)) return 'ssh'
   if (/^(file:\/\/|\/|[A-Za-z]:[\\/]|\.{1,2}\/)/.test(url)) return 'file'
-  throw Error('请使用 HTTPS、SSH 或文件路径')
+  throw Error(tr('Use HTTPS, SSH or a file path'))
 }
 // The helper handles only the target which was authorized. Never persist credentials via "store".
 const helper = String.raw`!f() {
@@ -96,7 +98,7 @@ export function launch(loc: Location, argv: string[], opt: Options, login: Login
   }
   if (login.token) {
     if (!login.url || checkedURL(login.url) !== 'https' || /[\r\n\0]/.test(login.token + (login.user || '')))
-      throw Error('无效的 HTTPS 凭据')
+      throw Error(tr('Invalid HTTPS credentials'))
     const u = new URL(login.url)
     Object.assign(extra, {
       RES_URL: u.protocol + '//' + u.host + '/' + decodeURIComponent(u.pathname.slice(1)),
@@ -133,7 +135,7 @@ export function launch(loc: Location, argv: string[], opt: Options, login: Login
       options: { cwd: loc.path, env: { ...localEnvironment(), ...extra, RES_SECRET: login.token || '' } },
       input: opt.input || '',
     }
-  if (!remote) throw Error('SSH 未连接')
+  if (!remote) throw Error(tr('SSH is disconnected'))
   // Keep stdin open as a cancellation pipe. The remote supervisor owns only this task's process group.
   const script = [
     'set +x',
@@ -209,7 +211,7 @@ export class Runner {
       }, 90)
   }
   run(loc: Location, argv: string[], opt: Options = {}) {
-    if (this.disposed) return Promise.reject(Error('Git 服务已关闭'))
+    if (this.disposed) return Promise.reject(Error(tr('The Git service is closed')))
     const group = opt.group || JSON.stringify([loc.host, loc.path]),
       now = Date.now()
     const display = clean(command(argv))
@@ -232,7 +234,7 @@ export class Runner {
       label: opt.label || argv[0],
       background: !!opt.background,
       command: display,
-      status: '排队中',
+      status: 'In Queue',
       last: now,
       queued: now,
       output: '',
@@ -301,18 +303,18 @@ export class Runner {
       this.changed()
     }
     try {
-      info.status = opt.login ? '等待授权' : '运行中'
+      info.status = opt.login ? 'Waiting for authorization' : 'Running'
       this.changed()
       const signal = t.controller.signal
       const login = opt.login
         ? await Promise.race([
             opt.login(signal),
             new Promise<never>((_, reject) =>
-              signal.addEventListener('abort', () => reject(Error('已取消')), { once: true }),
+              signal.addEventListener('abort', () => reject(Error(tr('Canceled'))), { once: true }),
             ),
           ])
         : {}
-      if (t.canceled) throw Error('已取消')
+      if (t.canceled) throw Error(tr('Canceled'))
       if (login.token)
         secrets = [
           login.token,
@@ -320,7 +322,7 @@ export class Runner {
           Buffer.from((login.user || 'oauth2') + ':' + login.token).toString('base64'),
         ]
       const spec = launch(loc, argv, opt, login, loc.host ? this.remote(loc.host) : undefined)
-      info.status = '运行中'
+      info.status = 'Running'
       info.last = Date.now()
       this.changed()
       return await new Promise<Buffer>((resolve, reject) => {
@@ -373,30 +375,37 @@ export class Runner {
           const result = Buffer.concat(chunks)
           if (login.token)
             info.output = clean(err + (opt.quiet ? '' : result.subarray(0, 16000).toString()), secrets)
-          if (over) return reject(Error('Git 输出过大，请缩小筛选范围或单独打开文件'))
+          if (over)
+            return reject(
+              Error(tr('Git output is too large. Narrow the filter or open the file separately.')),
+            )
           if (t.canceled || code === null || (!opt.ok?.includes(code) && code !== 0)) {
-            if (opt.write && (code === 255 || code === null || t.canceled)) info.status = '结果未知'
+            if (opt.write && (code === 255 || code === null || t.canceled)) info.status = 'Result unknown'
             return reject(
               Error(
                 t.canceled
-                  ? '任务已停止'
+                  ? tr('Task stopped')
                   : opt.sensitive
-                    ? '本机凭据不可用，请更换账号或在本机登录'
-                    : clean(err || result.toString().slice(0, 1000) || 'Git 退出码 ' + code, secrets),
+                    ? tr('Local credentials unavailable. Switch accounts or sign in locally.')
+                    : clean(
+                        err || result.toString().slice(0, 1000) || tr('Git exit code {0}', String(code)),
+                        secrets,
+                      ),
               ),
             )
           }
-          if (opt.quiet) append(opt.sensitive ? '已读取凭据' : '\n返回 ' + size + ' 字节')
-          info.status = '成功'
+          if (opt.quiet)
+            append(opt.sensitive ? tr('Credentials retrieved') : '\n' + tr('Returned {0} bytes', size))
+          info.status = 'Succeeded'
           resolve(result)
         })
         if (loc.host) child.stdin.write(spec.input)
         else child.stdin.end(spec.input)
       })
     } catch (e) {
-      if ((info.status as string) !== '结果未知') info.status = t.canceled ? '已取消' : '失败'
+      if ((info.status as string) !== 'Result unknown') info.status = t.canceled ? 'Canceled' : 'Failed'
       const m = clean(e instanceof Error ? e.message : String(e), secrets)
-      if (e instanceof Error && e.name === 'Canceled') info.status = '已取消'
+      if (e instanceof Error && e.name === 'Canceled') info.status = 'Canceled'
       if (!info.output.includes(m)) append('\n' + m)
       throw Error(m)
     }
@@ -408,9 +417,9 @@ export class Runner {
     t.controller.abort()
     if (!t.info.started) {
       this.tasks.delete(id)
-      t.info.status = '已取消'
+      t.info.status = 'Canceled'
       t.info.ended = Date.now()
-      t.reject(Error('已取消'))
+      t.reject(Error(tr('Canceled')))
     } else t.stop?.()
     this.changed()
   }

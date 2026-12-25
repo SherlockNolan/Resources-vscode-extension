@@ -3,7 +3,7 @@
   "displayName": "Resources",
   "publisher": "personal",
   "description": "Files, Monitor and Git for local Windows and SSH servers",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "license": "SEE LICENSE IN THIRD-PARTY-NOTICES.md",
   "engines": {

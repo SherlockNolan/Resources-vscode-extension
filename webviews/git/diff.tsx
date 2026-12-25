@@ -1,3 +1,4 @@
+import { tr } from '../../src/i18n'
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { Split } from './parts'
 import { icon, Button, send, useMessages } from '../common'
@@ -96,7 +97,12 @@ export function Diff({
       }),
     [text],
   )
-  if (!f) return <div className="center">{icon('diff')} 选择文件查看差异</div>
+  if (!f)
+    return (
+      <div className="center">
+        {icon('diff')} {tr('Select a file to view its diff')}
+      </div>
+    )
   const patch = (indices: number[], discard = false) =>
     send('patch', { change: f, indices, id: discard ? 'discard' : index ? 'unstage' : 'stage' })
   const line = (l: Line | undefined, which?: 'old' | 'next') => {
@@ -113,7 +119,7 @@ export function Diff({
       >
         <button
           disabled={!changed || !canPatch}
-          title="点击行号选择 · Shift 连选"
+          title={tr('Click a line number to select · Shift to select a range')}
           onClick={(e) => {
             if (e.shiftKey && anchor.current !== undefined) {
               const a = anchor.current
@@ -150,59 +156,59 @@ export function Diff({
         {!merge && (
           <div className="gseg">
             <button className={!side ? 'active' : ''} onClick={() => toggle(false)}>
-              行内
+              {tr('Inline')}
             </button>
             <button className={side ? 'active' : ''} onClick={() => toggle(true)}>
-              并排
+              {tr('Side by Side')}
             </button>
           </div>
         )}
         <Button
           name="diff"
-          title="打开原生差异编辑器"
+          title={tr('Open Native Diff Editor')}
           click={() => send('native', { change: f, hash, base })}
         />
         {history && (
           <>
             <Button
               name="file-code"
-              title="打开历史版本"
+              title={tr('Open Historical Version')}
               disabled={f.kind === 'D'}
               click={() => send('snapshot', { rev: hash, file })}
             />
             <Button
               name="discard"
-              title="恢复此版本"
+              title={tr('Restore This Version')}
               disabled={f.kind === 'D'}
               click={() => act('restore', { file, hash })}
             />
           </>
         )}
-        <Button name="history" title="文件历史" click={() => act('history', { file })} />
-        <Button name="person" title="Blame" click={() => act('blame', { file, hash })} />
+        <Button name="history" title={tr('File History')} click={() => act('history', { file })} />
+        <Button name="person" title={tr('Blame')} click={() => act('blame', { file, hash })} />
         <Button
           name="edit"
-          title="编辑工作区文件"
+          title={tr('Edit Working Tree File')}
           disabled={f.kind === 'D'}
           click={() => send('edit', { file })}
         />
-        <Button name="close" title="关闭差异" click={clear} />
+        <Button name="close" title={tr('Close Diff')} click={clear} />
       </div>
       {merge ? (
         <>
           <div className="gbar gflow">
-            <button onClick={() => act('useOurs', { file })}>采用当前</button>
-            <button onClick={() => act('useTheirs', { file })}>采用传入</button>
-            <button onClick={() => send('edit', { file })}>编辑合并结果</button>
+            <button onClick={() => act('useOurs', { file })}>{tr('Accept Current')}</button>
+            <button onClick={() => act('useTheirs', { file })}>{tr('Accept Incoming')}</button>
+            <button onClick={() => send('edit', { file })}>{tr('Edit Merge Result')}</button>
             <button className="primary" onClick={() => act('stage', { files: [f] })}>
-              标记已解决
+              {tr('Mark Resolved')}
             </button>
           </div>
           <div className="gmerge">
-            {['共同祖先 · Base', '当前 · Ours', '传入 · Theirs'].map((name, i) => (
+            {[tr('Base'), tr('Ours'), tr('Theirs')].map((name, i) => (
               <div key={i} className="gcol">
                 <b>{name}</b>
-                <pre>{conflict?.[i] || '（无内容）'}</pre>
+                <pre>{conflict?.[i] || tr('(empty)')}</pre>
               </div>
             ))}
           </div>
@@ -211,23 +217,27 @@ export function Diff({
         <>
           {canPatch && selected.length > 0 && (
             <div className="gbar">
-              {selected.length} 行
+              {tr('Lines selected: {0}', selected.length)}
               <button className="primary" onClick={() => patch(selected)}>
-                {index ? '取消暂存选中行' : '暂存选中行'}
+                {index ? tr('Unstage Selected Lines') : tr('Stage Selected Lines')}
               </button>
-              {!index && f.kind === 'M' && <button onClick={() => patch(selected, true)}>丢弃选中行</button>}
-              <button onClick={() => select([])}>清除</button>
+              {!index && f.kind === 'M' && (
+                <button onClick={() => patch(selected, true)}>{tr('Discard Selected Lines')}</button>
+              )}
+              <button onClick={() => select([])}>{tr('Clear')}</button>
             </div>
           )}
           {side && (
             <div className="gpair gheads">
-              <span>{history ? base.slice(0, 8) || '初始版本' : index ? 'HEAD' : '暂存区'}</span>
-              <span>{history ? hash.slice(0, 8) : index ? '暂存区' : '工作区'}</span>
+              <span>
+                {history ? base.slice(0, 8) || tr('Initial Version') : index ? 'HEAD' : tr('Index')}
+              </span>
+              <span>{history ? hash.slice(0, 8) : index ? tr('Index') : tr('Working Tree')}</span>
             </div>
           )}
           <div className="gscroll gdiff" key={id}>
             {!blocks.length ? (
-              <pre className="graw">{text || '没有文本差异'}</pre>
+              <pre className="graw">{text || tr('No text changes')}</pre>
             ) : (
               blocks.map(({ h, rows, pairs, all }) => (
                 <div key={h.start}>
@@ -235,8 +245,12 @@ export function Diff({
                     <code className="grow">{h.header}</code>
                     {canPatch && (
                       <>
-                        <button onClick={() => patch(all)}>{index ? '取消暂存块' : '暂存块'}</button>
-                        {!index && f.kind === 'M' && <button onClick={() => patch(all, true)}>丢弃块</button>}
+                        <button onClick={() => patch(all)}>
+                          {index ? tr('Unstage Hunk') : tr('Stage Hunk')}
+                        </button>
+                        {!index && f.kind === 'M' && (
+                          <button onClick={() => patch(all, true)}>{tr('Discard Hunk')}</button>
+                        )}
                       </>
                     )}
                   </div>
@@ -285,7 +299,7 @@ export function FileList({
           {!!items.length && (
             <Button
               name={index ? 'remove' : 'add'}
-              title={index ? '全部取消暂存' : '全部暂存'}
+              title={index ? tr('Unstage All Changes') : tr('Stage All Changes')}
               click={() => act(index ? 'unstage' : 'stage', { files: items })}
             />
           )}
@@ -309,17 +323,17 @@ export function FileList({
             <>
               <small>{f.kind}</small>
               {area === 'changes' && (
-                <Button name="discard" title="丢弃" click={() => act('discard', { files: [f] })} />
+                <Button name="discard" title={tr('Discard')} click={() => act('discard', { files: [f] })} />
               )}
               <Button
                 name={index ? 'remove' : 'add'}
-                title={index ? '取消暂存' : '暂存'}
+                title={index ? tr('Unstage') : tr('Stage')}
                 click={() => act(index ? 'unstage' : 'stage', { files: [f] })}
               />
             </>
           ) : (
             <>
-              <small className="gadd">{f.plus === '-' ? '二进制' : '+' + (f.plus || 0)}</small>
+              <small className="gadd">{f.plus === '-' ? tr('Binary') : '+' + (f.plus || 0)}</small>
               <small className="gdel">{f.minus === '-' ? '' : '−' + (f.minus || 0)}</small>
             </>
           )}
@@ -359,18 +373,18 @@ export function Workspace({
               <FileList
                 key={x}
                 items={list}
-                group={['合并冲突', '未暂存的更改', '已暂存的更改'][i]}
+                group={[tr('Merge Conflicts'), tr('Unstaged Changes'), tr('Staged Changes')][i]}
                 chosen={chosen}
                 select={choose}
               />
             )
           })}
-          {!state.files.length && <div className="center">工作区干净</div>}
+          {!state.files.length && <div className="center">{tr('Working tree clean')}</div>}
         </div>
         <div className="gcol gcommit">
           <textarea
             value={draft}
-            placeholder="提交消息 (Ctrl+Enter)"
+            placeholder={tr('Commit message (Ctrl+Enter)')}
             onChange={(e) => change(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && e.ctrlKey) act('commit')
@@ -378,9 +392,10 @@ export function Workspace({
           />
           <div className="row">
             <button className="primary grow" onClick={() => act('commit')}>
-              {icon('check')}提交已暂存
+              {icon('check')}
+              {tr('Commit Staged')}
             </button>
-            <button onClick={() => act('amend')}>Amend</button>
+            <button onClick={() => act('amend')}>{tr('Amend')}</button>
           </div>
         </div>
       </Split>

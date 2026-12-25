@@ -1,52 +1,53 @@
+import { tr, displayLanguage } from '../../src/i18n'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { send, saved, Button, icon, useMessages } from '../common'
+import { send, Button, icon, useMessages } from '../common'
 import { graph, type Ref, type Commit, type State, type Step, type FileChange } from '../../src/git/model'
 import { remember, Split, ErrorBar } from './parts'
 import { act, request, FileList, Diff, Workspace } from './diff'
 const groups = [
-  ['branch', '本地分支', 'git-branch'],
-  ['remote', '远程分支', 'cloud'],
-  ['tag', '标签', 'tag'],
+  ['branch', 'Local Branches', 'git-branch'],
+  ['remote', 'Remote Branches', 'cloud'],
+  ['tag', 'Tags', 'tag'],
   ['stash', 'Stash', 'archive'],
   ['worktree', 'Worktrees', 'repo'],
   ['log', 'Reflog', 'history'],
-  ['module', '子模块', 'package'],
+  ['module', 'Submodules', 'package'],
 ]
 const actions: Record<string, string[][]> = {
   branch: [
-    ['switch', '切换'],
-    ['merge', '合并到当前分支'],
-    ['onto', '变基到此分支'],
-    ['rename', '重命名'],
-    ['delete', '删除'],
+    ['switch', 'Switch'],
+    ['merge', 'Merge into Current Branch'],
+    ['onto', 'Rebase onto This Branch'],
+    ['rename', 'Rename'],
+    ['delete', 'Delete'],
   ],
   remote: [
-    ['track', '跟踪此分支'],
-    ['merge', '合并'],
-    ['upstream', '设为上游'],
+    ['track', 'Track This Branch'],
+    ['merge', 'Merge'],
+    ['upstream', 'Set as Upstream'],
   ],
-  tag: [['untag', '删除标签']],
+  tag: [['untag', 'Delete Tag']],
   stash: [
-    ['apply', '应用'],
-    ['pop', '弹出'],
-    ['drop', '删除'],
+    ['apply', 'Apply'],
+    ['pop', 'Pop'],
+    ['drop', 'Delete'],
   ],
   worktree: [
-    ['tree', '打开工作区'],
-    ['removeTree', '移除工作区'],
+    ['tree', 'Open Worktree'],
+    ['removeTree', 'Remove This Worktree'],
   ],
   module: [
-    ['moduleOpen', '打开子模块'],
-    ['updateModule', '初始化或更新'],
-    ['deinit', '停用'],
+    ['moduleOpen', 'Open Submodule'],
+    ['updateModule', 'Initialize or Update'],
+    ['deinit', 'Deinitialize'],
   ],
   commit: [
-    ['create', '从此处创建分支'],
-    ['tag', '创建标签'],
+    ['create', 'Create Branch Here'],
+    ['tag', 'Create Tag'],
     ['cherry', 'Cherry-pick'],
     ['revert', 'Revert'],
     ['reset', 'Reset…'],
-    ['rebase', '从此处交互式变基…'],
+    ['rebase', 'Interactive Rebase from Here…'],
   ],
 }
 const palette = ['#3794ff', '#be82fa', '#30b6a5', '#e8ae41', '#f17d97', '#9bc870']
@@ -159,11 +160,11 @@ function History({
     <Split vertical start={0.53} id="timeline">
       <div className="gcol">
         <div className="growHead" style={col}>
-          <span>提交图</span>
-          <span>提交信息</span>
-          <span>作者</span>
-          <span>时间</span>
-          <span>提交 ID</span>
+          <span>{tr('Graph')}</span>
+          <span>{tr('Message')}</span>
+          <span>{tr('Author')}</span>
+          <span>{tr('Date')}</span>
+          <span>{tr('Commit ID')}</span>
         </div>
         <div
           className="gscroll"
@@ -185,7 +186,7 @@ function History({
                   key={c.oid}
                   className={'gcommitRow ' + (hash === c.oid ? 'gsel' : compare === c.oid ? 'gpick' : '')}
                   style={{ ...col, top: i * rowHeight }}
-                  title={c.subject + '\n' + c.oid + '\nCtrl+单击设置比较基准'}
+                  title={c.subject + '\n' + c.oid + '\n' + tr('Ctrl+click to set the comparison base')}
                   onClick={(e) => pick(c.oid, e)}
                   onContextMenu={(e) => context(e, { type: 'log', name: '', oid: c.oid })}
                 >
@@ -235,18 +236,18 @@ function History({
                   </span>
                   <span>{c.author}</span>
                   <span>
-                    {stamp.toLocaleDateString('sv-SE')} {stamp.toTimeString().slice(0, 5)}
+                    {stamp.toLocaleDateString(displayLanguage())} {stamp.toTimeString().slice(0, 5)}
                   </span>
                   <code>{c.oid.slice(0, 8)}</code>
                 </button>
               )
             })}
           </div>
-          {more && rows.length > 0 && <button onClick={() => load(rows.length)}>加载更多</button>}
+          {more && rows.length > 0 && <button onClick={() => load(rows.length)}>{tr('Load More')}</button>}
           {!rows.length && (
             <div className="center">
               {icon('git-commit')}
-              {state.head ? '暂无匹配提交' : '尚无提交'}
+              {state.head ? tr('No matching commits') : tr('No commits yet')}
             </div>
           )}
         </div>
@@ -269,17 +270,17 @@ function History({
                 >
                   {detail.parents.map((p, i) => (
                     <option key={p} value={p}>
-                      父提交 {i + 1} · {p.slice(0, 7)}
+                      {tr('Parent {0}', i + 1)} · {p.slice(0, 7)}
                     </option>
                   ))}
                 </select>
               )}
               <button onClick={() => setCompare(compare ? '' : detail.hash)}>
                 {icon('git-compare')}
-                {compare ? '取消比较 · ' + compare.slice(0, 8) : '设为比较基准'}
+                {compare ? tr('Clear Comparison · {0}', compare.slice(0, 8)) : tr('Set Comparison Base')}
               </button>
               <button
-                title="提交操作"
+                title={tr('Commit Actions')}
                 onClick={(e) => context(e, { type: 'log', name: '', oid: detail.hash })}
               >
                 {icon('ellipsis')}
@@ -293,7 +294,7 @@ function History({
                   <p>{detail.body}</p>
                   <code>{detail.hash}</code>
                 </details>
-                <div className="gbar">更改的文件 ({detail.files.length})</div>
+                <div className="gbar">{tr('Changed Files ({0})', detail.files.length)}</div>
                 <FileList items={detail.files} select={choose} chosen={f} />
               </div>
               <Diff
@@ -321,8 +322,8 @@ function Rebase({ base, steps, close }: { base: string; steps: Step[]; close: ()
   return (
     <div className="gshade">
       <div className="gmodal">
-        <h3>交互式变基 · {base.slice(0, 8)}</h3>
-        <p>从上到下按顺序执行。通过上下箭头调整提交顺序。</p>
+        <h3>{tr('Interactive Rebase · {0}', base.slice(0, 8))}</h3>
+        <p>{tr('Steps run from top to bottom. Use the arrows to reorder commits.')}</p>
         <div className="gscroll">
           {rows.map((s, i) => (
             <div key={s.oid} className="gbar">
@@ -344,10 +345,10 @@ function Rebase({ base, steps, close }: { base: string; steps: Step[]; close: ()
               ) : (
                 <span className="grow">{s.subject}</span>
               )}
-              <Button name="arrow-up" title="上移" disabled={!i} click={() => move(i, i - 1)} />
+              <Button name="arrow-up" title={tr('Move Up')} disabled={!i} click={() => move(i, i - 1)} />
               <Button
                 name="arrow-down"
-                title="下移"
+                title={tr('Move Down')}
                 disabled={i === rows.length - 1}
                 click={() => move(i, i + 1)}
               />
@@ -356,9 +357,9 @@ function Rebase({ base, steps, close }: { base: string; steps: Step[]; close: ()
         </div>
         <div className="row">
           <span className="grow" />
-          <button onClick={close}>取消</button>
+          <button onClick={close}>{tr('Cancel')}</button>
           <button className="primary" onClick={() => act('rebaseApply', { base, steps: rows })}>
-            开始变基
+            {tr('Start Rebase')}
           </button>
         </div>
       </div>
@@ -417,13 +418,13 @@ export function Workbench() {
         {errorBar}
         {offline ? (
           <>
-            <span>{offline} · 未连接</span>
+            <span>{tr('{0} · Disconnected', offline)}</span>
             <button className="primary" onClick={() => send('connect')}>
-              连接服务器
+              {tr('Connect to Server')}
             </button>
           </>
         ) : (
-          !err && '正在打开仓库…'
+          !err && tr('Opening repository…')
         )}
       </div>
     )
@@ -446,7 +447,7 @@ export function Workbench() {
       }}
     >
       <div className="gbar gtop gflow">
-        <button className="gbranch" title="切换分支" onClick={() => act('switch')}>
+        <button className="gbranch" title={tr('Switch Branch')} onClick={() => act('switch')}>
           {icon('git-branch')}
           <span className="grow">
             {state.branch} {state.ahead}
@@ -457,17 +458,22 @@ export function Workbench() {
           <Button
             name={['cloud-download', 'arrow-down', 'arrow-up', 'archive'][i]}
             key={s}
-            title={s}
-            label={s}
+            title={tr(s)}
+            label={tr(s)}
             click={() => act(s.toLowerCase())}
           />
         ))}
         <span className="grow" />
-        <Button name="account" title="账号与授权" label={state.account} click={() => act('accounts')} />
+        <Button
+          name="account"
+          title={tr('Accounts and Access')}
+          label={state.account}
+          click={() => act('accounts')}
+        />
         <div className="row gsearch">
           <input
-            aria-label="搜索提交"
-            placeholder="提交信息、SHA、author:作者"
+            aria-label={tr('Search Commits')}
+            placeholder={tr('Message, SHA, author:name')}
             value={query}
             onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => {
@@ -475,19 +481,19 @@ export function Workbench() {
               if (e.key === 'Escape') go(empty)
             }}
           />
-          <Button name="search" title="搜索" click={() => go({ ...scope, query })} />
+          <Button name="search" title={tr('Search')} click={() => go({ ...scope, query })} />
         </div>
-        <Button name="refresh" title="刷新" click={() => send('refresh')} />
-        <Button name="pulse" title="Git 活动" click={() => act('activities')} />
-        <Button name="ellipsis" title="更多 Git 操作" click={() => act('menu')} />
+        <Button name="refresh" title={tr('Refresh')} click={() => send('refresh')} />
+        <Button name="pulse" title={tr('Git Activity')} click={() => act('activities')} />
+        <Button name="ellipsis" title={tr('More Git Actions')} click={() => act('menu')} />
       </div>
       {errorBar}
       {state.operation && (
         <div className="gbar gwarn">
-          <b>{state.operation} 进行中</b>
-          <button onClick={() => act('continue')}>继续</button>
-          {state.operation !== 'merge' && <button onClick={() => act('skip')}>跳过</button>}
-          <button onClick={() => act('abort')}>中止</button>
+          <b>{tr('{0} in progress', state.operation)}</b>
+          <button onClick={() => act('continue')}>{tr('Continue')}</button>
+          {state.operation !== 'merge' && <button onClick={() => act('skip')}>{tr('Skip')}</button>}
+          <button onClick={() => act('abort')}>{tr('Abort')}</button>
         </div>
       )}
       {!work && (scope.filter || scope.file || scope.query) && (
@@ -495,18 +501,21 @@ export function Workbench() {
           <span>
             {icon('filter')} {scope.label || scope.filter} {scope.file} {scope.query}
           </span>
-          <button onClick={() => go(empty)}>{icon('close')} 清除筛选</button>
+          <button onClick={() => go(empty)}>
+            {icon('close')} {tr('Clear Filters')}
+          </button>
         </div>
       )}
       <Split id="navigation" start={0.175} min={145}>
         <div className="gscroll gnav">
           <button className={work ? 'gsel' : ''} onClick={() => working(true)}>
             {icon('files')}
-            <span className="grow">工作区更改</span>
+            <span className="grow">{tr('Working Tree Changes')}</span>
             <span className="gbadge">{state.files.length}</span>
           </button>
           <button className={!work && !scope.filter ? 'gsel' : ''} onClick={() => go(empty)}>
-            {icon('history')}全部提交
+            {icon('history')}
+            {tr('All Commits')}
           </button>
           {groups.map(([kind, title, glyph]) => {
             const collapsed = closed.includes(kind)
@@ -519,12 +528,12 @@ export function Workbench() {
                     onClick={() => fold(collapsed ? closed.filter((x) => x !== kind) : [...closed, kind])}
                   >
                     {icon(collapsed ? 'chevron-right' : 'chevron-down')}
-                    <b>{title}</b>
+                    <b>{tr(title)}</b>
                   </button>
                   {kind !== 'log' && (
                     <Button
                       name="add"
-                      title={'添加 ' + title}
+                      title={tr('Add {0}', tr(title))}
                       click={() =>
                         act(
                           (
@@ -587,15 +596,17 @@ export function Workbench() {
                 setCompare(menu.hash)
               }}
             >
-              设为比较基准
+              {tr('Set Comparison Base')}
             </button>
           )}
           {(actions[menu.kind] || []).map(([id, label]) => (
             <button key={id} onClick={() => act(id, { ref: menu.ref, hash: menu.hash })}>
-              {label}
+              {tr(label)}
             </button>
           ))}
-          {menu.hash && <button onClick={() => send('copyHash', { hash: menu.hash })}>复制提交 ID</button>}
+          {menu.hash && (
+            <button onClick={() => send('copyHash', { hash: menu.hash })}>{tr('Copy Commit ID')}</button>
+          )}
         </div>
       )}
       {plan && <Rebase {...plan} close={() => rebase(undefined)} />}

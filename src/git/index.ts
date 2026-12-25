@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import * as v from 'vscode'
 import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
@@ -9,7 +10,7 @@ import { Storage, paths, basename, child } from '../files/storage'
 import { uri, RemoteFiles } from '../files/provider'
 import type { Operations } from '../operations'
 import type { Location } from '../types'
-import { Accounts, ask, pick, confirm } from './accounts'
+import { Accounts, ask, confirm } from './accounts'
 import { SCM, RepoTree, type Node } from './scm'
 import { Runner, checkedURL, clean } from './runner'
 import { repoKey, Repository, oid } from './repository'
@@ -147,8 +148,12 @@ export class Git {
               if (m.type === 'cancel') this.runner.cancel(m.id)
               if (m.type === 'retry') {
                 const row = this.runner.history.find((t) => t.id === m.id)
-                if (row?.status === '结果未知')
-                  await confirm('上次执行结果未知，请先核对远端后再重试', row.command, '重新执行')
+                if (row?.status === 'Result unknown')
+                  await confirm(
+                    tr('The previous result is unknown. Verify the remote before retrying.'),
+                    row.command,
+                    tr('Run Again'),
+                  )
                 await this.runner.retry(m.id)
                 const r = row && this.repos.get(repoKey(row))
                 if (r) await this.refresh(r)
@@ -294,18 +299,20 @@ export class Git {
   private async target(host?: string): Promise<Location> {
     if (host === undefined) {
       const list = [
-        { label: '本机', host: '' },
+        { label: tr('Local'), host: '' },
         ...this.sessions.online().map((s) => ({ label: s.host, host: s.host })),
       ]
-      const answer = await v.window.showQuickPick(list, { title: '选择本机或已连接服务器' })
+      const answer = await v.window.showQuickPick(list, {
+        title: tr('Select the local computer or a connected server'),
+      })
       if (!answer) throw new v.CancellationError()
       host = answer.host
     }
     if (host) {
       const home = this.sessions.get(host).home
-      const folder = await ask('输入 ' + host + ' 上的目录绝对路径', home)
+      const folder = await ask(tr('Enter an absolute directory path on {0}', host), home)
       const loc = { host, path: folder.replace(/^~(?=\/|$)/, () => home) }
-      if (!this.valid(loc)) throw Error('请输入绝对路径')
+      if (!this.valid(loc)) throw Error(tr('Enter an absolute path'))
       return loc
     }
     const folder = await v.window.showOpenDialog({
@@ -319,23 +326,45 @@ export class Git {
   }
   private async options(loc: Location) {
     const current = { ...config().get<Record<string, any>>('repositoryOverrides', {}) }
-    const field = await pick('仓库设置 · ' + loc.path, [
-      'autoFetch',
-      'fetchInterval',
-      'stallSeconds',
-      'authorization',
-      '恢复全局设置',
-    ])
+    const choose = async (title: string, choices: Record<string, string>) => {
+      const item = await v.window.showQuickPick(
+        Object.entries(choices).map(([value, label]) => ({ value, label })),
+        { title, ignoreFocusOut: true },
+      )
+      if (!item) throw new v.CancellationError()
+      return item.value
+    }
+    const field = await choose(tr('Repository Settings · {0}', loc.path), {
+      autoFetch: tr('Auto Fetch'),
+      fetchInterval: tr('Fetch interval (minutes)'),
+      stallSeconds: tr('No output warning (seconds)'),
+      authorization: tr('Default authentication'),
+      reset: tr('Reset to Global Settings'),
+    })
     const key = settingsKey(loc)
-    if (field === '恢复全局设置') delete current[key]
+    if (field === 'reset') delete current[key]
     else {
       const value =
         field === 'autoFetch'
-          ? await pick('自动 Fetch', ['periodic', 'open', 'manual'])
+          ? await choose(tr('Auto Fetch'), {
+              periodic: tr('Periodically'),
+              open: tr('When opening the repository'),
+              manual: tr('Manual only'),
+            })
           : field === 'authorization'
-            ? await pick('默认授权', ['local', 'server'])
-            : Number(await ask(field === 'stallSeconds' ? '无输出提示（秒）' : '定时更新（分钟）'))
-      if (typeof value === 'number' && (!Number.isInteger(value) || value < 1)) throw Error('请输入正整数')
+            ? await choose(tr('Default authentication'), {
+                local: tr('Prefer local credentials'),
+                server: tr('Use Git configuration on the target'),
+              })
+            : Number(
+                await ask(
+                  field === 'stallSeconds'
+                    ? tr('No output warning (seconds)')
+                    : tr('Fetch interval (minutes)'),
+                ),
+              )
+      if (typeof value === 'number' && (!Number.isInteger(value) || value < 1))
+        throw Error(tr('Enter a positive integer'))
       current[key] = { ...current[key], [field]: value }
     }
     await config().update('repositoryOverrides', current, v.ConfigurationTarget.Global)
@@ -361,9 +390,9 @@ export class Git {
         await this.runner.run(base, ['init'], { write: true })
         return this.open(base)
       }
-      const url = await ask('仓库地址'),
+      const url = await ask(tr('Repository URL')),
         name = await ask(
-          '克隆到子目录',
+          tr('Clone into subfolder'),
           url
             .split(/[/:]/)
             .pop()
@@ -392,7 +421,7 @@ export class Git {
       : typeof x === 'string'
         ? this.repos.get(x)
         : this.scm.find(x)
-    if (!r) throw Error('请先打开 Resources 仓库')
+    if (!r) throw Error(tr('Open a Resources repository first'))
     if (cmd === 'full') return this.open(r.loc)
     if (cmd === 'close') return this.close(r.loc)
     if (cmd === 'diff') return this.scm.diff(r, args[1])
@@ -423,8 +452,8 @@ export class Git {
     }
   }
   async load(loc: Location) {
-    if (!v.workspace.isTrusted) throw Error('请先信任工作区')
-    if (!this.valid(loc) || !this.online(loc.host)) throw Error('请先连接服务器')
+    if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
+    if (!this.valid(loc) || !this.online(loc.host)) throw Error(tr('Connect to the server first'))
     const active = this.repos.get(repoKey(loc))
     if (active) return active
     const r = await Repository.open(this.runner, loc, () => option(loc, 'stallSeconds', 30))
@@ -480,7 +509,7 @@ export class Git {
       }
       r.state.account =
         this.accounts.bindings.find((b) => repoKey(b) === r.key && b.remote === remoteOf(r))?.source.name ||
-        '账号'
+        tr('Account')
       const rev = JSON.stringify({ ...r.state, draft: '' })
       if (full || this.revision.get(r) !== rev) {
         this.revision.set(r, rev)
@@ -531,11 +560,13 @@ export class Git {
     const tasks = this.runner.history,
       active = tasks.filter((x) => !x.ended)
     const warning =
-      active.some((x) => Date.now() - x.last > x.stall * 1000 && x.status === '运行中') ||
-      tasks.slice(0, 15).some((x) => x.status === '失败' || x.status === '结果未知')
+      active.some((x) => Date.now() - x.last > x.stall * 1000 && x.status === 'Running') ||
+      tasks.slice(0, 15).some((x) => x.status === 'Failed' || x.status === 'Result unknown')
     if (active.length || warning) {
       this.status.text = (warning ? '$(warning)' : '$(sync~spin)') + ' Git ' + active.length
-      this.status.tooltip = 'Git 活动 · ' + active.length + ' 个任务进行中' + (warning ? '，存在异常' : '')
+      this.status.tooltip = warning
+        ? tr('Git Activity · {0} active, attention required', active.length)
+        : tr('Git Activity · {0} active', active.length)
       this.status.show()
     } else this.status.hide()
     if (this.activity?.visible)
@@ -566,10 +597,15 @@ export class Git {
     }
     const panel = (this.account =
       existing ||
-      v.window.createWebviewPanel('personalResources.gitAccounts', 'Git · 账号与授权', v.ViewColumn.Active, {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-      }))
+      v.window.createWebviewPanel(
+        'personalResources.gitAccounts',
+        tr('Git · Accounts and Access'),
+        v.ViewColumn.Active,
+        {
+          enableScripts: true,
+          retainContextWhenHidden: true,
+        },
+      ))
     panel.onDidDispose(() => {
       if (this.account === panel) this.account = undefined
     })
@@ -581,15 +617,15 @@ export class Git {
       if (m.type === 'open') await this.command('open', [])
       if (m.key) {
         const r = this.repos.get(m.key)
-        if (!r) throw Error('请先打开仓库')
+        if (!r) throw Error(tr('Open a repository first'))
         if (m.type === 'identity') await this.action(r, { id: 'identity' })
         if (m.type === 'select' || m.type === 'test') {
-          if (!r.state.remotes.includes(m.remote)) throw Error('请选择 Remote')
+          if (!r.state.remotes.includes(m.remote)) throw Error(tr('Choose a remote'))
           const url = await this.accounts.url(r, m.remote, m.push === true)
           if (m.type === 'select') await this.accounts.authorize(r.loc, m.remote, url, true)
           else {
             await this.accounts.network(r, 'test', m.remote)
-            void v.window.showInformationMessage('已成功访问 ' + m.remote)
+            void v.window.showInformationMessage(tr('Successfully connected to {0}', m.remote))
           }
         }
       }
@@ -602,7 +638,7 @@ export class Git {
     for (const t of this.tabs) if (t.ready && t.repo === r) void t.p.webview.postMessage(m)
   }
   async open(loc: Location, initial = '') {
-    if (!this.valid(loc)) throw Error('请选择有效目录')
+    if (!this.valid(loc)) throw Error(tr('Select a valid directory'))
     const r = this.online(loc.host) ? await this.load(loc) : undefined
     const tab = [...this.tabs].find((x) => repoKey(x.loc) === (r?.key || repoKey(loc)))
     if (tab) {
@@ -612,7 +648,7 @@ export class Git {
     }
     const p = v.window.createWebviewPanel(
       'personalResources.git',
-      basename(loc) + ' · ' + (loc.host || '本机'),
+      basename(loc) + ' · ' + (loc.host || tr('Local')),
       v.ViewColumn.Active,
       { enableScripts: true, retainContextWhenHidden: true },
     )
@@ -625,7 +661,7 @@ export class Git {
     const r = await this.load(tab.loc)
     tab.repo = r
     tab.loc = r.loc
-    tab.p.title = basename(r.loc) + ' · ' + (r.loc.host || '本机')
+    tab.p.title = basename(r.loc) + ' · ' + (r.loc.host || tr('Local'))
     r.state.draft = this.scm.input(r)?.value ?? r.state.draft
     return web.postMessage({ type: 'state', state: r.state })
   }
@@ -647,7 +683,7 @@ export class Git {
         return
       }
       const r = tab.repo
-      if (!r || !this.online(r.loc.host)) throw Error('请先连接服务器')
+      if (!r || !this.online(r.loc.host)) throw Error(tr('Connect to the server first'))
       const reply = (data: any) => web.postMessage({ type: m.type, request: m.request, ...data })
       const f = m.change as FileChange
       switch (m.type) {
@@ -665,7 +701,8 @@ export class Git {
           return reply({ detail: await r.detail(m.hash, m.base) })
         case 'diff': {
           const text = await r.diff(f, m.hash, m.base)
-          if (text.length > 4 * 1024 * 1024) throw Error('差异超过 4 MiB，请使用原生差异编辑器')
+          if (text.length > 4 * 1024 * 1024)
+            throw Error(tr('Diff exceeds 4 MiB. Use the native diff editor.'))
           if (f.area !== 'history') tab.diff = { file: f, text }
           return reply({ text })
         }
@@ -686,7 +723,7 @@ export class Git {
         case 'conflict': {
           const file = m.file
           if (!r.state.files.some((x) => x.area === 'conflicts' && x.file === file))
-            throw Error('该文件没有冲突')
+            throw Error(tr('The file has no conflicts'))
           const stages = await r.run(['ls-files', '-u', '--', file])
           const texts = await Promise.all(
             [1, 2, 3].map((n) => (stages.includes(' ' + n + '\t') ? r.blob(':' + n, file) : '')),
@@ -701,10 +738,14 @@ export class Git {
             d.file.area !== f.area ||
             !['stage', 'unstage', 'discard'].includes(m.id)
           )
-            throw Error('差异已过期')
+            throw Error(tr('The diff has changed'))
           noDirty(r, [f.file])
           if (m.id === 'discard')
-            await confirm('丢弃选中的更改？', f.file + '\ngit apply --reverse -', '丢弃')
+            await confirm(
+              tr('Discard the selected changes?'),
+              f.file + '\ngit apply --reverse -',
+              tr('Discard'),
+            )
           await r.patch(d.file, d.text, m.indices, m.id)
           tab.diff = undefined
           this.filesChanged()
@@ -744,17 +785,17 @@ export class Git {
                   'rev-parse',
                   '--verify',
                   '--end-of-options',
-                  (await ask('选择变基起点（不包含此提交）', 'HEAD~3')) + '^{commit}',
+                  (await ask(tr('Select rebase base (exclusive)'), 'HEAD~3')) + '^{commit}',
                 ])
               ).trim(),
             )
         const steps = await r.rebasePlan(base)
-        if (!steps.length) throw Error('选中提交之后没有可编辑的提交')
+        if (!steps.length) throw Error(tr('No commits to edit after the selected commit'))
         return this.post(r, { type: 'rebase', base, steps })
       }
       case 'history':
       case 'blame': {
-        const file = m.file || (await ask('输入仓库相对文件路径'))
+        const file = m.file || (await ask(tr('Enter a repository-relative file path')))
         r.file(file)
         if (m.id === 'history') return this.post(r, { type: 'filterFile', file })
         const text = await r.run(['blame', '--date=short', ...(m.hash ? [oid(m.hash)] : []), '--', file], {
@@ -772,10 +813,11 @@ export class Git {
         branch = r.state.branch
       await this.runner.withRetry(
         async () => {
-          if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) throw Error('请先重新打开仓库')
+          if (this.repos.get(r.key) !== r || !this.online(r.loc.host))
+            throw Error(tr('Reopen the repository first'))
           await this.refresh(r)
           if (r.state.head !== head || r.state.branch !== branch)
-            throw Error('当前分支或提交已变化，请重新选择操作')
+            throw Error(tr('Branch or commit changed. Select the operation again.'))
           return this.action(r, m)
         },
         () => operate(r, this.accounts, m.id, m, (loc) => this.open(loc)),

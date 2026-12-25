@@ -72,7 +72,7 @@ test('empty, binary and renamed files, commits, branches and staged/unstaged par
     changes = text.split('\n')
   await repo.patch(f, text, [changes.indexOf('-one'), changes.indexOf('+A')], 'stage')
   assert.equal(git('show', ':' + file), 'A\ntwo\nthree\nfour')
-  await assert.rejects(repo.patch(f, text, [5], 'stage'), /变化/)
+  await assert.rejects(repo.patch(f, text, [5], 'stage'), /file changed/i)
   await repo.refresh(false)
   const staged = repo.state.files.find((x) => x.area === 'index')
   const patch = await repo.diff(staged),
@@ -97,7 +97,7 @@ test('empty, binary and renamed files, commits, branches and staged/unstaged par
   assert.equal((await repo.detail(first)).files[0].plus, '4')
   assert.match(await repo.blob(first, file), /one/)
   assert.match(await repo.diff(detail.files[1], detail.hash, detail.base), /rename/)
-  await assert.rejects(repo.blob(detail.hash, 'binary'), /二进制/)
+  await assert.rejects(repo.blob(detail.hash, 'binary'), /binary/i)
 })
 test('conflict stages, merge graph, linked worktree, stash, reword, squash, reset', async (t) => {
   const { repo, git, file, write, root, runner } = await fixture(t)
@@ -177,7 +177,7 @@ test('queue ordering, coalescing, cancellation and result status', async (t) => 
   const high = repo.run(['remote'])
   const queued = repo.run(['tag'])
   runner.cancel(runner.history[0].id)
-  await assert.rejects(queued, /取消/)
+  await assert.rejects(queued, /Canceled/)
   release({})
   await Promise.all([block, low, same, high])
   assert.equal(runner.history.filter((x) => x.command === 'git branch').length, 1)
@@ -185,8 +185,8 @@ test('queue ordering, coalescing, cancellation and result status', async (t) => 
   const slow = repo.run(['-c', 'alias.pause=!sleep 15', 'pause'])
   await wait(220)
   runner.cancel(runner.history[0].id)
-  await assert.rejects(slow, /停止/)
-  assert.equal(runner.history[0].status, '已取消')
+  await assert.rejects(slow, /Task stopped/)
+  assert.equal(runner.history[0].status, 'Canceled')
 })
 test(
   'OpenSSH loopback, two independent servers, binary channel and cancellation',
@@ -292,8 +292,8 @@ test(
     for (let i = 0; i < 60 && !task.output.includes('waiting'); i++) await wait(100)
     assert.match(task.output, /waiting/)
     runner.cancel(task.id)
-    await assert.rejects(stuck, /停止/)
-    assert.equal(task.status, '已取消')
+    await assert.rejects(stuck, /Task stopped/)
+    assert.equal(task.status, 'Canceled')
   },
 )
 

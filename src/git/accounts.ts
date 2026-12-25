@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import * as v from 'vscode'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -5,11 +6,13 @@ import { checkedURL, Runner, type Login } from './runner'
 import { repoKey, Repository, valid } from './repository'
 import type { Location } from '../types'
 import type { Binding, Source } from './model'
-export const authorizeText =
-  '仅向可信服务器授权。远端进程在任务期间可能访问令牌或使用转发的 SSH 代理签名，已经披露的令牌需要到托管平台撤销。'
+const authorizeText = () =>
+  tr(
+    'Only authorize trusted servers. Remote processes may access the token or use the forwarded SSH agent during the task. Revoke exposed tokens at the hosting provider.',
+  )
 const gcm: Source = { type: 'gcm', name: 'Git Credential Manager' }
-const agent: Source = { type: 'agent', name: '本机 SSH Agent' }
-const server: Source = { type: 'server', name: '执行端 Git 配置' }
+const agent = (): Source => ({ type: 'agent', name: tr('Local SSH Agent') })
+const server = (): Source => ({ type: 'server', name: tr('Use Git configuration on the target') })
 const tokenKey = (id: string) => 'git.token.' + id
 export const ask = async (prompt: string, value = '', password = false) => {
   const raw = await v.window.showInputBox({ prompt, value, password, ignoreFocusOut: true })
@@ -17,12 +20,12 @@ export const ask = async (prompt: string, value = '', password = false) => {
   return raw.trim()
 }
 export const pick = async (title: string, items: string[]) => {
-  if (!items.length) throw Error('没有可用的选项')
+  if (!items.length) throw Error(tr('No options available'))
   const item = await v.window.showQuickPick(items, { title, ignoreFocusOut: true })
   if (!item) throw new v.CancellationError()
   return item
 }
-export const confirm = async (title: string, detail: string, button = '继续') => {
+export const confirm = async (title: string, detail: string, button = tr('Continue')) => {
   if (!(await v.window.showWarningMessage(title, { modal: true, detail }, button)))
     throw new v.CancellationError()
 }
@@ -37,15 +40,18 @@ export class Accounts {
     return this.ctx.globalState.get<Source[]>('git.accounts', [])
   }
   get sources() {
-    return [gcm, agent, ...this.tokens, server]
+    return [gcm, agent(), ...this.tokens, server()]
   }
   get bindings() {
-    return this.ctx.globalState.get<Binding[]>('git.bindings', [])
+    return this.ctx.globalState.get<Binding[]>('git.bindings', []).map((b) => ({
+      ...b,
+      source: b.source.type === 'agent' ? agent() : b.source.type === 'server' ? server() : b.source,
+    }))
   }
   async saveToken(id?: string) {
     const old = this.tokens.find((t) => t.id === id)
-    const name = await ask('HTTPS 账号用户名', old?.name)
-    const token = await ask('访问令牌，仅保存在本机密钥存储', '', true)
+    const name = await ask(tr('HTTPS account username'), old?.name)
+    const token = await ask(tr('Access token saved only in local secret storage'), '', true)
     const key = id || randomUUID()
     await this.ctx.secrets.store(tokenKey(key), token)
     await this.ctx.globalState.update('git.accounts', [
@@ -59,7 +65,10 @@ export class Accounts {
   }
   async remove(id: string) {
     if (!id || !this.tokens.some((t) => t.id === id)) return
-    await confirm('移除此账号及仓库授权？', '仅清理 Resources 的本机记录。')
+    await confirm(
+      tr('Remove this account and its repository permissions?'),
+      tr('This only clears the local records in Resources.'),
+    )
     await this.ctx.secrets.delete(tokenKey(id))
     await this.ctx.globalState.update(
       'git.accounts',
@@ -76,7 +85,7 @@ export class Accounts {
       this.bindings.filter((b) => b.scope !== scope),
     )
   }
-  async url(repo: Repository, remote: string, push = false, background = false, label = '读取 Remote') {
+  async url(repo: Repository, remote: string, push = false, background = false, label = tr('Read Remote')) {
     const all = (
       await repo.run(['remote', 'get-url', ...(push ? ['--push'] : []), '--all', valid(remote)], {
         quiet: true,
@@ -86,7 +95,8 @@ export class Accounts {
     )
       .trim()
       .split(/\r?\n/)
-    if (all.length !== 1) throw Error('此远端包含多个地址，请分别配置独立 Remote')
+    if (all.length !== 1)
+      throw Error(tr('This remote has multiple URLs. Configure a separate remote for each URL.'))
     checkedURL(all[0])
     return all[0]
   }
@@ -99,7 +109,13 @@ export class Accounts {
     const previous = this.bindings.find((b) => b.scope === scope)
     let source =
       previous?.source ||
-      (!this.localFirst(loc) ? server : protocol === 'https' ? gcm : protocol === 'ssh' ? agent : server)
+      (!this.localFirst(loc)
+        ? server()
+        : protocol === 'https'
+          ? gcm
+          : protocol === 'ssh'
+            ? agent()
+            : server())
     if (select) {
       const options = this.sources.filter(
         (x) =>
@@ -111,24 +127,26 @@ export class Accounts {
       const choice = await v.window.showQuickPick(
         options.map((item) => ({
           label: item.name,
-          description: item.type === 'token' ? 'HTTPS Token · ' + item.id!.slice(0, 6) : item.type,
+          description: item.type === 'token' ? 'HTTPS · ' + item.id!.slice(0, 6) : undefined,
           item,
         })),
-        { title: '选择用于 ' + remote + ' 的账号' },
+        { title: tr('Select an account for {0}', remote) },
       )
       if (!choice) throw new v.CancellationError()
       source = choice.item
     }
     if (select || !previous) {
       await confirm(
-        '允许此仓库使用 ' + source.name + '？',
+        tr('Allow this repository to use {0}?', source.name),
         [
-          loc.host || '本机',
+          loc.host || tr('Local'),
           loc.path,
           remote + ' · ' + url,
-          loc.host && source.type !== 'server' ? authorizeText : '授权后允许此仓库按设置自动 Fetch。',
+          loc.host && source.type !== 'server'
+            ? authorizeText()
+            : tr('Authorization allows automatic fetch for this repository as configured.'),
         ].join('\n'),
-        '授权并记住',
+        tr('Allow and Remember'),
       )
       signal?.throwIfAborted()
       const binding: Binding = { host: loc.host, path: loc.path, scope, remote, url, source, approved: true }
@@ -142,14 +160,14 @@ export class Accounts {
   async login(scope: string, background: boolean, signal?: AbortSignal): Promise<Login> {
     const binding = this.bindings.find((b) => b.scope === scope)
     if (!binding || scope !== (await this.scope(binding, binding.remote, binding.url)))
-      throw Error('授权已失效')
+      throw Error(tr('Authorization expired'))
     signal?.throwIfAborted()
     const { source, url } = binding
     if (source.type === 'server') return {}
     if (source.type === 'agent') return { agent: true }
     if (source.type === 'token') {
       const token = await this.ctx.secrets.get(tokenKey(source.id!))
-      if (!token) throw Error('令牌已删除')
+      if (!token) throw Error(tr('Token removed'))
       return { url, user: source.name, token }
     }
     const input = 'url=' + url + '\n\n'
@@ -160,12 +178,12 @@ export class Accounts {
       signal,
       group: 'credentials',
       background,
-      label: '读取 Git Credential Manager',
+      label: tr('Read Git Credential Manager'),
       write: true,
       env: { GCM_INTERACTIVE: background ? 'false' : 'true' },
     })
     const token = out.match(/^password=(.*)$/m)?.[1]
-    if (!token) throw Error('请在账号与授权面板选择可用的 HTTPS 账号')
+    if (!token) throw Error(tr('Choose an available HTTPS account in Accounts and Access'))
     return { url, user: out.match(/^username=(.*)$/m)?.[1], token }
   }
   async network(
@@ -175,10 +193,11 @@ export class Accounts {
     extra: string[] = [],
     background = false,
   ): Promise<string | undefined> {
-    const url = await this.url(repo, remote, op === 'push', background, op + ' ' + remote + ' · 检查地址')
+    const label = tr({ fetch: 'Fetch', pull: 'Pull', push: 'Push', test: 'Test Access' }[op]) + ' ' + remote
+    const url = await this.url(repo, remote, op === 'push', background, tr('{0} · Check URL', label))
     const target = await this.scope(repo.loc, remote, url)
     if (op === 'push' && repo.state.branch === '(detached)')
-      throw Error('当前 HEAD 已分离，请先创建或切换分支')
+      throw Error(tr('HEAD is detached. Create or switch branches first.'))
     if (background && !this.bindings.some((b) => b.scope === target)) return
     const args =
       op === 'test'
@@ -194,7 +213,7 @@ export class Accounts {
     if (op === 'pull' && repo.state.upstream.startsWith(remote + '/'))
       args.push(repo.state.upstream.slice(remote.length + 1))
     return repo.run(args, {
-      label: (op === 'test' ? '测试授权' : op) + ' ' + remote,
+      label,
       write: op !== 'test',
       background,
       login: async (signal) => {
@@ -203,10 +222,16 @@ export class Accounts {
         if (login.agent || login.token) {
           const current = await repo.run(
             ['remote', 'get-url', ...(op === 'push' ? ['--push'] : []), '--all', remote],
-            { quiet: true, signal, group: 'credentials', label: '核对授权目标', background },
+            {
+              quiet: true,
+              signal,
+              group: 'credentials',
+              label: tr('Verify Authorization Target'),
+              background,
+            },
           )
           if (current.trim() !== url || !this.bindings.some((b) => b.scope === target))
-            throw Error('授权或 Remote 已变化，请重新选择')
+            throw Error(tr('The authorization or remote changed. Select it again.'))
         }
         return login
       },

@@ -202,7 +202,7 @@ body[data-view^='git'] #root {
 }
 .gnav .codicon-check,
 .gadd,
-.git [data-state='成功'] {
+.git [data-state='Succeeded'] {
   color: var(--vscode-gitDecoration-addedResourceForeground, #76c790);
 }
 .growLine {
@@ -483,12 +483,12 @@ body[data-view^='git'] #root {
   z-index: 20;
   position: relative;
 }
-.git [data-state='失败'],
-.git [data-state='结果未知'],
+.git [data-state='Failed'],
+.git [data-state='Result unknown'],
 .git .gdel {
   color: var(--vscode-errorForeground, #f48771);
 }
-.git [data-state='运行中'] {
+.git [data-state='Running'] {
   color: var(--accent);
 }
 .gtabs {

@@ -27,7 +27,9 @@
 
 ## Remote Git
 
-在原生「源代码管理 → 仓库」列表中，点击仓库行上的预览图标，或右键仓库名选择「在 Resources 中打开全页 Git」（Open Full-Page Git in Resources）。侧栏较窄时，行内按钮可能收在「…」中。入口直接打开选中的本机 Git 仓库或已连接的 Resources 仓库，再次打开会切回已有标签页。
+在原生「源代码管理 → 存储库」（Source Control → Repositories）列表中，点击仓库行上的预览图标，或右键仓库名选择「在 Resources 中打开全页 Git」（Open Full-Page Git in Resources）。如果看不到列表，右键「源代码管理」标题并勾选「存储库」。侧栏较窄时，行内按钮可能收在「…」中。入口直接打开选中的本机 Git 仓库或已连接的 Resources 仓库，再次打开会切回已有标签页。
+
+Git 界面跟随 VS Code 的显示语言，支持简体中文和英文，其他语言回退到英文。可通过命令面板的「配置显示语言」（Configure Display Language）切换。仓库名、提交信息和 Git 命令输出保留原文。
 
 按 Ctrl+Shift+G 打开「源代码管理」里的 **Resources 仓库**。可从本机或已连接的服务器打开、初始化、克隆或扫描仓库，也可以在 Files 文件夹右键菜单或全页工具栏中点「打开 Git 仓库」。点击星标收藏仓库。同名目录按 SSH 别名和仓库根路径区分。扫描和收藏只保存入口，打开仓库后才读取 Git 状态。未连接的主机在恢复标签页时仍保持离线。
 

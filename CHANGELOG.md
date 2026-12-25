@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.3
+
+- 全页 Git、源代码管理、Git 活动、账号授权和操作提示跟随 VS Code 的显示语言，支持英文和简体中文。日期和时间也按 VS Code 语言格式显示。
+
 ## 0.2.2
 
 - Monitor 支持勾选任意显卡，按所选编号复制 CUDA_VISIBLE_DEVICES 命令。

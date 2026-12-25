@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { Location } from '../types'
 export type Area = 'changes' | 'index' | 'conflicts' | 'history'
 export interface FileChange {
@@ -43,7 +44,14 @@ export interface Activity extends Location {
   started?: number
   ended?: number
   last: number
-  status: '排队中' | '运行中' | '等待授权' | '已取消' | '成功' | '失败' | '结果未知'
+  status:
+    | 'In Queue'
+    | 'Running'
+    | 'Waiting for authorization'
+    | 'Canceled'
+    | 'Succeeded'
+    | 'Failed'
+    | 'Result unknown'
   code?: number
   output: string
   retry: boolean
@@ -78,16 +86,16 @@ export function selectedPatch(diff: string, indices: number[], reverse: boolean)
   const lines = diff.split('\n'),
     blocks = hunks(diff),
     selected = new Set(indices)
-  if (!blocks.length || !indices.length) throw Error('请选择要处理的变更行')
+  if (!blocks.length || !indices.length) throw Error(tr('Select changed lines first'))
   const patch = lines.slice(0, blocks[0].start).filter((x) => !x.startsWith('index '))
   const creating = patch.some((x) => x.startsWith('new file mode ')) && !reverse
   if (patch.some((x) => /^(deleted file|rename |copy |old mode|new mode)/.test(x)))
-    throw Error('删除、重命名或模式变更请按文件操作')
+    throw Error(tr('Apply deletes, renames and mode changes to the whole file'))
   let delta = 0,
     count = 0
   for (const h of blocks) {
     const m = h.header.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/)
-    if (!m) throw Error('不支持的补丁格式')
+    if (!m) throw Error(tr('Unsupported patch format'))
     const out: string[] = []
     let touched = false,
       omitted = false,
@@ -116,7 +124,7 @@ export function selectedPatch(diff: string, indices: number[], reverse: boolean)
     patch.push('@@ -' + old + ',' + a + ' +' + next + ',' + b + ' @@', ...out)
     delta += reverse ? a - b : b - a
   }
-  if (!count) throw Error('选择的内容不包含有效变更')
+  if (!count) throw Error(tr('The selection contains no valid changes'))
   return patch.join('\n') + '\n'
 }
 export function parseStatus(text: string) {

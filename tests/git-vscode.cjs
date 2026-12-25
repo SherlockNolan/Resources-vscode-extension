@@ -45,16 +45,20 @@ exports.run = async () => {
     await wait(() => [...app.tabs].some((t) => t.ready && t.repo), 'git webview startup')
     const r = [...app.repos.values()][0]
     await wait(
-      () => app.runner.history.some((x) => x.command.startsWith('git log') && x.status === '成功'),
+      () => app.runner.history.some((x) => x.command.startsWith('git log') && x.status === 'Succeeded'),
       'history',
     )
     await wait(
-      () => app.runner.history.some((x) => x.command.startsWith('git show') && x.status === '成功'),
+      () => app.runner.history.some((x) => x.command.startsWith('git show') && x.status === 'Succeeded'),
       'detail',
     )
     assert.equal(r.state.files[0].area, 'changes')
     const ctrl = app.scm.controllers.get(r.key)
     assert.ok(ctrl)
+    const zh = /^zh(?:$|-(?:cn|sg|hans)(?:-|$))/i.test(v.env.language)
+    assert.equal(ctrl.scm.inputBox.placeholder, zh ? '提交消息 (Ctrl+Enter)' : 'Commit message (Ctrl+Enter)')
+    assert.equal(r.state.account, zh ? '账号' : 'Account')
+    const expired = zh ? /授权已失效/ : /Authorization expired/
     const row = ctrl.groups.find((g) => g.id === 'changes').resourceStates[0]
     assert.equal(row.change.file, 'sample.txt')
     await command('stage', row)
@@ -92,10 +96,10 @@ exports.run = async () => {
     assert.equal((await account.login(scope, false)).token, 'synthetic-secret')
     await assert.rejects(
       account.login(await account.scope(r.loc, 'origin', example + '-other'), false),
-      /失效/,
+      expired,
     )
     await account.revoke(scope)
-    await assert.rejects(account.login(scope, false), /失效/)
+    await assert.rejects(account.login(scope, false), expired)
     await app.ctx.secrets.delete('git.token.test')
     await report('Activity, accounts, SecretStorage binding and revocation, offline tab')
     const bare = path.join(root, '.git', 'offline.git')
@@ -119,7 +123,7 @@ exports.run = async () => {
           x.id > snapshot &&
           x.background &&
           x.command === 'git fetch --progress origin' &&
-          x.status === '成功',
+          x.status === 'Succeeded',
       ),
     )
     await account.revoke(localScope)

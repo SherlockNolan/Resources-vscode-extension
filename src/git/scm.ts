@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import * as v from 'vscode'
 import { uri } from '../files/provider'
 import { basename } from '../files/storage'
@@ -68,12 +69,12 @@ export class SCM implements v.TextDocumentContentProvider {
     if (!record) {
       const scm = v.scm.createSourceControl(
         'resourcesGit',
-        basename(r.loc) + ' · ' + (r.loc.host || '本机'),
+        basename(r.loc) + ' · ' + (r.loc.host || tr('Local')),
         uri(r.loc),
       )
-      scm.inputBox.placeholder = '提交消息 (Ctrl+Enter)'
+      scm.inputBox.placeholder = tr('Commit message (Ctrl+Enter)')
       scm.inputBox.value = r.state.draft
-      scm.acceptInputCommand = { command: prefix + 'commit', title: '提交', arguments: [scm] }
+      scm.acceptInputCommand = { command: prefix + 'commit', title: tr('Commit'), arguments: [scm] }
       scm.quickDiffProvider = {
         provideOriginalResource: (u) => {
           const f = r.state.files.find((x) => uri(r.file(x.file)).toString() === u.toString())
@@ -81,9 +82,9 @@ export class SCM implements v.TextDocumentContentProvider {
         },
       }
       const groups = [
-        ['conflicts', '合并更改'],
-        ['index', '已暂存的更改'],
-        ['changes', '更改'],
+        ['conflicts', tr('Merge Changes')],
+        ['index', tr('Staged Changes')],
+        ['changes', tr('Changes')],
       ].map(([id, label]) => {
         const g = scm.createResourceGroup(id, label)
         g.hideWhenEmpty = id !== 'changes'
@@ -110,7 +111,7 @@ export class SCM implements v.TextDocumentContentProvider {
           contextValue: f.area,
           repo: r,
           change: f,
-          command: { command: prefix + 'diff', title: '打开更改', arguments: [r.key, f] },
+          command: { command: prefix + 'diff', title: tr('Open Changes'), arguments: [r.key, f] },
           decorations: {
             strikeThrough: f.kind === 'D',
             tooltip: f.kind,
@@ -142,7 +143,7 @@ export class SCM implements v.TextDocumentContentProvider {
   }
   async provideTextDocumentContent(u: v.Uri) {
     const entry = this.content.get(u.toString())
-    if (!entry) throw Error('请重新打开仓库中的历史版本')
+    if (!entry) throw Error(tr('Reopen the historical version from the repository'))
     return entry.r.blob(entry.rev, entry.file)
   }
   async diff(r: Repository, f: FileChange, hash = '', base = '') {
@@ -171,7 +172,7 @@ export class SCM implements v.TextDocumentContentProvider {
       'vscode.diff',
       left,
       right,
-      f.file + ' · ' + (history ? hash.slice(0, 8) : index ? '已暂存' : '工作区'),
+      f.file + ' · ' + (history ? hash.slice(0, 8) : index ? tr('Staged') : tr('Working Tree')),
     )
   }
 }
@@ -203,7 +204,7 @@ export class RepoTree implements v.TreeDataProvider<Node> {
     const { host, loc } = x,
       online = this.online(host)
     const row = new v.TreeItem(
-      loc ? basename(loc) : host || '本机',
+      loc ? basename(loc) : host || tr('Local'),
       loc
         ? v.TreeItemCollapsibleState.None
         : online
@@ -217,11 +218,11 @@ export class RepoTree implements v.TreeDataProvider<Node> {
       row.contextValue = repo ? 'gitActive' : 'gitRecent'
       row.description = repo?.state.branch || loc.path
       row.tooltip = loc.path
-      row.command = { command: prefix + 'open', title: '打开', arguments: [x] }
+      row.command = { command: prefix + 'open', title: tr('Open'), arguments: [x] }
     } else {
       row.iconPath = new v.ThemeIcon(host ? (online ? 'vm-connect' : 'vm') : 'device-desktop')
       row.contextValue = online ? 'gitHost' : 'gitOffline'
-      row.description = host ? (online ? '已连接' : '未连接') : ''
+      row.description = host ? (online ? tr('Connected') : tr('Disconnected')) : ''
     }
     return row
   }

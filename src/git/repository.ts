@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import path from 'node:path'
 import type { Location } from '../types'
 import { keyOf } from '../types'
@@ -13,11 +14,11 @@ import {
   type Step,
 } from './model'
 export function valid(s: string) {
-  if (typeof s !== 'string' || !s || /^[-\s]|[\0\n\r]/.test(s)) throw Error('名称或版本无效')
+  if (typeof s !== 'string' || !s || /^[-\s]|[\0\n\r]/.test(s)) throw Error(tr('Invalid name or revision'))
   return s
 }
 export function oid(s: string) {
-  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(s)) throw Error('无效的提交 ID')
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(s)) throw Error(tr('Invalid commit ID'))
   return s
 }
 export function relative(s: string, local: boolean) {
@@ -29,7 +30,7 @@ export function relative(s: string, local: boolean) {
     (local && /[:\\]/.test(s)) ||
     s.split('/').some((x) => !x || x === '..' || x === '.' || x.toLowerCase() === '.git')
   )
-    throw Error('无效的仓库相对路径')
+    throw Error(tr('Invalid repository-relative path'))
   return s
 }
 export function resolvePath(loc: Location, s: string) {
@@ -71,10 +72,10 @@ export class Repository {
   static async open(runner: Runner, at: Location, stall?: () => number) {
     const fields = lines(
       await runner.text(at, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'], {
-        label: '打开仓库',
+        label: tr('Open Repository'),
       }),
     )
-    if (fields.length !== 3) throw Error('请选择一个 Git 工作区')
+    if (fields.length !== 3) throw Error(tr('Select a Git working tree'))
     return new Repository(
       resolvePath(at, fields[0]),
       resolvePath(at, fields[1]),
@@ -93,7 +94,7 @@ export class Repository {
     return this.runner.text(this.loc, argv, { group: this.group, stall: this.stall(), ...opt })
   }
   async refresh(full = true) {
-    const read = (argv: string[]) => this.run(argv, { background: true, label: '刷新仓库' })
+    const read = (argv: string[]) => this.run(argv, { background: true, label: tr('Refresh Repository') })
     const next = parseStatus(await read(['status', '--porcelain=v2', '--branch', '-z', '-uall']))
     if (full || next.head !== this.state.head || next.branch !== this.state.branch) {
       const [heads, remotes, worktrees, stashes, config] = await Promise.all([
@@ -158,7 +159,7 @@ export class Repository {
     } else if (!this.state.head) return []
     args.push('--')
     if (file) args.push(relative(file, !this.loc.host))
-    return parseLog(await this.run(args, { label: '读取提交历史', quiet: true }))
+    return parseLog(await this.run(args, { label: tr('Read Commit History'), quiet: true }))
   }
   async extra(type: 'log' | 'module'): Promise<Ref[]> {
     if (type === 'module') {
@@ -227,7 +228,7 @@ export class Repository {
     if (!['HEAD', ':', ':1', ':2', ':3'].includes(rev)) oid(rev)
     const spec = (rev === ':' ? '' : rev) + ':' + relative(file, !this.loc.host)
     const out = await this.run(['cat-file', 'blob', spec], { quiet: true, limit: 32 * 1024 * 1024 })
-    if (out.includes('\0')) throw Error('二进制文件无法作为文本打开')
+    if (out.includes('\0')) throw Error(tr('Cannot open a binary file as text'))
     return out
   }
   async patch(f: FileChange, previous: string, indices: number[], action: 'stage' | 'unstage' | 'discard') {
@@ -236,9 +237,9 @@ export class Repository {
       !(f.kind === 'M' || (action === 'stage' && f.kind === '?')) ||
       (action === 'unstage') !== (f.area === 'index')
     )
-      throw Error('仅支持普通文本修改')
+      throw Error(tr('Only plain text changes are supported'))
     const now = await this.diff(f)
-    if (now !== previous) throw Error('文件已变化，请刷新后重新选择')
+    if (now !== previous) throw Error(tr('The file changed. Refresh and select the lines again.'))
     const input = selectedPatch(now, indices, action !== 'stage')
     const args = [
       'apply',
@@ -247,7 +248,7 @@ export class Repository {
       ...(action === 'discard' ? [] : ['--cached']),
     ]
     await this.run([...args, '--check', '-'], { input, write: true })
-    await this.run([...args, '-'], { input, write: true, label: '应用选中更改' })
+    await this.run([...args, '-'], { input, write: true, label: tr('Apply Selected Changes') })
   }
   async rebasePlan(base: string) {
     if (!this.state.head) return []
@@ -255,7 +256,11 @@ export class Repository {
     await this.run(['merge-base', '--is-ancestor', base, this.state.head])
     const list = parseLog(await this.run(['log', '--reverse', logFormat, '-z', range, '--'], { quiet: true }))
     if (list.some((x) => x.parents.length > 1))
-      throw Error('选区包含合并提交，请选择线性历史，或使用保留合并的终端变基')
+      throw Error(
+        tr(
+          'This range contains merge commits. Select a linear history or rebase with merge preservation in the terminal.',
+        ),
+      )
     return list.map((x) => ({ oid: x.oid, subject: x.subject, action: 'pick' }))
   }
   async rebase(base: string, steps: Step[]) {
@@ -271,13 +276,13 @@ export class Repository {
           .sort()
           .join()
     )
-      throw Error('提交范围已变化')
+      throw Error(tr('The commit range changed'))
     const todo: string[] = []
     for (const s of steps) {
       if (!['pick', 'reword', 'edit', 'squash', 'fixup', 'drop'].includes(s.action))
-        throw Error('变基操作无效')
+        throw Error(tr('Invalid rebase action'))
       if (s.action === 'reword') {
-        if (!s.message?.trim()) throw Error('请填写新的提交信息')
+        if (!s.message?.trim()) throw Error(tr('Enter a new commit message'))
         todo.push(
           'pick ' + oid(s.oid),
           'exec printf %s ' +
@@ -286,12 +291,13 @@ export class Repository {
         )
       } else todo.push(s.action + ' ' + oid(s.oid))
     }
-    if (todo.join('\n').length > 24000) throw Error('变基范围过大，请拆分操作')
+    if (todo.join('\n').length > 24000)
+      throw Error(tr('Rebase range too large. Split the operation into smaller steps.'))
     const editor = 'sh -c ' + quote('printf "%s\\n" ' + quote(todo.join('\n')) + ' > "$1"') + ' -'
     await this.run(['rebase', '-i', oid(base)], {
       env: { GIT_SEQUENCE_EDITOR: editor },
       write: true,
-      label: '交互式变基',
+      label: tr('Interactive Rebase'),
     })
   }
 }

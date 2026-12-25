@@ -3,4 +3,6 @@ allowBuilds:
   esbuild: true
   keytar: false
   '@vscode/vsce-sign': false
+  cpu-features: false
+  ssh2: false
 minimumReleaseAge: 0
