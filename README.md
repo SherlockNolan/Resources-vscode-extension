@@ -1,0 +1,95 @@
+# Resources
+
+在 Windows 桌面版 VS Code 中管理本机和远程文件、Git 仓库，按服务器查看 Linux 资源。扩展 ID 为 `personal.resources`，运行在本机扩展宿主中，支持与原版 System Monitor 和 SSH Lite 并存。
+
+## 开始使用
+
+1. 在活动栏打开 **Files**。展开「本机」浏览磁盘，或在「SSH 服务器」下单击要连接的别名。默认读取当前用户的 `~/.ssh/config` 和 Include。修改配置后点刷新。
+2. 右键目录选择「打开全页资源管理器」。也可以从命令面板查找 `Resources`。双击目录进入，按 Ctrl+Enter 在新标签中打开所选目录，拖动标签到另一个编辑器组可并排操作。
+3. 在 **Monitor** 选择一台服务器开始采样。已从 Files 登录时可复用同一会话。点击服务器名切换服务器，点击「查看进程」筛选进程。工具栏提供终端、转发、服务、定时任务和批量命令入口。
+4. 在 Files 的服务器行或 Monitor 顶部断开。关闭面板只会转入后台采样。可用暂停按钮保留本次曲线。
+
+## 连接和权限
+
+- 只读取别名就能列出服务器。启动和恢复标签页时均不发起 SSH。只有本窗口内手动连接成功后意外掉线的会话才会重试。首次登录失败、主动断开和关闭窗口均不会重新连接。原插件独立运行，各自遵循其设置。
+- 使用 Windows 系统 OpenSSH。认证、密钥、ssh-agent、ProxyJump、HostName、User 和 Port 交给系统处理。常规连接使用 BatchMode，扩展不保存密码。新主机需先在交互终端核对主机指纹。仅密码登录可使用「交互式」入口，Files 和 Monitor 需要可非交互登录的配置。
+- 每台主机共享逻辑会话。监控按需使用持久命令通道，SFTP、终端和转发使用独立的 ssh.exe 子进程。终端与转发随关联的会话关闭。单独打开的交互登录终端由用户关闭。
+- 面向带 POSIX shell、base64 和 SFTP 子系统的 Linux 主机。操作沿用 SSH 用户权限，不请求 sudo。请仅使用自己信任的 SSH 配置。
+
+## Files
+
+- 单击地址栏空白处、点击铅笔或按 Ctrl+L 编辑路径。输入时会列出当前主机的文件夹和文件。用 ↑ / ↓ 选择，Tab 补全并继续列出子目录，Enter 进入目录或用编辑器打开文件，Esc 取消。支持绝对路径、相对路径和 `~`。当有很多匹配时列出前 120 项。
+
+- 全页支持地址栏、面包屑、收藏、隐藏文件、列表和图标、列宽调整、文本及图片预览、按名称或内容搜索。侧栏支持拖放。Alt+← / → 浏览历史，Alt+↑ 到父目录，Ctrl+L 编辑路径，Ctrl+F 搜索，F5 刷新，F2 重命名，Ctrl+Shift+N 新建目录。
+- 支持 Ctrl、Shift 多选以及 Ctrl+C / X / V。可从 Windows 资源管理器复制文件并粘贴至 Files。跨主机传输由本机分块中转。下载时选择本机目标目录。取消、失败和已完成任务见「传输任务」。跨主机剪切在 SHA-256 校验后才清理源文件，需要远端 sha256sum。中断时已提交的文件可能保留。递归传输遇到符号链接或特殊文件时会中止任务，防止意外跟随链接。
+- 文件在 VS Code 原生编辑器中打开，远程使用 `resources-ssh` 文件系统。保存前核对远端内容，在同一目录写临时文件再重命名。覆盖远程文件要求 SFTP 支持 OpenSSH 的原子重命名，并要求目录可写。保留基本权限位，原文件的 ACL、硬链接关系和扩展属性不保证保留。
+- 大于 32 MiB 的远程文件可预览末尾 256 KiB 或直接下载。搜索最多展示 300 条结果，本机内容搜索跳过大于 4 MiB 的文件和二进制文件。远程删除是永久操作，需要确认。
+
+## Remote Git
+
+按 Ctrl+Shift+G 打开「源代码管理」里的 **Resources 仓库**。可从本机或已连接的服务器打开、初始化、克隆或扫描仓库，也可以在 Files 文件夹右键菜单或全页工具栏中点「打开 Git 仓库」。点击星标收藏仓库。同名目录按 SSH 别名和仓库根路径区分。扫描和收藏只保存入口，打开仓库后才读取 Git 状态。未连接的主机在恢复标签页时仍保持离线。
+
+- 每个仓库独立开页，可以拖至另一个编辑器组。拖动分隔线调整大小，悬停后用箭头折叠，双击恢复默认比例。关闭编辑器标签后仓库仍留在侧栏，需要停止该仓库的刷新时，在仓库树中点「关闭仓库」。
+- 左侧选择工作区或查看全部提交。单击分支筛选历史，双击本地分支切换。搜索支持提交信息、SHA 和 `author:姓名`。Ctrl+单击设置比较基准，再选择另一条提交。合并提交可切换父提交。右击提交、分支、标签、Stash 或 Worktree 查看相应操作。顶部「…」也提供完整的操作列表。
+- 工作区支持按文件和文本块暂存。点行号选择多行，Shift 连选。新文件可选行暂存。重命名、二进制和模式变化使用文件级操作。提交只包含暂存区。冲突视图显示共同祖先、当前、传入版本，点「编辑合并结果」在 VS Code 编辑，保存后标记已解决并继续。交互式变基从所选基准之后的线性提交开始，支持排序、改写提交信息、合并、编辑和丢弃。
+- 底部 **Git 活动** 可查看本扩展发起的用户任务和后台任务，按服务器和仓库筛选、检查实际 Git 子命令、进度、退出码及错误。为保护隐私，文件正文和凭据读取只记录摘要，输出为有界缓冲。可停止任务、取消排队、重试或打开工作目录终端。连接中断时远端写入可能已经生效，显示「结果未知」后请先检查仓库，扩展不会自动重放写入。
+- 本机内置 Git 已管理的仓库复用原生提交框，其他仓库由 Resources 注册 SCM。原生 Git 自行发起的操作仍使用内置 Git 的设置、凭据和输出通道。
+- 本机和目标服务器都需要可用的 Git CLI。远端使用 POSIX shell、base64 和现有 OpenSSH 配置。建议在 Linux 主机安装 setsid，以便取消整个 Git 子进程组。每项 Git 命令独立执行，沿用手动打开的 SSH 会话及权限。
+
+### 账号与授权
+
+从 Git 工具栏的账号按钮或命令面板打开 **Resources Git · 账号与授权**。HTTPS 优先使用本机 Git Credential Manager，也可以输入账号和令牌，保存在 VS Code SecretStorage 中。使用公开地址或服务器已有凭据可选择「执行端 Git 配置」。SSH 方式优先使用本机 SSH Agent，服务器需允许代理转发，本机密钥需要已加载。提交身份使用仓库的 user.name 和 user.email，与网络身份分开管理。
+
+首次使用按服务器、仓库和 Remote 地址确认，支持分别选择推送授权。仅授权可信的主机和仓库。令牌会临时传到执行端，SSH 任务运行期间远端有权访问代理的进程可以请求签名。扩展不会复制私钥，也不会把令牌写入仓库配置。撤销授权会阻止后续使用，若预期已有凭据泄露，还需在托管平台吊销令牌。
+
+### Git 设置
+
+在 VS Code 设置搜索 `personalResources.git`。默认只扫描已配置的目录，深度为 1，忽略 .git、node_modules、.venv。已授权且打开的仓库默认打开时更新，并每 5 分钟 Fetch 一次。支持 `periodic`、`open`、`manual` 三种模式。仓库树右键可覆盖仓库设置。以下是用户设置示例。
+
+```json
+{
+  "personalResources.git.autoRepositoryDetection": true,
+  "personalResources.git.scanRepositories": ["D:/Code"],
+  "personalResources.git.scanMaxDepth": 1,
+  "personalResources.git.autoFetch": "periodic",
+  "personalResources.git.fetchInterval": 5,
+  "personalResources.git.stallSeconds": 30,
+  "personalResources.git.hostOverrides": {
+    "Lab-GPU": { "scanRepositories": ["~/projects"], "autoFetch": "open" }
+  },
+  "personalResources.git.repositoryOverrides": {
+    "Lab-GPU:/home/lab/projects/training": { "autoFetch": "manual" }
+  }
+}
+```
+
+## Monitor
+
+- 「总览」依次显示 CPU 和内存、存储空间、服务器网络和本机 SSH、GPU 汇总和逐卡详情。存储空间默认显示根挂载点及占用比例最高的其他挂载点，共最多三项。点击可展开全部。灰色段表示系统预留容量。信息按钮可查看资源配额和读写速率。
+- 卡片背景显示所选时段的趋势。进度条以 0.5 秒平滑过渡，达到 70% 时显示黄色，达到 90% 时显示红色。启用减少动态效果后直接更新。
+- GPU 卡片显示利用率、显存和可核实的用户占用。点击「查看进程」进入「进程」页并按显卡筛选，点击信息图标查看温度和功耗。勾选空闲卡片后点击汇总右侧的 CUDA 复制按钮。
+
+- CPU、内存、系统负载、缓存、交换空间、网络、磁盘和 SSH 通道流量。可识别部分 cgroup v2 配额。最近 30 分钟趋势仅保留在当前会话内，可选 1、5、10、30 分钟。
+- NVIDIA 显卡需要 nvidia-smi。监控利用率、显存、温度和功耗。勾选空闲显卡后可复制 CUDA_VISIBLE_DEVICES 命令。宿主机驱动报告但无法在当前 PID 命名空间验证的进程单独显示，不能结束。缺少 ss 时仅 SSH 流量和延迟不可用。
+- 进程列表来自按 CPU、内存、显存和会话挑选的候选集，最多 400 个常规进程，另列驱动 PID。支持筛选、排序和附加到可识别的 tmux / screen 会话。结束进程须确认并再次校验启动时间和 /proc 启动计数，只发送 SIGTERM。
+- 端口转发为回环地址上的本地转发，规则保存在本机，须手动启动。systemd 服务支持状态、启动、停止和重启。编辑当前用户 crontab 后点状态栏写入，查看差异并确认。缺少依赖时显示原因。批量命令只列出已连接服务器，执行前显示目标和命令。
+
+## 设置
+
+| 设置 | 默认值 | 用途 |
+| --- | --- | --- |
+| `personalResources.sshConfig` | 空 | 留空沿用系统配置，也可填写用户 SSH 配置文件路径 |
+| `personalResources.interval` | 1 | 前台可见监控刷新秒数 |
+| `personalResources.backgroundInterval` | 5 | 后台监控刷新秒数 |
+
+## 开发和验证
+
+目标为 Windows x64 和 VS Code 1.100 及以上版本。开发环境使用 Node.js 24 和 pnpm 11。安装 VSIX 后无需开发依赖。
+
+- `start.bat` 安装缺失的项目依赖、构建并启动扩展开发窗口。也可以在构建后按 F5。
+- `start.bat check` 执行类型检查、构建和离线测试。`pnpm run test:ui` 在构建后用本机 Chrome 测试 Webview，可用 CHROME_PATH 指定可执行文件。
+- `start.bat package` 创建 Windows x64 VSIX。
+- `tests/vscode.cjs` 是 VS Code 扩展宿主测试入口。默认离线运行。显式设置 RESOURCES_TEST_HOST 时才会连接该别名，在远程 /tmp 创建并清理独立测试目录。`node tests/live.cjs <别名>` 执行独立 SFTP 与监控测试。
+- `tests/git.test.cjs` 使用临时仓库与两个回环 SSH 服务。Git Bash 用来模拟远端 POSIX shell。运行 `pnpm run test:git-host` 在隔离 VS Code 配置中检查 SCM、账号、活动面板与本地裸仓库。
+- `src/git` 与 `webviews/git` 提供 Git 执行、授权和界面。
+- `src/core` 管理连接，`src/files` 管理文件系统和传输，`src/monitor` 为适配后的采集器，`webviews` 为 React 界面。开源来源和许可证见 `THIRD-PARTY-NOTICES.md`。

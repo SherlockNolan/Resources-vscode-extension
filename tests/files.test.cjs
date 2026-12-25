@@ -1,0 +1,47 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const { randomUUID } = require('node:crypto')
+const path = require('node:path')
+const { once } = require('node:events')
+const { Storage, Session, Transfers, hosts, child, contains, digest, FileClipboard } = require('./engine.cjs')
+const local = { host: '', path: path.resolve('.test-output', randomUUID()) }
+const store = new Storage(() => {
+  throw new Error('unexpected SSH')
+})
+test('local files, conflict checking and transfer queue', async (t) => {
+  await fs.mkdir(local.path)
+  t.after(() => fs.rm(local.path, { force: true, recursive: true }))
+  const file = child(local, '文件 #1.txt')
+  const bytes = Buffer.from('ü你好')
+  await store.save(file, bytes, true, false)
+  await assert.rejects(store.save(file, bytes, true, false))
+  await assert.rejects(store.save(file, Buffer.from('new'), true, true, 'outdated'))
+  assert.equal(digest(await store.read(file)), digest(bytes))
+  assert.throws(() => child(local, '..'))
+  assert.throws(() => child(local, 'other\\file'))
+  assert.equal(contains(file, local), false)
+  const dest = child(local, 'folder')
+  await store.mkdir(dest)
+  const tasks = new Transfers(store, async () => 'Keep Both')
+  const complete = once(tasks, 'refresh')
+  tasks.add([file], dest, true)
+  await complete
+  assert.equal(tasks.items[0].status, 'Completed')
+  assert.ok(!(await store.existing(file)))
+  assert.equal((await store.search(local, '你好', true, new AbortController().signal)).length, 1)
+  const clipboard = new FileClipboard()
+  await clipboard.copy([file], false)
+  assert.deepEqual((await clipboard.paste()).items, [file])
+})
+test('SSH alias parsing is offline', async (t) => {
+  const dir = path.resolve('.test-output', randomUUID())
+  await fs.mkdir(dir)
+  t.after(() => fs.rm(dir, { force: true, recursive: true }))
+  await fs.writeFile(path.join(dir, 'inc'), 'Host included\n')
+  await fs.writeFile(
+    path.join(dir, 'config'),
+    'Host a b\nHost *\nInclude "' + path.join(dir, 'inc') + '"\nHost b',
+  )
+  assert.deepEqual(await hosts(path.join(dir, 'config')), ['a', 'b', 'included'])
+})

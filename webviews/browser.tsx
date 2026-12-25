@@ -1,0 +1,641 @@
+import { tr, displayLanguage } from '../src/i18n'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { AddressInput } from './address'
+import { Button, icon, persist, saved, send, size, useMessages } from './common'
+import { keyOf, type Location, type Entry, type Action, type FilePage, type HostInfo } from '../src/types'
+
+const buttons: Partial<Record<Action, [string, string]>> = {
+  newFile: ['new-file', 'New File'],
+  newFolder: ['new-folder', 'New Folder'],
+  cut: ['scissors', 'Cut'],
+  copy: ['copy', 'Copy'],
+  paste: ['clippy', 'Paste'],
+  upload: ['cloud-upload', 'Upload'],
+  download: ['cloud-download', 'Download to Local'],
+  rename: ['edit', 'Rename'],
+  delete: ['trash', 'Delete'],
+  copyPath: ['link', 'Copy Path'],
+  pin: ['star-empty', 'Add Favorite'],
+  unpin: ['star-full', 'Remove Favorite'],
+  explore: ['multiple-windows', 'Open in New Tab'],
+  terminal: ['terminal', 'Open Terminal Here'],
+  properties: ['info', 'Properties and Permissions'],
+  open: ['go-to-file', 'Open'],
+}
+const iconName = (item: Entry) =>
+  item.link
+    ? 'file-symlink-file'
+    : item.directory
+      ? 'folder'
+      : /\.(png|gif|jpg|svg|webp|jpeg)$/i.test(item.name)
+        ? 'file-media'
+        : /\.(py|rs|tsx?|jsx?|css|html|cpp|java|sh)$/i.test(item.name)
+          ? 'file-code'
+          : /\.(json|jsonc|yaml|toml)$/i.test(item.name)
+            ? 'json'
+            : /\.(zip|7z|tar|gz|xz)$/i.test(item.name)
+              ? 'file-zip'
+              : 'file'
+const kind = (item: Entry) =>
+  item.link
+    ? tr('Link')
+    : item.directory
+      ? tr('Folder')
+      : item.name.includes('.')
+        ? item.name.split('.').pop()?.toUpperCase() || tr('File')
+        : tr('File')
+function crumbs(folder: Location) {
+  const sep = folder.host ? '/' : '\\'
+  const parts = folder.path.split(sep).filter(Boolean)
+  const base = folder.host ? '/' : (parts.shift() || '') + '\\'
+  const list = [{ label: base, path: base }]
+  for (const part of parts) {
+    const prev = list[list.length - 1].path
+    list.push({ label: part, path: prev + (prev.endsWith(sep) ? '' : sep) + part })
+  }
+  return list
+}
+type Sort = 'name' | 'size' | 'mtime' | 'type'
+const headings: Record<Sort, string> = { name: 'Name', mtime: 'Date Modified', type: 'Type', size: 'Size' }
+export function Browser() {
+  const [page, setPage] = useState<FilePage>()
+  const [hosts, setHosts] = useState<HostInfo[]>([])
+  const [offline, setOffline] = useState<Location>()
+  const [history, setHistory] = useState<Location[]>(saved.history || [])
+  const [index, setIndex] = useState<number>(saved.index ?? -1)
+  const [sorting, setSort] = useState<Sort>(saved.sort || 'name')
+  const [ascending, setAscending] = useState<boolean>(saved.asc ?? true)
+  const [selection, setSelection] = useState<Set<string>>(new Set())
+  const [menu, setMenu] = useState<{ x: number; y: number }>()
+  const [grid, setGrid] = useState(!!saved.grid)
+  const [showPreview, setShowPreview] = useState(!!saved.preview)
+  const [preview, setPreview] = useState<{ key: string; text: string; img?: string }>()
+  const [tasks, setTasks] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [query, setQuery] = useState('')
+  const [content, setContent] = useState(false)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState('')
+  const [scroll, setScroll] = useState(0)
+  const [widths, setWidths] = useState<number[]>(saved.widths || [0, 157, 98, 96])
+  const search = useRef<HTMLInputElement>(null),
+    list = useRef<HTMLDivElement>(null)
+  const anchor = useRef(0),
+    focusSearch = useRef(false)
+  const folder = offline || page?.folder
+  const online = !folder?.host || hosts.some((h) => h.host === folder.host && h.status === 'Connected')
+  const items = useMemo(() => {
+    const field = (i: Entry) => (sorting === 'type' ? kind(i) : i[sorting])
+    return [...(page?.items || [])].sort((a, b) => {
+      const x = field(a),
+        y = field(b)
+      return (
+        Number(b.directory) - Number(a.directory) ||
+        (ascending ? 1 : -1) *
+          (typeof x === 'number' && typeof y === 'number'
+            ? x - y
+            : String(x).localeCompare(String(y), displayLanguage(), { numeric: true }))
+      )
+    })
+  }, [page?.items, sorting, ascending])
+  const chosen = useMemo(() => items.filter((i) => selection.has(keyOf(i))), [selection, items])
+  const first = chosen[0]
+  const pathList = folder ? crumbs(folder) : []
+  const activeTasks = page?.tasks.filter((t) => t.status === 'Queued' || t.status === 'In Progress') || []
+  useMessages((m) => {
+    switch (m.type) {
+      case 'addressDone':
+        setEditing(false)
+        break
+      case 'busy':
+        setBusy(true)
+        setError('')
+        break
+      case 'error':
+        setBusy(false)
+        setError(m.message)
+        break
+      case 'hosts':
+        setHosts(m.hosts)
+        break
+      case 'offline':
+        setOffline(m.folder)
+        setBusy(false)
+        setHosts(m.hosts)
+        break
+      case 'tasks':
+        setPage((prev) => prev && { ...prev, tasks: m.tasks })
+        break
+      case 'preview':
+        setPreview(m)
+        break
+      case 'focusSearch':
+        focusSearch.current = true
+        search.current?.focus()
+        break
+      case 'files': {
+        const next = m.page as FilePage
+        setOffline(undefined)
+        setHosts(next.hosts)
+        setPage(next)
+        setBusy(false)
+        setEditing(false)
+        if (m.reason === 'refresh') break
+        setQuery(next.query || '')
+        setSelection(new Set())
+        setScroll(0)
+        list.current?.scrollTo(0, 0)
+        if (m.reason === 'back') {
+          setIndex(index - 1)
+          break
+        }
+        if (m.reason === 'forward') {
+          setIndex(index + 1)
+          break
+        }
+        if (!history[index] || keyOf(history[index]) !== keyOf(next.folder)) {
+          setHistory([...history.slice(0, index + 1), next.folder])
+          setIndex(index + 1)
+        }
+        break
+      }
+    }
+  })
+  useEffect(() => {
+    if (folder)
+      persist({ folder, history, index, grid, preview: showPreview, sort: sorting, asc: ascending, widths })
+  }, [folder, index, history, grid, showPreview, sorting, ascending, widths])
+  useEffect(() => {
+    if (page && focusSearch.current) {
+      search.current?.focus()
+      focusSearch.current = false
+    }
+  }, [page])
+  useEffect(() => {
+    if (showPreview && first && !first.directory) send('preview', { item: first, key: keyOf(first) })
+  }, [showPreview, first])
+  const go = (dest?: Location, reason = 'push') => {
+    if (dest) send('go', { folder: dest, reason })
+  }
+  const up = () => {
+    const prev = pathList.at(-2)
+    if (folder && prev) go({ ...folder, path: prev.path })
+  }
+  const open = (item: Entry) =>
+    item.directory ? go(item) : send('action', { action: 'open', items: [item] })
+  const run = (action: Action, context = false) => {
+    setMenu(undefined)
+    if (action === 'open' && first) return open(first)
+    const useSub =
+      first?.directory &&
+      (['explore', 'pin', 'unpin'].includes(action) ||
+        (context && ['paste', 'terminal', 'newFile', 'newFolder', 'upload'].includes(action)))
+    const target = useSub ? first : folder
+    send('action', { action, items: ['pin', 'unpin'].includes(action) ? [target] : chosen, folder: target })
+  }
+  const all = () => setSelection(new Set(items.map(keyOf)))
+  const choose = (idx: number, ctrl: boolean, shift: boolean) => {
+    const key = keyOf(items[idx])
+    const next = new Set(ctrl ? selection : [])
+    if (shift)
+      for (
+        let i = Math.min(anchor.current, idx);
+        i <= Math.min(items.length - 1, Math.max(anchor.current, idx));
+        i++
+      )
+        next.add(keyOf(items[i]))
+    else {
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      anchor.current = idx
+    }
+    setSelection(next)
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!page || offline || !online) return
+      if ((e.target as HTMLElement).matches('input,select,textarea')) return
+      const k = e.key.toLowerCase()
+      if (e.altKey && k === 'arrowleft') go(history[index - 1], 'back')
+      else if (e.altKey && k === 'arrowright') go(history[index + 1], 'forward')
+      else if (e.altKey && k === 'arrowup') up()
+      else if (e.ctrlKey && k === 'l') setEditing(true)
+      else if (e.ctrlKey && k === 'f') search.current?.focus()
+      else if (e.ctrlKey && k === 'a') all()
+      else if (e.ctrlKey && e.shiftKey && k === 'n') run('newFolder')
+      else if (e.ctrlKey && k === 'v') run('paste')
+      else if (e.ctrlKey && k === 'c' && first) run('copy')
+      else if (e.ctrlKey && k === 'x' && first) run('cut')
+      else if (k === 'delete' && first) run('delete')
+      else if (k === 'f2' && first) run('rename')
+      else if (k === 'f5') go(folder, 'refresh')
+      else if (k === 'enter' && e.ctrlKey) run('explore')
+      else if (k === 'enter' && first) open(first)
+      else if (k === 'escape') {
+        setMenu(undefined)
+        setSelection(new Set())
+      } else if ((k === 'arrowup' || k === 'arrowdown') && items.length) {
+        const next = Math.min(
+          items.length - 1,
+          Math.max(0, first ? items.indexOf(first) + (k === 'arrowup' ? -1 : 1) : 0),
+        )
+        choose(next, false, e.shiftKey)
+        const box = list.current
+        if (box && !grid && (next * 29 < box.scrollTop || (next + 1) * 29 > box.scrollTop + box.clientHeight))
+          box.scrollTop = Math.max(0, next * 29 - box.clientHeight / 2)
+      } else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  const visible = (action: Action) =>
+    !(['upload', 'download'].includes(action) && !folder?.host) &&
+    (!['cut', 'copy', 'rename', 'copyPath', 'delete', 'download', 'open'].includes(action) || !!first)
+  const tool = (action: Action) => {
+    const [name, message] = buttons[action]!
+    const title = tr(message)
+    return (
+      <Button
+        key={action}
+        name={name}
+        title={title}
+        click={() => run(action)}
+        disabled={!visible(action) || !online}
+        label={['upload', 'download'].includes(action) ? title : undefined}
+      />
+    )
+  }
+  const hostMenu = (
+    <select
+      className="host"
+      aria-label={tr('Location')}
+      value={folder?.host || ''}
+      onChange={(e) => {
+        const selected = hosts.find((h) => h.host === e.target.value)
+        if (!selected) {
+          if (page?.roots[0]) go(page.roots[0])
+          return
+        }
+        if (selected.status === 'Connected') go({ host: selected.host, path: selected.home || '/' })
+        else send('connect', { host: selected.host })
+      }}
+    >
+      <option value="">{tr('Local')}</option>
+      {hosts.map((h) => (
+        <option key={h.host} value={h.host}>
+          {h.host}
+          {h.status === 'Connected' ? '' : tr(' · Connect')}
+        </option>
+      ))}
+    </select>
+  )
+  if (!page || !folder || offline)
+    return (
+      <div className="center">
+        {hostMenu}
+        {error || (busy && tr('Reading folder…'))}
+        {offline && (
+          <button className="primary" onClick={() => send('connect', { host: offline.host })}>
+            {tr('Connect')} {offline.host}
+          </button>
+        )}
+        <button onClick={() => send('home')}>{tr('Back to Local')}</button>
+      </div>
+    )
+  const cols = {
+    gridTemplateColumns: widths.map((w, i) => (i === 0 && !w ? 'minmax(190px,1fr)' : w + 'px')).join(' '),
+  }
+  const from = grid ? 0 : Math.max(0, Math.min(items.length - 1, Math.floor(scroll / 29)) - 15)
+  const to = grid ? items.length : from + Math.ceil(window.innerHeight / 29) + 36
+  const togglePin = page.favorites.some((p) => keyOf(p) === keyOf(folder)) ? 'unpin' : 'pin'
+  return (
+    <main className="browser" onClick={() => setMenu(undefined)}>
+      <header className="row nav">
+        <Button
+          name="arrow-left"
+          title={tr('Back (Alt+←)')}
+          disabled={index < 1}
+          click={() => go(history[index - 1], 'back')}
+        />
+        <Button
+          name="arrow-right"
+          title={tr('Forward (Alt+→)')}
+          disabled={index >= history.length - 1}
+          click={() => go(history[index + 1], 'forward')}
+        />
+        <Button
+          name="arrow-up"
+          title={tr('Up One Level (Alt+↑)')}
+          disabled={pathList.length < 2}
+          click={up}
+        />
+        <Button
+          name={busy ? 'close' : 'refresh'}
+          title={busy ? tr('Cancel') : tr('Refresh (F5)')}
+          click={() => (busy ? send('abort') : go(folder, 'refresh'))}
+        />
+        {hostMenu}
+        <section
+          className={editing ? 'address row editing' : 'address row'}
+          onDoubleClick={() => setEditing(true)}
+          onClick={(e) => {
+            if (e.currentTarget === e.target) setEditing(true)
+          }}
+        >
+          {editing ? (
+            <AddressInput key={keyOf(folder)} folder={folder} close={() => setEditing(false)} />
+          ) : (
+            pathList.map((part) => (
+              <React.Fragment key={part.path}>
+                <button onClick={() => go({ ...folder, path: part.path })}>{part.label}</button>
+                {icon('chevron-right')}
+              </React.Fragment>
+            ))
+          )}
+        </section>
+        <Button name="edit" title={tr('Edit Path (Ctrl+L)')} click={() => setEditing(true)} />
+        <div className="query row">
+          <input
+            aria-label={tr('Search')}
+            ref={search}
+            value={query}
+            placeholder={content ? tr('Search contents…') : tr('Search file names…')}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') send('search', { text: query, content })
+              if (e.key === 'Escape') go(folder)
+            }}
+          />
+          <Button
+            name="whole-word"
+            title={tr('Search by Content')}
+            active={content}
+            click={() => {
+              setContent(!content)
+              search.current?.focus()
+            }}
+          />
+          {page.query ? (
+            <Button name="close" title={tr('Exit Search')} click={() => go(folder)} />
+          ) : (
+            <Button
+              name="search"
+              title={tr('Start Search')}
+              click={() => send('search', { text: query, content })}
+            />
+          )}
+        </div>
+      </header>
+      <section className="row toolbar">
+        {tool('explore')}
+        {tool('newFile')}
+        {tool('newFolder')}
+        <b />
+        {tool('cut')}
+        {tool('copy')}
+        {tool('paste')}
+        {tool('rename')}
+        {tool('delete')}
+        <b />
+        {folder.host && tool('upload')}
+        {folder.host && tool('download')}
+        {tool('terminal')}
+        <Button name="repo" title={tr('Open Git Repository')} click={() => send('git')} />
+        {folder.host && (
+          <Button name="pulse" title={tr('Monitor This Server')} click={() => send('monitor')} />
+        )}
+        <span className="grow" />
+        <Button
+          name={togglePin === 'pin' ? 'star-empty' : 'star-full'}
+          title={tr('Toggle Favorite for Current Folder')}
+          click={() => send('action', { action: togglePin, folder, items: [folder] })}
+        />
+        <Button
+          name="eye"
+          title={tr('Show Hidden Files')}
+          active={page.hidden}
+          click={() => send('hidden')}
+        />
+        <Button
+          name={grid ? 'list-flat' : 'layout'}
+          title={grid ? tr('Details View') : tr('Icon View')}
+          click={() => {
+            setGrid(!grid)
+            list.current?.scrollTo(0, 0)
+          }}
+        />
+        <Button
+          name="open-preview"
+          title={tr('Preview')}
+          active={showPreview}
+          click={() => setShowPreview(!showPreview)}
+        />
+        <Button
+          name="cloud"
+          title={tr('Transfers')}
+          label={activeTasks.length ? String(activeTasks.length) : ''}
+          active={tasks}
+          click={() => setTasks(!tasks)}
+        />
+      </section>
+      {busy && <div className="progress" />}
+      {error && <div className="warning">{error}</div>}
+      {!online && (
+        <button className="primary" onClick={() => send('connect', { host: folder.host })}>
+          {tr('Reconnect')} {folder.host}
+        </button>
+      )}
+      <div className="split">
+        <aside>
+          {[...page.roots, ...page.favorites].map((r, i) => (
+            <button key={i} title={r.path} onClick={() => go(r)}>
+              {icon(i < page.roots.length ? 'device-desktop' : 'star-empty')}
+              <span>
+                {r.host && r.host + ' · '}
+                {r.path}
+              </span>
+            </button>
+          ))}
+        </aside>
+        <section
+          className="listing"
+          role="listbox"
+          aria-multiselectable="true"
+          ref={list}
+          onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
+          onClick={(e) => {
+            if (!(e.target as HTMLElement).closest('.item, .head')) setSelection(new Set())
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            if (!(e.target as HTMLElement).closest('.item')) setSelection(new Set())
+            setMenu({ x: e.clientX, y: e.clientY })
+          }}
+        >
+          {!grid && (
+            <div className="head fileRow" style={cols}>
+              {(Object.keys(headings) as Sort[]).map((f, i) => (
+                <button
+                  key={f}
+                  onClick={() => {
+                    setSort(f)
+                    setAscending(f !== sorting || !ascending)
+                    list.current?.scrollTo(0, 0)
+                  }}
+                >
+                  {tr(headings[f])}
+                  {sorting === f && icon(ascending ? 'chevron-up' : 'chevron-down')}
+                  <i
+                    className="grip"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => {
+                      const start = e.clientX,
+                        w = e.currentTarget.parentElement!.offsetWidth
+                      const move = (event: PointerEvent) =>
+                        setWidths(
+                          widths.map((n, j) => (j === i ? Math.max(60, w + event.clientX - start) : n)),
+                        )
+                      window.addEventListener('pointermove', move)
+                      window.addEventListener(
+                        'pointerup',
+                        () => window.removeEventListener('pointermove', move),
+                        { once: true },
+                      )
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            className={grid ? 'grid' : 'rows'}
+            style={grid ? {} : { paddingTop: from * 29, paddingBottom: Math.max(0, items.length - to) * 29 }}
+          >
+            {items.slice(from, to).map((item, i) => {
+              const idx = i + from,
+                key = keyOf(item)
+              return (
+                <div
+                  role="option"
+                  aria-selected={selection.has(key)}
+                  key={key + ':' + idx}
+                  className={'item ' + (grid ? 'tile' : 'fileRow') + (selection.has(key) ? ' selected' : '')}
+                  style={grid ? {} : cols}
+                  title={item.path}
+                  onClick={(e) => choose(idx, e.ctrlKey, e.shiftKey)}
+                  onDoubleClick={() => open(item)}
+                  onContextMenu={() => {
+                    if (!selection.has(key)) choose(idx, false, false)
+                  }}
+                >
+                  <span className={'itemName ' + (item.directory ? 'directory' : '')}>
+                    {icon(iconName(item))}
+                    <span>
+                      {page.query ? item.path : item.name}
+                      {item.line ? ' · ' + item.line + '  ' + item.excerpt : ''}
+                    </span>
+                  </span>
+                  {!grid && (
+                    <>
+                      <span>
+                        {item.mtime
+                          ? new Date(item.mtime).toLocaleString(displayLanguage(), { hour12: false })
+                          : '—'}
+                      </span>
+                      <span>{kind(item)}</span>
+                      <span>{item.directory ? '' : size(item.size)}</span>
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {!items.length && !busy && (
+            <div className="center">{page.query ? tr('No results') : tr('This folder is empty')}</div>
+          )}
+        </section>
+        {showPreview && (
+          <section className="preview">
+            {!first ? (
+              tr('Select a file to preview')
+            ) : (
+              <>
+                <strong>{first.name}</strong>
+                <p>{first.directory ? tr('Folder') : size(first.size)}</p>
+                {!first.directory &&
+                  preview?.key === keyOf(first) &&
+                  (preview.img ? <img src={preview.img} /> : <pre>{preview.text}</pre>)}
+              </>
+            )}
+          </section>
+        )}
+      </div>
+      {tasks && (
+        <div className="tasks">
+          {!page.tasks.length && tr('No transfers')}
+          {page.tasks.map((t) => (
+            <div key={t.id} className="row">
+              <span className="grow" title={t.error || t.name}>
+                {t.name}
+              </span>
+              {tr(t.status)} · {size(t.bytes)} / {size(t.total)} · {size(t.speed)}/s
+              {t.status !== 'Completed' && (
+                <Button
+                  name={t.error ? 'refresh' : 'close'}
+                  title={t.error ? tr('Retry') : tr('Cancel')}
+                  click={() => send(t.error ? 'retry' : 'cancel', { id: t.id })}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <footer>
+        {page.query ? tr('Search results · Up to 300 matches · ') : ''}
+        {tr('{0} items', items.length)} ·
+        {chosen.length > 0 &&
+          tr('Selected {0} items · ', chosen.length) +
+            size(chosen.reduce((n, i) => n + (i.directory ? 0 : i.size), 0))}
+        <span className="grow" />
+        {activeTasks.length > 0 && activeTasks[0].name}
+      </footer>
+      {menu && (
+        <div
+          className="menu"
+          style={{
+            left: Math.max(0, Math.min(menu.x, innerWidth - 210)),
+            top: Math.max(0, Math.min(menu.y, innerHeight - 454)),
+          }}
+        >
+          {(
+            [
+              'open',
+              'explore',
+              'newFile',
+              'newFolder',
+              'copy',
+              'cut',
+              'paste',
+              'rename',
+              'copyPath',
+              'upload',
+              'download',
+              'pin',
+              'terminal',
+              'properties',
+              'delete',
+            ] as Action[]
+          )
+            .filter(visible)
+            .map((action) => (
+              <button key={action} onClick={() => run(action, true)}>
+                {icon(buttons[action]![0])}
+                {tr(buttons[action]![1])}
+              </button>
+            ))}
+        </div>
+      )}
+    </main>
+  )
+}

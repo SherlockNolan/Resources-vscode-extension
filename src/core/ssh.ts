@@ -1,0 +1,332 @@
+import { tr } from '../i18n'
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import { homedir } from 'node:os'
+import path from 'node:path'
+import type { Details, HostInfo, Model, Point } from '../types'
+const { SshTransport } = require('../monitor/ssh/ssh-transport')
+const { listSshHosts, expandHome } = require('../monitor/ssh/ssh-config')
+const { RemoteSystemInfo } = require('../monitor/ssh/remote-system-info')
+const { MonitorService } = require('../monitor/services/monitor-service')
+const { buildMonitorViewModel } = require('../monitor/services/monitor-view-model')
+const { DEFAULT_CONFIG } = require('../monitor/config/default-config')
+const { SFTPStream } = require('ssh2-streams')
+
+export const sshExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe')
+export const configPath = (p: string) =>
+  p ? path.resolve(expandHome(p)) : path.join(homedir(), '.ssh', 'config')
+export async function hosts(config: string): Promise<string[]> {
+  const names: string[] = await listSshHosts(configPath(config))
+  return names.filter((name) => !/^[-]/.test(name) && !/[ \t\r\n\0]/.test(name))
+}
+export type Output = { stdout: string; stderr: string }
+export const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
+type Callback = (err: Error | null, value?: any) => void
+export class Sftp {
+  private stream = new SFTPStream({})
+  private process: ChildProcessWithoutNullStreams
+  private pending = new Set<Callback>()
+  private stopped?: Error
+  readonly ready: Promise<void>
+  constructor(args: string[], onEnd: () => void) {
+    const proc = (this.process = spawn(sshExe, args, { windowsHide: true }))
+    let diagnostic = ''
+    const stop = (err: Error) => {
+      if (this.stopped) return
+      this.stopped = err
+      for (const callback of this.pending) callback(err)
+      onEnd()
+      proc.kill()
+    }
+    this.ready = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => stop(new Error(tr('SFTP handshake timed out'))), 20000)
+      const init: Callback = (error) => {
+        clearTimeout(timer)
+        this.pending.delete(init)
+        if (error) reject(error)
+        else resolve()
+      }
+      this.pending.add(init)
+      this.stream.once('ready', () => init(null))
+    })
+    proc.stderr.on('data', (b) => {
+      diagnostic = (diagnostic + b).slice(-1500)
+    })
+    proc.on('error', stop)
+    proc.stdin.on('error', stop)
+    proc.stdout.on('error', stop)
+    this.stream.on('error', stop)
+    proc.once('close', () => stop(new Error(diagnostic.trim() || tr('SFTP disconnected'))))
+    proc.stdout.pipe(this.stream).pipe(proc.stdin)
+  }
+  async call<T = void>(method: string, ...args: unknown[]): Promise<T> {
+    await this.ready
+    if (this.stopped) throw this.stopped
+    return new Promise<T>((resolve, reject) => {
+      const done: Callback = (error, val) => {
+        if (!this.pending.delete(done)) return
+        clearTimeout(timer)
+        if (error) reject(error)
+        else resolve(val)
+      }
+      const timer = setTimeout(() => {
+        done(new Error(tr('SFTP request timed out')))
+        this.dispose()
+      }, 60000)
+      this.pending.add(done)
+      try {
+        this.stream[method](...args, done)
+      } catch (error) {
+        done(error as Error)
+      }
+    })
+  }
+  dispose() {
+    this.process.kill()
+  }
+}
+const detect = [
+  'printf "%s\\n" "$HOME"',
+  'if [ -d /run/systemd/system ] && command -v systemctl >/dev/null; then echo yes; else echo no; fi',
+  'if command -v crontab >/dev/null; then echo yes; else echo no; fi',
+  'if [ -f /.dockerenv ] || [ -f /run/.containerenv ] || [ -n "$KUBERNETES_SERVICE_HOST" ] || [ "$(systemd-detect-virt --container 2>/dev/null)" = docker ]; then echo yes; else echo no; fi',
+  'if command -v ss >/dev/null; then echo yes; else echo no; fi',
+].join('\n')
+const extra = [
+  "awk '/^Cached:|^SwapTotal:|^SwapFree:/ {print $1,$2}' /proc/meminfo",
+  'cd /sys/fs/cgroup 2>/dev/null || exit 0',
+  'if [ -r cpu.max ]; then echo cpu $(cat cpu.max); fi',
+  'if [ -r memory.max ]; then echo memory $(cat memory.max); fi',
+  'if [ -r memory.current ]; then echo used $(cat memory.current); fi',
+  "if [ -r cpu.stat ]; then awk '/^usage_usec / {print $1,$2}' cpu.stat; fi",
+].join('\n')
+export class Session extends EventEmitter {
+  state: HostInfo['status'] = 'Connecting'
+  error = ''
+  home = '/'
+  everConnected = false
+  disposed = false
+  paused = false
+  interval = 1
+  details: Details = {}
+  model?: Model
+  warnings: string[] = []
+  points: Point[] = []
+  private lastCpu?: { t: number; v: number }
+  private capabilities?: Promise<void>
+  private fetching = false
+  private sftp?: Sftp
+  private monitor: any
+  private transport: any
+  readonly children = new Set<{ dispose(): unknown }>()
+  constructor(
+    readonly host: string,
+    readonly config: string,
+  ) {
+    super()
+    if (!host || host.startsWith('-') || /[\s\0]/.test(host)) throw new Error(tr('Invalid SSH host alias'))
+    this.transport = new SshTransport({
+      host,
+      configFile: config ? configPath(config) : null,
+      requireLinux: false,
+      spawnProcess: (_: string, args: string[], options: object) =>
+        spawn(sshExe, ['-o', 'ClearAllForwardings=yes', '-o', 'RemoteCommand=none', ...args], options),
+      shouldReconnect: () => this.everConnected && !this.disposed,
+    })
+    this.transport.onDidChangeState((state: string, err?: Error) => {
+      if (this.disposed) return
+      if (state === 'connected') {
+        this.everConnected = true
+        this.state = 'Connected'
+        this.error = ''
+        this.capabilities = this.detectCapabilities().catch(() => {
+          this.details.isolated = true
+        })
+        if (this.monitor && !this.paused) this.monitor.resume({ force: true })
+      } else {
+        this.state = state === 'connecting' ? 'Connecting' : 'Disconnected'
+        this.error = err?.message || ''
+        this.monitor?.pause()
+        this.sftp?.dispose()
+        this.sftp = undefined
+      }
+      this.emit('state')
+    })
+  }
+  args(...options: string[]) {
+    const config = this.config ? ['-F', configPath(this.config)] : []
+    return [
+      ...config,
+      '-o',
+      'RemoteCommand=none',
+      '-o',
+      'ConnectTimeout=15',
+      '-o',
+      'ServerAliveInterval=10',
+      '-o',
+      'ServerAliveCountMax=2',
+      ...options,
+      '--',
+      this.host,
+    ]
+  }
+  info(): HostInfo {
+    return {
+      host: this.host,
+      status: this.state,
+      home: this.home,
+      message: this.error,
+      paused: this.paused,
+      monitoring: this.monitoring,
+    }
+  }
+  get online() {
+    return !this.disposed && this.state === 'Connected'
+  }
+  async connect() {
+    if (this.disposed) throw new Error(tr('The session is closed'))
+    await this.transport.connect()
+    await this.capabilities
+  }
+  exec(command: string, args: string[] = [], options: object = {}): Promise<Output> {
+    if (!this.online) return Promise.reject(new Error(tr('{0} is not connected', this.host)))
+    return this.transport.execFile(command, args, options)
+  }
+  async detectCapabilities() {
+    const { stdout } = await this.exec('sh', ['-c', detect])
+    const [home, services, cron, isolated, ss] = stdout.trimEnd().split('\n')
+    this.home = home.startsWith('/') ? home : '/'
+    Object.assign(this.details, {
+      systemd: services === 'yes',
+      cron: cron === 'yes',
+      isolated: isolated === 'yes',
+      ss: ss === 'yes',
+    })
+    this.emit('state')
+  }
+  files() {
+    if (!this.online) throw new Error(tr('Connect to {0} first', this.host))
+    if (!this.sftp) {
+      const channel = new Sftp(
+        [...this.args('-T', '-o', 'ClearAllForwardings=yes', '-o', 'BatchMode=yes', '-s'), 'sftp'],
+        () => {
+          if (this.sftp === channel) this.sftp = undefined
+        },
+      )
+      this.sftp = channel
+    }
+    return this.sftp
+  }
+  async supplemental() {
+    if (this.fetching || !this.online) return
+    this.fetching = true
+    try {
+      const { stdout } = await this.exec('sh', ['-c', extra])
+      const data: Record<string, string[]> = Object.fromEntries(
+        stdout
+          .trim()
+          .split('\n')
+          .map((s) => {
+            const [key, ...parts] = s.split(' ')
+            return [key, parts]
+          }),
+      )
+      const value = (key: string) => Number(data[key]?.[0])
+      const cpuLimit = value('cpu') / Number(data.cpu?.[1])
+      const memoryLimit = value('memory')
+      const t = Date.now(),
+        v = value('usage_usec')
+      const swap = value('SwapTotal:')
+      this.details.cache = Math.round(value('Cached:') / 1024) + ' MiB'
+      this.details.swap =
+        Math.round((swap - value('SwapFree:')) / 1024) + ' / ' + Math.round(swap / 1024) + ' MiB'
+      if (Number.isFinite(cpuLimit) && cpuLimit > 0) {
+        this.details.cpuLimit = cpuLimit
+        if (this.lastCpu && t > this.lastCpu.t && v >= this.lastCpu.v)
+          this.details.cpuUsed = Math.min(100, (v - this.lastCpu.v) / (t - this.lastCpu.t) / cpuLimit / 10)
+        this.lastCpu = { t, v }
+      }
+      if (Number.isFinite(memoryLimit)) {
+        this.details.memoryLimit = memoryLimit
+        this.details.memoryUsed = value('used')
+      }
+    } finally {
+      this.fetching = false
+    }
+  }
+  private sample(snapshot: any) {
+    if (!this.online || this.paused) return
+    const view = buildMonitorViewModel(snapshot, { ...DEFAULT_CONFIG.disk, hideParentMounts: false }) as Model
+    this.model = view
+    this.warnings = Object.entries(snapshot).flatMap(([key, item]: [string, any]) =>
+      item.lastError ? [key + ' · ' + (item.lastError.message || item.lastError.code)] : [],
+    )
+    const p = view.performance
+    const values: Point['values'] = {
+      cpu: p.cpu.usagePercent,
+      mem: p.memory.usagePercent,
+      sshUp: p.sshTraffic.uploadBytesPerSecond ?? null,
+      sshDown: p.sshTraffic.downloadBytesPerSecond ?? null,
+      read: p.diskIo.readBytesPerSecond,
+      write: p.diskIo.writeBytesPerSecond,
+      rx: p.network.receiveBytesPerSecond,
+      tx: p.network.transmitBytesPerSecond,
+    }
+    for (const card of p.gpus) {
+      values['gpu' + card.idx] = card.util
+      values['vram' + card.idx] = card.memPct
+    }
+    const t = Date.now()
+    this.points.push({ t, values })
+    while (this.points[0]?.t < t - 1800000) this.points.shift()
+    this.supplemental().catch(() => {})
+    this.emit('sample')
+  }
+  startMonitor(interval: number) {
+    if (!this.online) throw new Error(tr('Connect to the server first'))
+    if (this.monitor) {
+      this.setInterval(interval)
+      return
+    }
+    this.interval = interval
+    const remote = this.transport
+    const systemInfo = new RemoteSystemInfo({ commandRunner: remote, fileReader: remote })
+    systemInfo.isolated = () => this.details.isolated
+    this.monitor = new MonitorService({
+      runtimeConfig: { ...DEFAULT_CONFIG, refreshInterval: interval },
+      statusBarAvailable: false,
+      commandRunner: remote,
+      fileReader: remote,
+      systemInfo,
+      isSsh: true,
+      sshConnectionInfo: () => remote.sshConnections,
+      onSnapshot: (s: any) => this.sample(s),
+    })
+    this.monitor.start()
+    this.emit('state')
+  }
+  get monitoring() {
+    return !!this.monitor
+  }
+  setInterval(seconds: number) {
+    if (seconds === this.interval) return
+    this.interval = seconds
+    this.monitor?.updateConfig({ ...DEFAULT_CONFIG, refreshInterval: seconds })
+  }
+  toggle() {
+    if (!this.monitor || !this.online) return
+    this.paused = !this.paused
+    if (this.paused) this.monitor.pause()
+    else this.monitor.resume({ force: true })
+    this.emit('state')
+  }
+  dispose() {
+    if (this.disposed) return
+    this.disposed = true
+    this.removeAllListeners()
+    for (const child of this.children) child.dispose()
+    this.sftp?.dispose()
+    if (this.monitor) this.monitor.dispose()
+    else this.transport.dispose()
+  }
+}

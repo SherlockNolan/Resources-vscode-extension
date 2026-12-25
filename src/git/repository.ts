@@ -1,0 +1,297 @@
+import path from 'node:path'
+import type { Location } from '../types'
+import { keyOf } from '../types'
+import { Runner, type Options, quote } from './runner'
+import {
+  parseLog,
+  parseStatus,
+  changes,
+  selectedPatch,
+  type FileChange,
+  type Ref,
+  type State,
+  type Step,
+} from './model'
+export function valid(s: string) {
+  if (typeof s !== 'string' || !s || /^[-\s]|[\0\n\r]/.test(s)) throw Error('名称或版本无效')
+  return s
+}
+export function oid(s: string) {
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(s)) throw Error('无效的提交 ID')
+  return s
+}
+export function relative(s: string, local: boolean) {
+  if (
+    typeof s !== 'string' ||
+    !s ||
+    /^\//.test(s) ||
+    s.includes('\0') ||
+    (local && /[:\\]/.test(s)) ||
+    s.split('/').some((x) => !x || x === '..' || x === '.' || x.toLowerCase() === '.git')
+  )
+    throw Error('无效的仓库相对路径')
+  return s
+}
+export function resolvePath(loc: Location, s: string) {
+  const p = loc.host ? path.posix : path.win32
+  return { host: loc.host, path: p.resolve(loc.path, s) }
+}
+export function repoKey(loc: Location) {
+  return keyOf(loc.host ? loc : { host: '', path: path.win32.normalize(loc.path).toLowerCase() })
+}
+const logFormat = '--format=%H%x00%P%x00%an%x00%at%x00%s'
+const lines = (text: string) => text.split(/\r?\n/).filter(Boolean)
+const diffOptions = ['--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/']
+export class Repository {
+  readonly group: string
+  state: State
+  constructor(
+    readonly loc: Location,
+    readonly dir: Location,
+    common: Location,
+    readonly runner: Runner,
+    readonly stall: () => number = () => 30,
+  ) {
+    this.group = repoKey(common)
+    this.state = {
+      ...loc,
+      branch: '',
+      head: '',
+      upstream: '',
+      ahead: '',
+      files: [],
+      refs: [],
+      remotes: [],
+      operation: '',
+      draft: '',
+      identity: '',
+      account: '',
+    }
+  }
+  static async open(runner: Runner, at: Location, stall?: () => number) {
+    const fields = lines(
+      await runner.text(at, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'], {
+        label: '打开仓库',
+      }),
+    )
+    if (fields.length !== 3) throw Error('请选择一个 Git 工作区')
+    return new Repository(
+      resolvePath(at, fields[0]),
+      resolvePath(at, fields[1]),
+      resolvePath(at, fields[2]),
+      runner,
+      stall,
+    )
+  }
+  get key() {
+    return repoKey(this.loc)
+  }
+  file(s: string) {
+    return resolvePath(this.loc, relative(s, !this.loc.host))
+  }
+  run(argv: string[], opt: Options = {}) {
+    return this.runner.text(this.loc, argv, { group: this.group, stall: this.stall(), ...opt })
+  }
+  async refresh(full = true) {
+    const read = (argv: string[]) => this.run(argv, { background: true, label: '刷新仓库' })
+    const next = parseStatus(await read(['status', '--porcelain=v2', '--branch', '-z', '-uall']))
+    if (full || next.head !== this.state.head || next.branch !== this.state.branch) {
+      const [heads, remotes, worktrees, stashes, config] = await Promise.all([
+        read([
+          'for-each-ref',
+          '--format=%(refname)%00%(objectname)%00%(upstream:short)%00%(*objectname)',
+          'refs/heads',
+          'refs/remotes',
+          'refs/tags',
+        ]),
+        read(['remote']),
+        read(['worktree', 'list', '--porcelain', '-z']),
+        read(['stash', 'list', '--format=%H%x00%gd%x00%s']),
+        this.run(['config', '--get-regexp', '^user[.](name|email)$'], { background: true, ok: [1] }),
+      ])
+      const refs: Ref[] = lines(heads).map((s) => {
+        const [name, hash, note, peeled] = s.split('\0')
+        return {
+          name: name.replace(/^refs\/(heads|remotes|tags)\//, ''),
+          type: name.startsWith('refs/heads/') ? 'branch' : name.startsWith('refs/tags/') ? 'tag' : 'remote',
+          oid: peeled || hash,
+          note,
+        }
+      })
+      for (const s of lines(stashes)) {
+        const [hash, name, note] = s.split('\0')
+        refs.push({ type: 'stash', name, oid: hash, note })
+      }
+      for (const s of worktrees.split('\0\0')) {
+        const [root, head, branch] = s.split('\0')
+        if (root)
+          refs.push({
+            type: 'worktree',
+            name: root.slice(9),
+            oid: head?.slice(5) || '',
+            note: branch?.replace('branch refs/heads/', ''),
+          })
+      }
+      const identity = Object.fromEntries(
+        lines(config).map((x) => [x.split(' ')[0], x.slice(x.indexOf(' ') + 1)]),
+      )
+      Object.assign(this.state, {
+        refs,
+        remotes: lines(remotes),
+        identity: [identity['user.name'], identity['user.email']].filter(Boolean).join(' · '),
+      })
+    }
+    Object.assign(this.state, next)
+  }
+  async history(skip: number, filter: string, query: string, file: string, limit = 160) {
+    const args = ['log', logFormat, '-z', '--topo-order', '--skip=' + Math.max(0, skip | 0), '-n' + limit]
+    if (file) args.push('--follow')
+    if (query) {
+      if (query.startsWith('author:')) args.push('-i', '--fixed-strings', '--author=' + query.slice(7))
+      else if (/^[0-9a-f]{7,64}$/i.test(query)) filter = query
+      else args.push('-i', '--fixed-strings', '--grep=' + query)
+    }
+    if (filter) args.push(valid(filter))
+    else if (!file) {
+      args.push('--all')
+      if (this.state.head) args.push('HEAD')
+    } else if (!this.state.head) return []
+    args.push('--')
+    if (file) args.push(relative(file, !this.loc.host))
+    return parseLog(await this.run(args, { label: '读取提交历史', quiet: true }))
+  }
+  async extra(type: 'log' | 'module'): Promise<Ref[]> {
+    if (type === 'module') {
+      const list = await this.run(['ls-files', '--stage', '-z'], { quiet: true })
+      return list
+        .split('\0')
+        .filter((x) => x.startsWith('160000 '))
+        .map((x) => ({ name: x.slice(x.indexOf('\t') + 1), oid: x.split(' ')[1], type }))
+    }
+    if (!this.state.head) return []
+    return lines(await this.run(['reflog', '--format=%H%x00%gd%x00%gs', '--all'], { quiet: true })).map(
+      (x) => {
+        const [hash, name, note] = x.split('\0')
+        return { type, name, oid: hash, note }
+      },
+    )
+  }
+  async detail(hash: string, from = '') {
+    const summary = await this.run(['show', '-s', '--format=%P%n%an <%ae>%n%ai%n%B', oid(hash)])
+    const [names, author, date, ...body] = summary.split('\n')
+    const parents = names ? names.split(' ') : []
+    const base = from ? oid(from) : parents[0]
+    const revs = base ? [base, hash] : [hash]
+    const files = changes(
+      await this.run(
+        ['diff-tree', '--no-commit-id', '--root', '-r', '-M', '--name-status', '-z', ...revs, '--'],
+        { quiet: true },
+      ),
+    )
+    const byName = new Map(files.map((f) => [f.file, f]))
+    const nums = (
+      await this.run(
+        ['diff-tree', '--no-commit-id', '--root', '-r', '-M', '--numstat', '-z', ...revs, '--'],
+        { quiet: true },
+      )
+    ).split('\0')
+    for (let i = 0; i < nums.length && nums[i]; i++) {
+      const [plus, minus, ...rest] = nums[i].split('\t')
+      let name = rest.join('\t')
+      if (!name) {
+        i++
+        name = nums[++i]
+      }
+      const f = byName.get(name)
+      if (f) Object.assign(f, { plus, minus })
+    }
+    return { hash, base: base || '', parents, author, date, body: body.join('\n').trim(), files }
+  }
+  async diff(f: FileChange, hash = '', base = '') {
+    const paths = [...new Set([f.old, f.file].filter(Boolean).map((x) => relative(x!, !this.loc.host)))]
+    let args = ['diff', ...diffOptions]
+    if (f.area === 'history') {
+      if (base) args.push(oid(base), oid(hash))
+      else
+        return this.run(['show', '--format=', '--root', ...diffOptions, oid(hash), '--', ...paths], {
+          quiet: true,
+        })
+    } else if (f.area === 'index') args.push('--cached')
+    else if (f.kind === '?')
+      return this.run([...args, '--no-index', '--', '/dev/null', paths[0]], { ok: [1], quiet: true })
+    else if (f.area === 'conflicts') args.push('--ours')
+    return this.run([...args, '--', ...paths], { quiet: true })
+  }
+  async blob(rev: string, file: string) {
+    if (!rev) return ''
+    if (!['HEAD', ':', ':1', ':2', ':3'].includes(rev)) oid(rev)
+    const spec = (rev === ':' ? '' : rev) + ':' + relative(file, !this.loc.host)
+    const out = await this.run(['cat-file', 'blob', spec], { quiet: true, limit: 32 * 1024 * 1024 })
+    if (out.includes('\0')) throw Error('二进制文件无法作为文本打开')
+    return out
+  }
+  async patch(f: FileChange, previous: string, indices: number[], action: 'stage' | 'unstage' | 'discard') {
+    if (
+      !['changes', 'index'].includes(f.area) ||
+      !(f.kind === 'M' || (action === 'stage' && f.kind === '?')) ||
+      (action === 'unstage') !== (f.area === 'index')
+    )
+      throw Error('仅支持普通文本修改')
+    const now = await this.diff(f)
+    if (now !== previous) throw Error('文件已变化，请刷新后重新选择')
+    const input = selectedPatch(now, indices, action !== 'stage')
+    const args = [
+      'apply',
+      '--whitespace=nowarn',
+      ...(action === 'stage' ? [] : ['--reverse']),
+      ...(action === 'discard' ? [] : ['--cached']),
+    ]
+    await this.run([...args, '--check', '-'], { input, write: true })
+    await this.run([...args, '-'], { input, write: true, label: '应用选中更改' })
+  }
+  async rebasePlan(base: string) {
+    if (!this.state.head) return []
+    const range = oid(base) + '..' + this.state.head
+    await this.run(['merge-base', '--is-ancestor', base, this.state.head])
+    const list = parseLog(await this.run(['log', '--reverse', logFormat, '-z', range, '--'], { quiet: true }))
+    if (list.some((x) => x.parents.length > 1))
+      throw Error('选区包含合并提交，请选择线性历史，或使用保留合并的终端变基')
+    return list.map((x) => ({ oid: x.oid, subject: x.subject, action: 'pick' }))
+  }
+  async rebase(base: string, steps: Step[]) {
+    const plan = await this.rebasePlan(base)
+    if (
+      !plan.length ||
+      plan
+        .map((x) => x.oid)
+        .sort()
+        .join() !==
+        steps
+          .map((x) => x.oid)
+          .sort()
+          .join()
+    )
+      throw Error('提交范围已变化')
+    const todo: string[] = []
+    for (const s of steps) {
+      if (!['pick', 'reword', 'edit', 'squash', 'fixup', 'drop'].includes(s.action))
+        throw Error('变基操作无效')
+      if (s.action === 'reword') {
+        if (!s.message?.trim()) throw Error('请填写新的提交信息')
+        todo.push(
+          'pick ' + oid(s.oid),
+          'exec printf %s ' +
+            quote(Buffer.from(s.message).toString('base64')) +
+            ' | base64 -d | git commit --amend -F -',
+        )
+      } else todo.push(s.action + ' ' + oid(s.oid))
+    }
+    if (todo.join('\n').length > 24000) throw Error('变基范围过大，请拆分操作')
+    const editor = 'sh -c ' + quote('printf "%s\\n" ' + quote(todo.join('\n')) + ' > "$1"') + ' -'
+    await this.run(['rebase', '-i', oid(base)], {
+      env: { GIT_SEQUENCE_EDITOR: editor },
+      write: true,
+      label: '交互式变基',
+    })
+  }
+}

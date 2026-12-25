@@ -1,0 +1,1135 @@
+{
+  "name": "resources",
+  "displayName": "Resources",
+  "publisher": "personal",
+  "description": "Files, Monitor and Git for local Windows and SSH servers",
+  "version": "0.2.0",
+  "private": true,
+  "license": "SEE LICENSE IN THIRD-PARTY-NOTICES.md",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization",
+    "SCM Providers"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onFileSystem:resources-ssh",
+    "onWebviewPanel:personalResources.browser",
+    "onWebviewPanel:personalResources.metrics",
+    "onWebviewPanel:personalResources.git",
+    "onWebviewPanel:personalResources.gitAccounts",
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "personalResources-filesContainer",
+          "title": "%filesContainer.title%",
+          "icon": "resources/files.svg"
+        },
+        {
+          "id": "personalResources-monitorContainer",
+          "title": "%monitorContainer.title%",
+          "icon": "resources/monitor.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "personalResources-gitPanel",
+          "title": "%gitPanel.title%",
+          "icon": "resources/git.svg"
+        }
+      ]
+    },
+    "views": {
+      "personalResources-filesContainer": [
+        {
+          "id": "personalResources.files",
+          "name": "%files.name%",
+          "icon": "resources/files.svg"
+        },
+        {
+          "id": "personalResources.tasks",
+          "name": "%tasks.name%"
+        }
+      ],
+      "personalResources-monitorContainer": [
+        {
+          "id": "personalResources.monitor",
+          "name": "%monitor.name%",
+          "type": "webview",
+          "icon": "resources/monitor.svg"
+        }
+      ],
+      "personalResources-gitPanel": [
+        {
+          "id": "personalResources.git.activity",
+          "name": "%git.activity.name%",
+          "type": "webview"
+        }
+      ],
+      "scm": [
+        {
+          "id": "personalResources.git.repos",
+          "name": "%git.repos.name%",
+          "icon": "resources/git.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "personalResources.connect",
+        "title": "%connect.title%",
+        "category": "Resources",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "personalResources.disconnect",
+        "title": "%disconnect.title%",
+        "category": "Resources",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "personalResources.refresh",
+        "title": "%refresh.title%",
+        "category": "Resources",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "personalResources.explore",
+        "title": "%explore.title%",
+        "category": "Resources",
+        "icon": "$(files)"
+      },
+      {
+        "command": "personalResources.monitor",
+        "title": "%monitor.title%",
+        "category": "Resources",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "personalResources.terminal",
+        "title": "%terminal.title%",
+        "category": "Resources",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "personalResources.newFile",
+        "title": "%newFile.title%",
+        "category": "Resources",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "personalResources.newFolder",
+        "title": "%newFolder.title%",
+        "category": "Resources",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "personalResources.rename",
+        "title": "%rename.title%",
+        "category": "Resources",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "personalResources.delete",
+        "title": "%delete.title%",
+        "category": "Resources",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "personalResources.upload",
+        "title": "%upload.title%",
+        "category": "Resources",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "personalResources.download",
+        "title": "%download.title%",
+        "category": "Resources",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "personalResources.copy",
+        "title": "%copy.title%",
+        "category": "Resources",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "personalResources.cut",
+        "title": "%cut.title%",
+        "category": "Resources",
+        "icon": "$(scissors)"
+      },
+      {
+        "command": "personalResources.paste",
+        "title": "%paste.title%",
+        "category": "Resources",
+        "icon": "$(clippy)"
+      },
+      {
+        "command": "personalResources.copyPath",
+        "title": "%copyPath.title%",
+        "category": "Resources",
+        "icon": "$(link)"
+      },
+      {
+        "command": "personalResources.pin",
+        "title": "%pin.title%",
+        "category": "Resources",
+        "icon": "$(star-empty)"
+      },
+      {
+        "command": "personalResources.unpin",
+        "title": "%unpin.title%",
+        "category": "Resources",
+        "icon": "$(star-full)"
+      },
+      {
+        "command": "personalResources.properties",
+        "title": "%properties.title%",
+        "category": "Resources",
+        "icon": "$(info)"
+      },
+      {
+        "command": "personalResources.search",
+        "title": "%search.title%",
+        "category": "Resources",
+        "icon": "$(search)"
+      },
+      {
+        "command": "personalResources.hidden",
+        "title": "%hidden.title%",
+        "category": "Resources",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "personalResources.forward",
+        "title": "%forward.title%",
+        "category": "Resources",
+        "icon": "$(radio-tower)"
+      },
+      {
+        "command": "personalResources.services",
+        "title": "%services.title%",
+        "category": "Resources",
+        "icon": "$(server-process)"
+      },
+      {
+        "command": "personalResources.cron",
+        "title": "%cron.title%",
+        "category": "Resources",
+        "icon": "$(calendar)"
+      },
+      {
+        "command": "personalResources.batch",
+        "title": "%batch.title%",
+        "category": "Resources",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "personalResources.config",
+        "title": "%config.title%",
+        "category": "Resources",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "personalResources.task",
+        "title": "%task.title%",
+        "category": "Resources",
+        "icon": "$(list-selection)"
+      },
+      {
+        "command": "personalResources.cancel",
+        "title": "%cancel.title%",
+        "category": "Resources",
+        "icon": "$(close)"
+      },
+      {
+        "command": "personalResources.retry",
+        "title": "%retry.title%",
+        "category": "Resources",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "personalResources.reveal",
+        "title": "%reveal.title%",
+        "category": "Resources",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "personalResources.interactive",
+        "title": "%interactive.title%",
+        "category": "Resources",
+        "icon": "$(key)"
+      },
+      {
+        "command": "personalResources.pause",
+        "title": "%pause.title%",
+        "category": "Resources",
+        "icon": "$(debug-pause)"
+      },
+      {
+        "command": "personalResources.git.open",
+        "title": "%git.open.title%",
+        "icon": "$(repo)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.clone",
+        "title": "%git.clone.title%",
+        "icon": "$(cloud-download)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.init",
+        "title": "%git.init.title%",
+        "icon": "$(repo-create)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.scan",
+        "title": "%git.scan.title%",
+        "icon": "$(search)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.accounts",
+        "title": "%git.accounts.title%",
+        "icon": "$(account)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.activities",
+        "title": "%git.activities.title%",
+        "icon": "$(pulse)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.settings",
+        "title": "%git.settings.title%",
+        "icon": "$(settings-gear)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.fetch",
+        "title": "Fetch",
+        "icon": "$(cloud-download)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.pull",
+        "title": "Pull",
+        "icon": "$(arrow-down)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.push",
+        "title": "Push",
+        "icon": "$(arrow-up)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.stage",
+        "title": "%git.stage.title%",
+        "icon": "$(add)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.unstage",
+        "title": "%git.unstage.title%",
+        "icon": "$(remove)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.discard",
+        "title": "%git.discard.title%",
+        "icon": "$(discard)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.commit",
+        "title": "%git.commit.title%",
+        "icon": "$(check)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.refresh",
+        "title": "%git.refresh.title%",
+        "icon": "$(refresh)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.full",
+        "title": "%git.full.title%",
+        "icon": "$(open-preview)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.diff",
+        "title": "%git.diff.title%",
+        "icon": "$(diff)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.pin",
+        "title": "%git.pin.title%",
+        "icon": "$(star-empty)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.close",
+        "title": "%git.close.title%",
+        "icon": "$(close)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.connect",
+        "title": "%git.connect.title%",
+        "icon": "$(plug)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.options",
+        "title": "%git.options.title%",
+        "icon": "$(settings-gear)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.menu",
+        "title": "%git.menu.title%",
+        "icon": "$(ellipsis)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.forget",
+        "title": "%git.forget.title%",
+        "icon": "$(trash)",
+        "category": "Resources Git"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "personalResources.explore",
+          "when": "view == personalResources.files",
+          "group": "navigation@0"
+        },
+        {
+          "command": "personalResources.connect",
+          "when": "view == personalResources.files",
+          "group": "navigation@1"
+        },
+        {
+          "command": "personalResources.refresh",
+          "when": "view == personalResources.files",
+          "group": "navigation@2"
+        },
+        {
+          "command": "personalResources.hidden",
+          "when": "view == personalResources.files",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.search",
+          "when": "view == personalResources.files",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.config",
+          "when": "view == personalResources.files",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.forward",
+          "when": "view == personalResources.files",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.batch",
+          "when": "view == personalResources.files",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.monitor",
+          "when": "view == personalResources.monitor",
+          "group": "navigation"
+        },
+        {
+          "command": "personalResources.connect",
+          "when": "view == personalResources.monitor",
+          "group": "navigation@2"
+        },
+        {
+          "command": "personalResources.pause",
+          "when": "view == personalResources.monitor",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.services",
+          "when": "view == personalResources.monitor",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.cron",
+          "when": "view == personalResources.monitor",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.batch",
+          "when": "view == personalResources.monitor",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.terminal",
+          "when": "view == personalResources.monitor",
+          "group": "more"
+        },
+        {
+          "command": "personalResources.git.open",
+          "when": "view == personalResources.git.repos",
+          "group": "navigation@1"
+        },
+        {
+          "command": "personalResources.git.scan",
+          "when": "view == personalResources.git.repos",
+          "group": "navigation@2"
+        },
+        {
+          "command": "personalResources.git.accounts",
+          "when": "view == personalResources.git.repos",
+          "group": "navigation@3"
+        },
+        {
+          "command": "personalResources.git.activities",
+          "when": "view == personalResources.git.repos",
+          "group": "navigation@4"
+        },
+        {
+          "command": "personalResources.git.init",
+          "when": "view == personalResources.git.repos",
+          "group": "1_git@1"
+        },
+        {
+          "command": "personalResources.git.clone",
+          "when": "view == personalResources.git.repos",
+          "group": "1_git@2"
+        },
+        {
+          "command": "personalResources.git.settings",
+          "when": "view == personalResources.git.repos",
+          "group": "1_git@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "personalResources.connect",
+          "when": "view == personalResources.files && viewItem == host",
+          "group": "inline"
+        },
+        {
+          "command": "personalResources.interactive",
+          "when": "view == personalResources.files && viewItem == host",
+          "group": "1_ssh"
+        },
+        {
+          "command": "personalResources.monitor",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "inline@0"
+        },
+        {
+          "command": "personalResources.terminal",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "inline@1"
+        },
+        {
+          "command": "personalResources.disconnect",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "inline@2"
+        },
+        {
+          "command": "personalResources.monitor",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "1_server@0"
+        },
+        {
+          "command": "personalResources.explore",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "1_server@1"
+        },
+        {
+          "command": "personalResources.terminal",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "1_server@2"
+        },
+        {
+          "command": "personalResources.disconnect",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "1_server@3"
+        },
+        {
+          "command": "personalResources.forward",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "1_server@4"
+        },
+        {
+          "command": "personalResources.services",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "1_server@5"
+        },
+        {
+          "command": "personalResources.cron",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "1_server@6"
+        },
+        {
+          "command": "personalResources.explore",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "group": "1_open@0"
+        },
+        {
+          "command": "personalResources.newFile",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "personalResources.newFolder",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "personalResources.upload",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "group": "1_open@3"
+        },
+        {
+          "command": "personalResources.paste",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "group": "1_open@4"
+        },
+        {
+          "command": "personalResources.terminal",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "group": "1_open@5"
+        },
+        {
+          "command": "personalResources.search",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "group": "1_open@6"
+        },
+        {
+          "command": "personalResources.pin",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)/",
+          "group": "1_open@7"
+        },
+        {
+          "command": "personalResources.copy",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|file|root|pin)/",
+          "group": "2_file@0"
+        },
+        {
+          "command": "personalResources.cut",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|file)$/",
+          "group": "2_file@1"
+        },
+        {
+          "command": "personalResources.copyPath",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|file|root|pin)/",
+          "group": "2_file@2"
+        },
+        {
+          "command": "personalResources.download",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|file|root|pin)/",
+          "group": "2_file@3"
+        },
+        {
+          "command": "personalResources.rename",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|file)$/",
+          "group": "2_file@4"
+        },
+        {
+          "command": "personalResources.properties",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|file|root|pin)/",
+          "group": "2_file@5"
+        },
+        {
+          "command": "personalResources.delete",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|file)$/",
+          "group": "2_file@6"
+        },
+        {
+          "command": "personalResources.unpin",
+          "when": "view == personalResources.files && viewItem == pin",
+          "group": "inline"
+        },
+        {
+          "command": "personalResources.cancel",
+          "when": "view == personalResources.tasks && viewItem == running",
+          "group": "inline"
+        },
+        {
+          "command": "personalResources.retry",
+          "when": "view == personalResources.tasks && viewItem == failed",
+          "group": "inline"
+        },
+        {
+          "command": "personalResources.git.open",
+          "when": "view == personalResources.files && viewItem =~ /^(folder|root|pin)$/",
+          "group": "1_repo@1"
+        },
+        {
+          "command": "personalResources.git.connect",
+          "when": "view == personalResources.git.repos && viewItem == gitOffline",
+          "group": "inline@1"
+        },
+        {
+          "command": "personalResources.git.open",
+          "when": "view == personalResources.git.repos && viewItem == gitHost",
+          "group": "inline@1"
+        },
+        {
+          "command": "personalResources.git.scan",
+          "when": "view == personalResources.git.repos && viewItem == gitHost",
+          "group": "inline@2"
+        },
+        {
+          "command": "personalResources.git.full",
+          "when": "view == personalResources.git.repos && viewItem == gitActive",
+          "group": "inline@1"
+        },
+        {
+          "command": "personalResources.git.pin",
+          "when": "view == personalResources.git.repos && viewItem == gitActive",
+          "group": "inline@2"
+        },
+        {
+          "command": "personalResources.git.close",
+          "when": "view == personalResources.git.repos && viewItem == gitActive",
+          "group": "inline@3"
+        },
+        {
+          "command": "personalResources.git.pin",
+          "when": "view == personalResources.git.repos && viewItem == gitRecent",
+          "group": "inline@1"
+        },
+        {
+          "command": "personalResources.git.options",
+          "when": "view == personalResources.git.repos && viewItem =~ /^git(Recent|Active)$/",
+          "group": "2_repo@1"
+        },
+        {
+          "command": "personalResources.git.forget",
+          "when": "view == personalResources.git.repos && viewItem =~ /^git(Recent|Active)$/",
+          "group": "2_repo@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "personalResources.cut",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.copy",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.paste",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.pin",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.unpin",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.cancel",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.retry",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.task",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.reveal",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.rename",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.properties",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.delete",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.download",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.upload",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.newFile",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.newFolder",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.fetch",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.pull",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.push",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.stage",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.unstage",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.discard",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.commit",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.refresh",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.full",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.diff",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.pin",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.close",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.connect",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.options",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.menu",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.forget",
+          "when": "false"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "personalResources.git.open",
+          "when": "explorerResourceIsFolder && resourceScheme == file",
+          "group": "1_repo@1"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "personalResources.git.commit",
+          "when": "scmProvider == resourcesGit",
+          "group": "navigation@1"
+        },
+        {
+          "command": "personalResources.git.refresh",
+          "when": "scmProvider == resourcesGit",
+          "group": "navigation@2"
+        },
+        {
+          "command": "personalResources.git.full",
+          "when": "scmProvider == resourcesGit",
+          "group": "navigation@3"
+        },
+        {
+          "command": "personalResources.git.fetch",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_git@1"
+        },
+        {
+          "command": "personalResources.git.pull",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_git@2"
+        },
+        {
+          "command": "personalResources.git.push",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_git@3"
+        },
+        {
+          "command": "personalResources.git.menu",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_git@4"
+        },
+        {
+          "command": "personalResources.git.accounts",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_git@5"
+        },
+        {
+          "command": "personalResources.git.activities",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_git@6"
+        }
+      ],
+      "scm/resourceGroup/context": [
+        {
+          "command": "personalResources.git.stage",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
+          "group": "inline@1"
+        },
+        {
+          "command": "personalResources.git.discard",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
+          "group": "inline@2"
+        },
+        {
+          "command": "personalResources.git.unstage",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == index",
+          "group": "inline@1"
+        },
+        {
+          "command": "personalResources.git.stage",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == conflicts",
+          "group": "inline@1"
+        }
+      ],
+      "scm/resourceState/context": [
+        {
+          "command": "personalResources.git.stage",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
+          "group": "inline@1"
+        },
+        {
+          "command": "personalResources.git.discard",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
+          "group": "inline@2"
+        },
+        {
+          "command": "personalResources.git.unstage",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == index",
+          "group": "inline@1"
+        },
+        {
+          "command": "personalResources.git.stage",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == conflicts",
+          "group": "inline@1"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "personalResources.copy",
+        "key": "ctrl+c",
+        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+      },
+      {
+        "command": "personalResources.paste",
+        "key": "ctrl+v",
+        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+      },
+      {
+        "command": "personalResources.cut",
+        "key": "ctrl+x",
+        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+      },
+      {
+        "command": "personalResources.rename",
+        "key": "f2",
+        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+      },
+      {
+        "command": "personalResources.delete",
+        "key": "delete",
+        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+      },
+      {
+        "command": "personalResources.refresh",
+        "key": "f5",
+        "when": "focusedView == personalResources.files && listFocus && !inputFocus"
+      }
+    ],
+    "configuration": {
+      "title": "Resources",
+      "properties": {
+        "personalResources.sshConfig": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "%sshConfig.description%"
+        },
+        "personalResources.interval": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1,
+          "maximum": 60,
+          "description": "%interval.description%"
+        },
+        "personalResources.backgroundInterval": {
+          "type": "integer",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 120,
+          "description": "%backgroundInterval.description%"
+        },
+        "personalResources.git.autoRepositoryDetection": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%git.autoRepositoryDetection.description%"
+        },
+        "personalResources.git.scanRepositories": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "description": "%git.scanRepositories.description%",
+          "items": {
+            "type": "string"
+          }
+        },
+        "personalResources.git.scanMaxDepth": {
+          "type": "integer",
+          "default": 1,
+          "scope": "application",
+          "description": "%git.scanMaxDepth.description%",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "personalResources.git.ignoredFolders": {
+          "type": "array",
+          "default": [
+            ".git",
+            "node_modules",
+            ".venv"
+          ],
+          "scope": "application",
+          "description": "%git.ignoredFolders.description%",
+          "items": {
+            "type": "string"
+          }
+        },
+        "personalResources.git.autoFetch": {
+          "type": "string",
+          "default": "periodic",
+          "scope": "application",
+          "description": "%git.autoFetch.description%",
+          "enum": [
+            "periodic",
+            "open",
+            "manual"
+          ]
+        },
+        "personalResources.git.fetchInterval": {
+          "type": "integer",
+          "default": 5,
+          "scope": "application",
+          "description": "%git.fetchInterval.description%",
+          "minimum": 1
+        },
+        "personalResources.git.stallSeconds": {
+          "type": "integer",
+          "default": 30,
+          "scope": "application",
+          "description": "%git.stallSeconds.description%",
+          "minimum": 1
+        },
+        "personalResources.git.hostOverrides": {
+          "type": "object",
+          "default": {},
+          "scope": "application",
+          "description": "%git.hostOverrides.description%"
+        },
+        "personalResources.git.repositoryOverrides": {
+          "type": "object",
+          "default": {},
+          "scope": "application",
+          "description": "%git.repositoryOverrides.description%"
+        },
+        "personalResources.git.authorization": {
+          "type": "string",
+          "default": "local",
+          "scope": "application",
+          "enum": [
+            "local",
+            "server"
+          ],
+          "markdownDescription": "%git.authorization.markdownDescription%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 tests/*.test.cjs",
+    "test:ui": "node tests/webviews.cjs && node tests/git-ui.cjs",
+    "package": "pnpm run build && vsce package --target win32-x64 --no-dependencies --allow-missing-repository --skip-license -o personal.resources-0.2.0.vsix",
+    "test:git-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1"
+  },
+  "dependencies": {
+    "@vscode/codicons": "^0.0.40",
+    "node-pty": "1.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "ssh2-streams": "0.4.10"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/vscode": "1.100.0",
+    "@vscode/vsce": "^3",
+    "esbuild": "^0.27",
+    "playwright-core": "^1.56.0",
+    "prettier": "^3.7.0",
+    "ssh2": "^2.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
+  }
+}

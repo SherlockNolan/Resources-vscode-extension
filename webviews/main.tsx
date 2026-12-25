@@ -1,0 +1,22 @@
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import '@vscode/codicons/dist/codicon.css'
+import './style.css'
+import { Browser } from './browser'
+import { Monitor } from './monitor'
+import { Workbench } from './git/workbench'
+import { Activities, AccountsPage } from './git/parts'
+const kind = document.body.dataset.view
+createRoot(document.getElementById('root')!).render(
+  kind === 'git' ? (
+    <Workbench />
+  ) : kind === 'gitActivity' ? (
+    <Activities />
+  ) : kind === 'gitAccounts' ? (
+    <AccountsPage />
+  ) : kind === 'files' ? (
+    <Browser />
+  ) : (
+    <Monitor />
+  ),
+)

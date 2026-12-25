@@ -1,0 +1,19 @@
+const { buildSync } = require('esbuild')
+const fs = require('node:fs')
+const path = require('node:path')
+const folder = path.resolve('.test-output')
+fs.mkdirSync(folder, { recursive: true })
+for (const file of ['ssh/dispatcher.sh', 'collectors/process-snapshot.sh'])
+  fs.copyFileSync('src/monitor/' + file, path.join(folder, path.basename(file)))
+buildSync({
+  stdin: {
+    contents:
+      "export * from './src/core/ssh'; export * from './src/files/storage'; export * from './src/files/transfers'; export * from './src/files/clipboard'; export * from './src/files/address'",
+    resolveDir: process.cwd(),
+  },
+  outfile: folder + '/engine.cjs',
+  platform: 'node',
+  alias: { util: './scripts/util-compat.cjs' },
+  bundle: true,
+})
+module.exports = require(folder + '/engine.cjs')

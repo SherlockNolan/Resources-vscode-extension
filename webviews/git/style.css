@@ -1,0 +1,599 @@
+body[data-view^='git'] #root {
+  height: 100vh;
+  overflow: hidden;
+}
+.git {
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  --gitline: var(--vscode-contrastBorder, var(--vscode-panel-border, #404040));
+  --gitsoft: var(--vscode-sideBar-background, #8881);
+  --gitcode: var(--vscode-editor-font-family, Consolas, monospace);
+  --gitactive: var(--vscode-list-activeSelectionBackground, #094771);
+}
+.git small,
+.gmeta {
+  font-size: 0.92em;
+  color: var(--muted);
+}
+.git .codicon {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.git b,
+.git strong {
+  font-weight: 600;
+}
+.git .row {
+  gap: 7px;
+}
+.git .primary {
+  justify-content: center;
+}
+.gcol {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.gscroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vscode-scrollbarSlider-background, #6668) transparent;
+}
+.gsplit {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.gvert {
+  flex-direction: column;
+}
+.gpane {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.gdivider {
+  flex: 0 0 4px;
+  position: relative;
+  cursor: col-resize;
+  background: linear-gradient(
+    to right,
+    transparent 1px,
+    var(--gitline) 1px,
+    var(--gitline) 2px,
+    transparent 2px
+  );
+  z-index: 3;
+  touch-action: none;
+}
+.gvert > .gdivider {
+  cursor: row-resize;
+  background: linear-gradient(transparent 1px, var(--gitline) 1px, var(--gitline) 2px, transparent 2px);
+}
+.gdivider:hover,
+.gdivider:active,
+.gdivider:focus-visible {
+  background: var(--vscode-focusBorder, var(--accent));
+}
+.gdivider button {
+  position: absolute;
+  visibility: hidden;
+  left: -8px;
+  top: 40%;
+  padding: 0;
+  width: 19px;
+  min-height: 25px;
+  background: var(--vscode-button-secondaryBackground, #454545);
+  color: var(--vscode-button-secondaryForeground, white);
+}
+.gdivider button + button {
+  top: calc(40% + 26px);
+}
+.gvert > .gdivider button {
+  top: -8px;
+  left: 45%;
+  width: 25px;
+  min-height: 19px;
+}
+.gvert > .gdivider button + button {
+  left: calc(45% + 26px);
+}
+.gdivider:hover button,
+.gdivider:focus-within button {
+  visibility: visible;
+}
+.gdivider:focus-visible button {
+  visibility: visible;
+}
+.gdivider button:hover {
+  background: var(--accent) !important;
+}
+.gbar,
+.growLine,
+.gaccountRow,
+.gtabs,
+.gjob,
+.ghunk {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+  min-width: 0;
+}
+.gbar,
+.gaccountRow,
+.gjob {
+  border-bottom: 1px solid var(--gitline);
+  padding: 5px 9px;
+}
+.gflow {
+  flex-wrap: wrap;
+}
+.git .gtop {
+  background: var(--gitsoft);
+  padding: 7px 10px;
+  gap: 7px;
+}
+.git .gtop button:not(.gsearch button) {
+  padding: 3px 8px;
+  border-color: var(--vscode-button-border, var(--gitline));
+}
+.gtop .gbranch {
+  min-width: 115px;
+  max-width: 220px;
+}
+.gsearch {
+  background: var(--vscode-input-background);
+  min-width: 120px;
+  flex: 0 1 240px;
+}
+.gsearch input {
+  flex: 1;
+}
+.gbranch span,
+.gmeta,
+.gjob small,
+.gsubject,
+.gcommitRow > span,
+.git summary {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.git .gsel,
+.git button.gsel:hover,
+.git .growLine.gsel:hover {
+  color: var(--vscode-list-activeSelectionForeground, #fff);
+  background: var(--gitactive);
+}
+.gsel small,
+.gsel .codicon {
+  color: inherit;
+}
+.gnav {
+  padding: 4px 2px;
+  background: var(--gitsoft);
+}
+.gnav button,
+.growLine button.grow {
+  justify-content: flex-start;
+  gap: 7px;
+}
+.gnav button:not(.tool) {
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 0;
+}
+.gnav .growLine {
+  margin-top: 5px;
+}
+.gnav button.gref {
+  padding-left: 22px;
+  min-height: 26px;
+}
+.gnav .codicon-check,
+.gadd,
+.git [data-state='成功'] {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #76c790);
+}
+.growLine {
+  gap: 1px;
+  padding-right: 6px;
+}
+.growLine small {
+  margin-right: 4px;
+}
+.growLine:hover,
+.gcommitRow:hover {
+  background: var(--hover);
+}
+.growHead,
+.git .gcommitRow {
+  display: grid;
+  align-items: center;
+  height: 27px;
+  gap: 0;
+  min-width: 0;
+  text-align: left;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+.growHead {
+  flex-shrink: 0;
+  color: var(--muted);
+  background: var(--gitsoft);
+  border-bottom: 1px solid var(--gitline);
+}
+.growHead span {
+  padding-left: 8px;
+  border-left: 1px solid var(--gitline);
+}
+.git .gcommitRow {
+  position: absolute;
+  left: 0;
+}
+.gcommitRow > span,
+.gcommitRow > code {
+  padding: 0 7px;
+  font-size: 0.94em;
+}
+.gcommitRow > span.gsubject {
+  font-size: 1em;
+}
+.gsubject em,
+.gbadge {
+  display: inline-block;
+  background: var(--vscode-badge-background, #1268ab);
+  color: var(--vscode-badge-foreground, #fff);
+  border-radius: 10px;
+  padding: 0 7px;
+  font-style: normal;
+  font-size: 0.9em;
+}
+.gsubject em {
+  background: #145e99;
+  color: white;
+  margin-right: 5px;
+  border-radius: 4px;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.gsubject em.remote {
+  background: #62428b;
+}
+.gsubject em.tag {
+  background: #2c7044;
+}
+.git code,
+.git pre {
+  font-family: var(--gitcode);
+  font-size: var(--vscode-editor-font-size, 13px);
+}
+.gdetails {
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+  background: var(--gitsoft);
+}
+.gdetails summary {
+  display: list-item;
+  cursor: pointer;
+}
+.gdetails p {
+  white-space: pre-wrap;
+}
+.gcommit {
+  padding: 8px;
+  gap: 8px;
+}
+.gcommit textarea {
+  flex: 1;
+  min-height: 24px;
+  resize: none;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  border: 1px solid var(--vscode-input-border, var(--gitline));
+  font: inherit;
+  padding: 7px;
+}
+.gseg {
+  display: flex;
+}
+.gseg button {
+  min-height: 22px;
+  padding: 1px 9px;
+  border-color: var(--gitline);
+  border-radius: 2px;
+}
+.ghunk {
+  background: var(--vscode-diffEditor-unchangedRegionBackground, var(--gitsoft));
+  color: var(--vscode-textLink-foreground, #86bdec);
+  position: sticky;
+  left: 0;
+  padding: 2px 8px;
+  border-block: 1px solid var(--gitline);
+  min-height: 26px;
+}
+.gpair,
+.gmerge {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gheads {
+  background: var(--gitsoft);
+  color: var(--muted);
+}
+.gheads span,
+.gmerge b {
+  padding: 4px 12px;
+  border-right: 1px solid var(--gitline);
+}
+.gpairCode {
+  width: 100%;
+}
+.gpairCode .gline {
+  min-width: 0;
+}
+.gpairCode .gline code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.gpairCode .gline button {
+  flex-shrink: 0;
+  align-items: flex-start;
+  padding-top: 1px;
+}
+.ginline {
+  min-width: max-content;
+}
+.gline {
+  display: flex;
+  align-items: stretch;
+  min-height: 21px;
+  line-height: 21px;
+  border-right: 1px solid var(--gitline);
+}
+.gline code {
+  white-space: pre;
+  tab-size: 4;
+  padding: 0 6px;
+  user-select: text;
+}
+.gline button {
+  font-family: var(--gitcode);
+  color: var(--vscode-editorLineNumber-foreground, var(--muted));
+  min-height: 21px;
+  line-height: 19px;
+  padding: 0 5px;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+}
+.gline button:disabled {
+  opacity: 1;
+}
+.gline button span {
+  width: 4ch;
+  text-align: right;
+}
+.gline.gminus {
+  background: var(--vscode-diffEditor-removedLineBackground, #f5484830);
+}
+.gline.gplus {
+  background: var(--vscode-diffEditor-insertedLineBackground, #35b77532);
+}
+.gline.gblank {
+  background: repeating-linear-gradient(-45deg, #8881 0 1px, transparent 1px 5px);
+}
+.gline.gpick button,
+.git .gpick {
+  background: var(--gitactive);
+  color: var(--vscode-list-activeSelectionForeground, white);
+}
+.graw {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 10px;
+}
+.gmerge {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: 0;
+  flex: 1;
+}
+.gmerge pre {
+  flex: 1;
+  margin: 0;
+  overflow: auto;
+  border-right: 1px solid var(--gitline);
+  padding: 6px;
+}
+.gmenu,
+.gmodal {
+  background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #292929));
+  border: 1px solid var(--vscode-contrastBorder, var(--gitline));
+  box-shadow: 0 5px 16px #0006;
+}
+.gmenu {
+  position: fixed;
+  z-index: 22;
+  min-width: 192px;
+  padding: 4px;
+}
+.gmenu button {
+  width: 100%;
+  display: flex;
+  justify-content: start;
+  padding: 4px 10px;
+}
+.gmenu button:hover {
+  background: var(--gitactive) !important;
+  color: var(--vscode-list-activeSelectionForeground, #fff);
+}
+.gshade {
+  display: grid;
+  place-items: center;
+  position: fixed;
+  inset: 0;
+  z-index: 17;
+  background: #0006;
+}
+.gmodal {
+  padding: 16px;
+  width: min(710px, 94vw);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+}
+.gmodal h3 {
+  margin: 0;
+}
+.gmodal > .row {
+  margin-top: 12px;
+}
+.gerror,
+.gwarn {
+  overflow-wrap: anywhere;
+  padding: 7px 12px;
+  border: 1px solid var(--vscode-inputValidation-warningBorder, #ac7a36);
+  color: var(--vscode-editorWarning-foreground, #e5b455);
+  background: var(--vscode-inputValidation-warningBackground, #9c782222);
+}
+.gerror {
+  justify-content: space-between;
+  max-height: 120px;
+  overflow: auto;
+  color: var(--vscode-errorForeground, #f48771);
+  background: var(--vscode-inputValidation-errorBackground, #80202030);
+  border-color: var(--vscode-inputValidation-errorBorder, #b03c38);
+  white-space: pre-wrap;
+  z-index: 20;
+  position: relative;
+}
+.git [data-state='失败'],
+.git [data-state='结果未知'],
+.git .gdel {
+  color: var(--vscode-errorForeground, #f48771);
+}
+.git [data-state='运行中'] {
+  color: var(--accent);
+}
+.gtabs {
+  height: 35px;
+  justify-content: center;
+  border-bottom: 1px solid var(--gitline);
+}
+.gtabs button {
+  border-radius: 0;
+  height: 100%;
+  padding: 3px 8px;
+  border-bottom: 2px solid transparent;
+}
+.gtabs button.on {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.gjob {
+  width: 100%;
+  padding: 9px 13px;
+  gap: 12px;
+  text-align: left;
+  border-radius: 0;
+}
+.gjob small,
+.gaccountRow small {
+  display: block;
+}
+.gjob .codicon {
+  font-size: 18px;
+}
+.gpad {
+  padding: 13px 18px;
+  gap: 9px;
+  overflow: auto;
+}
+.gpad > * {
+  flex-shrink: 0;
+}
+.gpad .row {
+  overflow-wrap: anywhere;
+}
+.gcmd,
+.goutput {
+  display: block;
+  padding: 7px 10px;
+  background: var(--vscode-textCodeBlock-background, #8881);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.goutput {
+  flex: 1;
+  min-height: 65px;
+  overflow: auto;
+  margin: 0;
+}
+.git select {
+  max-width: 42%;
+}
+.gaccounts {
+  overflow: auto;
+}
+.gaccountPage {
+  max-width: 970px;
+  margin: 22px auto;
+  padding: 0 26px 30px;
+}
+.gaccounts h3 {
+  margin-top: 28px;
+  border-bottom: 1px solid var(--gitline);
+  padding-bottom: 9px;
+}
+.gaccountRow {
+  padding: 9px 5px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.grepo {
+  margin: 10px 0 16px;
+}
+.grepo > .row {
+  padding: 5px;
+  background: var(--gitsoft);
+}
+@media (max-width: 730px) {
+  .gsearch {
+    flex: 1 1 140px;
+  }
+  .git .gtop button.tool span {
+    display: none;
+  }
+  .git .gtop {
+    gap: 4px;
+  }
+  .gjob {
+    padding: 7px;
+    gap: 6px;
+  }
+  .gtabs {
+    gap: 1px;
+  }
+  .gtabs button {
+    padding: 2px 4px;
+  }
+  .gpad {
+    padding: 10px;
+  }
+}

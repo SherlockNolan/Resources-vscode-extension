@@ -1,0 +1,414 @@
+const { chromium } = require('playwright-core')
+const path = require('node:path')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const target = path.resolve('.test-output')
+const hosts = [
+  { host: 'demo-1', status: 'Connected', home: '/home/demo', monitoring: true },
+  { host: 'demo-2', status: 'Not Connected' },
+]
+const colors = {
+  foreground: '#ccc',
+  descriptionForeground: '#aaa',
+  'editor-background': '#1f1f1f',
+  'panel-border': '#343434',
+  'charts-orange': '#d18616',
+  'quickInput-background': '#282828',
+  'dropdown-background': '#292929',
+  'input-background': '#303030',
+  'menu-background': '#252525',
+  'list-activeSelectionBackground': '#04395e',
+  focusBorder: '#007acc',
+  'inputOption-activeBackground': '#264f78',
+}
+const styles =
+  'body{background:#1f1f1f;font-size:13px;' +
+  Object.entries(colors)
+    .map(([k, v]) => '--vscode-' + k + ':' + v)
+    .join(';') +
+  '}'
+const english = process.argv.includes('--english')
+const label = (en, zh) => (english ? en : zh)
+async function test() {
+  await fs.mkdir(target, { recursive: true })
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    headless: true,
+  })
+  const errors = []
+  try {
+    for (const kind of ['files', 'monitor']) {
+      const page = await browser.newPage({ viewport: { width: kind === 'files' ? 1040 : 1120, height: 690 } })
+      page.on('pageerror', (error) => errors.push(error.message))
+      await page.setContent(
+        '<html lang="' + (english ? 'en' : 'zh-CN') + '"><head><style>' +
+          styles +
+          '</style></head><body data-view="' +
+          kind +
+          '"><div id="root"></div></body></html>',
+      )
+      await page.evaluate(() => {
+        window.calls = []
+        window.acquireVsCodeApi = () => ({
+          getState: () => ({}),
+          setState: () => {},
+          postMessage: (m) => window.calls.push(m),
+        })
+      })
+      await page.addStyleTag({ path: 'dist/view.css' })
+      await page.addScriptTag({ path: 'dist/view.js' })
+      await page.waitForFunction(() => window.calls.some((m) => m.type === 'ready'))
+      const send = (m) => page.evaluate((m) => window.postMessage(m, '*'), m)
+      const snap = async (name) => {
+        await page.evaluate(() => document.fonts.ready)
+        await page.screenshot({ path: path.join(target, name + (english ? '-en' : '') + '.png') })
+      }
+      if (kind === 'files') {
+        const folder = { host: hosts[0].host, path: '/home/demo/projects' }
+        const items = [
+          'assets',
+          'checkpoints',
+          'data',
+          'logs',
+          'models',
+          'notebooks',
+          'scripts',
+          'config.yaml',
+          'metrics.json',
+          'README.md',
+          'train.py',
+        ].map((name, i) => ({
+          ...folder,
+          path: folder.path + '/' + name,
+          directory: i < 7,
+          name,
+          mtime: 1766661230000,
+          size: 23610,
+        }))
+        const body = {
+          folder,
+          items,
+          hosts,
+          hidden: false,
+          roots: [
+            { host: '', path: 'C:\\Users\\demo' },
+            { host: '', path: 'D:\\' },
+          ],
+          favorites: [folder],
+          tasks: [],
+        }
+        await send({ type: 'files', page: body, reason: 'initial' })
+        await page.locator('.item').first().waitFor()
+        await page.getByText('config.yaml', { exact: true }).click()
+        await page.keyboard.press('Control+c')
+        await page.keyboard.press('Control+v')
+        await page.waitForFunction(() => window.calls.some((m) => m.action === 'paste'))
+        assert.equal(
+          await page.evaluate(() => window.calls.find((m) => m.action === 'copy').items[0].name),
+          'config.yaml',
+        )
+        await snap('files')
+        await page.getByText('models', { exact: true }).dblclick()
+        await page.waitForFunction(() =>
+          window.calls.some((m) => m.type === 'go' && m.folder.path.endsWith('/models')),
+        )
+        await send({ type: 'files', page: { ...body, folder: items[4], items: [] }, reason: 'push' })
+        await page.getByText(label('This folder is empty', '此目录为空')).waitFor()
+        await page.keyboard.press('Alt+ArrowLeft')
+        await page.waitForFunction(() => window.calls.some((m) => m.type === 'go' && m.reason === 'back'))
+        await send({ type: 'files', page: body, reason: 'back' })
+        await page.getByText('models', { exact: true }).waitFor()
+        await page.keyboard.press('Control+l')
+        const input = page.getByRole('combobox', { name: label('Path', '路径') })
+        await input.waitFor()
+        const nextRequest = async (text) => {
+          await page.waitForFunction(
+            (text) => window.calls.some((m) => m.type === 'suggest' && m.text === text),
+            text,
+          )
+          return page.evaluate(
+            (text) => window.calls.findLast((m) => m.type === 'suggest' && m.text === text).request,
+            text,
+          )
+        }
+        const initial = await nextRequest(folder.path + '/')
+        await send({ type: 'choices', request: initial, prefix: '', choices: items, total: items.length })
+        const options = page.locator('.suggestions [role=option]')
+        await options.first().waitFor()
+        assert.equal(await options.count(), items.length)
+        await page.keyboard.press('ArrowDown')
+        await snap('choices')
+        await input.fill(folder.path + '/m')
+        const changed = await nextRequest(folder.path + '/m')
+        await send({
+          type: 'choices',
+          request: changed,
+          prefix: 'm',
+          choices: [items[4], items[8]],
+          total: 2,
+        })
+        await send({ type: 'choices', request: initial, prefix: '', choices: items, total: items.length })
+        await page.locator('.suggestions [aria-selected=true]').first().waitFor()
+        assert.equal(await options.count(), 2)
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('Tab')
+        assert.equal(await input.inputValue(), folder.path + '/metrics.json')
+        await page.keyboard.press('Enter')
+        await page.waitForFunction(() =>
+          window.calls.some((m) => m.type === 'addressOpen' && m.text.endsWith('/metrics.json')),
+        )
+        await send({ type: 'addressDone' })
+        await input.waitFor({ state: 'detached' })
+        await page.keyboard.press('Control+l')
+        await input.fill(folder.path + '/mod')
+        await page.keyboard.press('Tab')
+        const delayed = await nextRequest(folder.path + '/mod')
+        await send({ type: 'choices', request: delayed, choices: [items[4]], total: 1, prefix: 'mod' })
+        await nextRequest(folder.path + '/models/')
+        assert.equal(await input.inputValue(), folder.path + '/models/')
+        await page.keyboard.press('Enter')
+        await page.waitForFunction(() =>
+          window.calls.some((m) => m.type === 'addressOpen' && m.text.endsWith('/models/')),
+        )
+        await page.keyboard.press('Escape')
+        await input.waitFor({ state: 'detached' })
+        await send({ type: 'files', reason: 'push', page: { ...body, folder: { host: '', path: 'D:\\' } } })
+        await page.locator('.address').getByText('D:\\', { exact: true }).waitFor()
+        await page.getByTitle(label('Edit Path (Ctrl+L)', '编辑路径 (Ctrl+L)')).click()
+        await input.fill('D:\\Co')
+        const windows = await nextRequest('D:\\Co')
+        await send({
+          type: 'choices',
+          request: windows,
+          choices: [{ path: 'D:\\Code', name: 'Code', directory: true }],
+          prefix: 'Co',
+          total: 1,
+        })
+        await page.keyboard.press('Tab')
+        await nextRequest('D:\\Code\\')
+        assert.equal(await input.inputValue(), 'D:\\Code\\')
+        assert.equal(await page.evaluate(() => window.calls.filter((m) => m.type === 'connect').length), 0)
+      } else {
+        await send({ type: 'monitor', page: { host: '', hosts } })
+        await page.getByText('demo-1', { exact: true }).click()
+        assert.equal(await page.evaluate(() => window.calls.find((m) => m.type === 'choose').host), 'demo-1')
+        const gpus = [72, 59, 66, 72, 100, 100, 0, 0].map((util, idx) => ({
+          idx,
+          name: 'NVIDIA GeForce RTX 4090',
+          displayName: 'RTX 4090',
+          util,
+          isMine: idx === 4 || idx === 5,
+          memPct: [15, 11, 13, 11, 31, 31, 0, 0][idx],
+          memPairStr: [7.4, 5.1, 6.2, 5.2, 15.0, 15.0, 0, 0][idx].toFixed(1) + ' / 48.0G',
+          temp: 44,
+          power: { draw: '86', limit: '300' },
+          users:
+            idx < 6
+              ? [
+                  {
+                    name: idx >= 4 ? 'worker' : 'demo',
+                    usedStr: [7.4, 5.1, 6.2, 5.2, 15.0, 15.0][idx].toFixed(1) + 'G',
+                  },
+                ]
+              : [],
+          availability: idx >= 6 ? 'idle' : 'busy',
+        }))
+        const performance = {
+          gpus,
+          gpuSummary: { averageUtil: 58.625, memPairStr: '53.9 / 384.0G', memPct: 14 },
+          cpu: {
+            coreCount: 120,
+            usagePercent: 42.1,
+            loadAverage: { oneMinute: '2.1', fiveMinutes: '3.5', fifteenMinutes: '1.0' },
+          },
+          memory: { usagePercent: 30, usedText: '270 GiB', totalText: '900 GiB', availableText: '630 GiB' },
+          network: { receiveText: '2 MB/s', transmitText: '5 KB/s' },
+          diskIo: { readText: '24 MB/s', writeText: '2 MB/s', totalText: '26 MB/s' },
+          sshTraffic: { latencyText: '24 ms', downloadText: '82 K/s', uploadText: '11 K/s' },
+          disks: [
+            {
+              mount: '/',
+              usedStr: '85.0G',
+              totalStr: '200.0G',
+              availableStr: '105.0G',
+              pct: 48,
+              occupiedPct: 47.5,
+              reservedPct: 5,
+              reservedStr: '10.0G',
+            },
+            { mount: '/data', usedStr: '926.0G', totalStr: '1.0T', availableStr: '98.0G', pct: 91 },
+            { mount: '/home', usedStr: '90.0G', totalStr: '128.0G', availableStr: '38.0G', pct: 70 },
+            { mount: '/projects', usedStr: '10.0G', totalStr: '100.0G', availableStr: '90.0G', pct: 10 },
+          ],
+        }
+        const processes = [
+          { pid: 42023, driverOnly: true, gpus: [{ idx: 0, vramStr: '65 GiB' }], user: '—', vram: 66560 },
+          {
+            pid: 2000,
+            processKey: '2000:2300',
+            startTicks: '345',
+            user: 'demo',
+            cpu: 121,
+            memStr: '5 GiB',
+            name: 'python',
+            cmd: 'python run.py',
+            vram: 0,
+            gpus: [],
+          },
+        ]
+        const points = Array.from({ length: 61 }, (_, i) => ({
+          t: 1e8 + i * 1000,
+          values: {
+            ...Object.fromEntries(
+              gpus.map((g, j) => [
+                'gpu' + j,
+                g.util ? g.util + Math.cos(i * 2 + j) * 6 - (i % (j + 13) === 5 ? 45 : 0) : 0,
+              ]),
+            ),
+            mem: 30 + i / 100,
+            sshUp: 7 + Math.cos(i * 3),
+            sshDown: 3 + Math.sin(i * 4),
+            cpu: 42 + 20 * Math.sin(i / 2),
+            read: 7 + 6 * Math.cos(i * 3),
+            write: 2,
+            rx: 6 + Math.cos(i),
+            tx: 4,
+          },
+        }))
+        const sample = {
+          host: hosts[0].host,
+          hosts,
+          points,
+          model: { performance, processes },
+          interval: 1,
+          details: { cpuLimit: 120, cpuUsed: 42, memoryLimit: 900 * 1024 ** 3, memoryUsed: 270 * 1024 ** 3 },
+        }
+        const frame = () => send({ type: 'monitor', page: sample })
+        await frame()
+        await page.getByText(label('Storage', '存储空间'), { exact: true }).waitFor()
+        assert.equal(await page.locator('.sections button').count(), 2)
+        assert.equal(await page.locator('.sections button').filter({ hasText: 'GPU' }).count(), 0)
+        assert.equal(await page.locator('.proc').count(), 0)
+        assert.equal(await page.locator('.volume').count(), 3)
+        await page.getByText(label('Available 105.0G', '可用 105.0G'), { exact: true }).waitFor()
+        assert.equal(await page.locator('.overview .gpuCard').count(), 8)
+        assert.equal(await page.locator('.gpuCard .meter').count(), 16)
+        assert.equal(await page.locator('.traffic').count(), 2)
+        assert.equal(await page.locator('.gpuCard.mine').count(), 2)
+        assert.equal(await page.locator('.traffic .cardGraph path[d^=M]').count(), 4)
+        await page.setViewportSize({ width: 1100, height: 920 })
+        await snap('monitor')
+        const checkGrid = async (width) => {
+          await page.setViewportSize({ width, height: 1180 })
+          const info = await page.evaluate(() => {
+            const positions = [
+              '.cpuCard',
+              '.ramCard',
+              '.storage',
+              '.traffic',
+              '.traffic + .traffic',
+              '.gpuSummary',
+              '.gpuCard',
+              '.gpuCard + .gpuCard',
+            ].map((s) => document.querySelector(s).getBoundingClientRect().toJSON())
+            const overflow = Array.from(
+              document.querySelectorAll(
+                '.metricCard,.detailRow,.trafficValues>div,.barLabel,.gpuTotals,.cardHead',
+              ),
+            )
+              .filter((e) => e.scrollWidth > e.clientWidth + 1)
+              .map((e) => e.className)
+            return { positions, overflow, scrollWidth: document.documentElement.scrollWidth }
+          })
+          assert.ok(info.scrollWidth <= width)
+          assert.deepEqual(info.overflow, [], 'overflow at width ' + width + ' ' + info.overflow)
+          const [cpu, ram, disk, net, ssh, summary, gpu, next] = info.positions
+          if (width >= 296) {
+            assert.ok(cpu.y === ram.y && ram.x > cpu.x)
+            assert.ok(disk.width > cpu.width * 2 && disk.y >= cpu.bottom)
+            assert.ok(net.y === ssh.y && net.y >= disk.bottom && ssh.x > net.x)
+            assert.ok(summary.y >= net.bottom && gpu.y >= summary.bottom && next.y === gpu.y)
+            const columns = await page
+              .locator('.gpus')
+              .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+            assert.equal(columns, width >= 900 ? 4 : 2)
+          }
+        }
+        for (const w of [246, 296, 302, 320, 350, 368, 425, 720, 741, 1100, 372]) await checkGrid(w)
+        await snap('sidebar')
+        await page.getByText(label('Show all 4 mount points', '显示全部 4 个挂载点')).click()
+        assert.equal(await page.locator('.volume').count(), 4)
+        await page.getByText(label('Show Less', '收起'), { exact: true }).click()
+        await page.getByTitle(label('Disk I/O · Read 24 MB/s · Write 2 MB/s', '磁盘 I/O · 读 24 MB/s　写 2 MB/s')).click()
+        await page.getByText(label('Read 24 MB/s · Write 2 MB/s', '读 24 MB/s　写 2 MB/s'), { exact: true }).waitFor()
+        await page.locator('.storage .tool').click()
+        const fill = page.locator('.gpuCard .meterFill').first()
+        assert.equal(await fill.evaluate((el) => getComputedStyle(el).transitionDuration), '0.5s, 0.5s')
+        gpus[0].util = 94
+        performance.cpu.usagePercent = 84
+        performance.memory.usagePercent = 95
+        await frame()
+        await page.waitForFunction(() => document.querySelector('.gpuCard .meterFill').style.width === '94%')
+        await page.waitForFunction(
+          () => {
+            const el = document.querySelector('.gpuCard .meterFill')
+            const ratio = el.offsetWidth / el.parentElement.offsetWidth
+            return ratio > 0.73 && ratio < 0.93
+          },
+          null,
+          { timeout: 3000 },
+        )
+        await fill.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+        assert.equal(await fill.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(212, 64, 0)')
+        assert.equal(
+          await page.locator('.cpuCard .meterFill').evaluate((el) => getComputedStyle(el).backgroundColor),
+          'rgb(212, 160, 23)',
+        )
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        assert.equal(await fill.evaluate((el) => getComputedStyle(el).transitionDuration), '0s')
+        await page.emulateMedia({ reducedMotion: 'no-preference' })
+        await page.getByText('demo (7.4G)').waitFor()
+        await page.locator('.gpuFoot button').first().click()
+        await page.getByText('44°C　86 / 300 W').waitFor()
+        const copy = page.getByTitle(label('Select idle GPUs to copy CUDA_VISIBLE_DEVICES', '勾选空闲 GPU 后复制 CUDA_VISIBLE_DEVICES'))
+        assert.ok(await copy.isDisabled())
+        await page.locator('input[type=checkbox]').first().check()
+        await copy.click()
+        await page.waitForFunction(() =>
+          window.calls.some((m) => m.type === 'cuda' && m.ids.length === 1 && m.ids[0] === 6),
+        )
+        await page.getByTitle(label('Filter Processes by GPU', '按 GPU 筛选进程')).first().click()
+        await page.getByText(label('Host process', '宿主机进程'), { exact: true }).waitFor()
+        assert.equal(await page.locator('.proc').count(), 1)
+        assert.equal(await page.getByTitle(label('End Process…', '结束进程…')).count(), 0)
+        await page.getByRole('button', { name: english ? /^Processes ·/ : /^进程 ·/ }).click()
+        assert.equal(await page.getByTitle(label('End Process…', '结束进程…')).count(), 1)
+        await page.getByText(label('Overview', '总览'), { exact: true }).click()
+        assert.equal(await page.locator('.gpuCard').count(), 8)
+        assert.ok(await page.locator('input[type=checkbox]').first().isChecked())
+        performance.cpu.loadAverage.fifteenMinutes = '245.6'
+        performance.network.transmitText = '1023.9 M/s'
+        performance.network.receiveText = '1023.9 M/s'
+        performance.sshTraffic.latencyText = '384.8 ms'
+        await frame()
+        await page.getByText(label('245.6 / 120 cores', '245.6 / 120 核')).waitFor()
+        for (const w of [296, 350, 372]) await checkGrid(w)
+        performance.gpus = []
+        await frame()
+        await page.locator('.gpuSummary').waitFor({ state: 'detached' })
+        assert.equal(await page.locator('.cpuCard,.ramCard,.storage,.traffic').count(), 5)
+        await page.getByTitle(label('Switch Server', '切换服务器')).click()
+        await page.getByText('demo-2', { exact: true }).waitFor()
+      }
+      await page.close()
+    }
+    assert.deepEqual(errors, [])
+    console.log((english ? 'English' : 'Simplified Chinese') + ' Files/Monitor navigation and actions passed')
+  } finally {
+    await browser.close()
+  }
+}
+test().catch((e) => {
+  console.error(e)
+  process.exitCode = 1
+})

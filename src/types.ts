@@ -1,0 +1,163 @@
+export interface Location {
+  host: string
+  path: string
+}
+export interface PathChoice {
+  name: string
+  path: string
+  directory: boolean
+}
+export interface Entry extends Location {
+  name: string
+  directory: boolean
+  link?: boolean
+  size: number
+  mtime: number
+  mode: number
+  line?: number
+  excerpt?: string
+}
+export const local = ''
+export const keyOf = (item: Location) => JSON.stringify([item.host, item.path])
+export type Action =
+  | 'open'
+  | 'explore'
+  | 'terminal'
+  | 'newFile'
+  | 'newFolder'
+  | 'rename'
+  | 'delete'
+  | 'copy'
+  | 'cut'
+  | 'paste'
+  | 'pin'
+  | 'unpin'
+  | 'upload'
+  | 'download'
+  | 'copyPath'
+  | 'properties'
+  | 'search'
+  | 'reveal'
+export type HostStatus = 'Not Connected' | 'Connecting' | 'Connected' | 'Disconnected'
+export interface HostInfo {
+  host: string
+  status: HostStatus
+  home?: string
+  message?: string
+  paused?: boolean
+  monitoring?: boolean
+}
+export interface TransferInfo {
+  id: number
+  name: string
+  bytes: number
+  total: number
+  speed: number
+  status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Canceled'
+  error?: string
+}
+export interface FilePage {
+  folder: Location
+  items: Entry[]
+  roots: Entry[]
+  favorites: Location[]
+  hosts: HostInfo[]
+  hidden: boolean
+  query?: string
+  tasks: TransferInfo[]
+}
+export type Point = { t: number; values: Record<string, number | null> }
+export interface Device {
+  idx: number
+  displayName: string
+  name: string
+  util: number | null
+  memPairStr: string
+  memPct: number | null
+  temp: number | null
+  power: { draw: string; limit: string } | null
+  users: { name: string; usedStr: string; percent?: number | null }[]
+  availability: string
+  isMine: boolean
+}
+export interface ProcessRow {
+  pid: number
+  name?: string
+  cmd?: string
+  processKey?: string
+  startTicks?: string
+  driverOnly?: boolean
+  user: string
+  cpu?: number
+  mem?: number
+  memStr?: string
+  vram: number
+  gpus: { idx: number; vramStr: string }[]
+  session?: { type: string; name: string; id: string }
+}
+export interface Model {
+  performance: {
+    cpu: {
+      usagePercent: number | null
+      available?: boolean
+      coreCount: number
+      loadAverage: { oneMinute: string; fiveMinutes: string; fifteenMinutes: string }
+    }
+    memory: { usagePercent: number | null; usedText: string; totalText: string; availableText: string }
+    network: {
+      receiveText: string
+      transmitText: string
+      receiveBytesPerSecond: number | null
+      transmitBytesPerSecond: number | null
+    }
+    diskIo: {
+      readText: string
+      writeText: string
+      totalText: string
+      readBytesPerSecond: number | null
+      writeBytesPerSecond: number | null
+    }
+    sshTraffic: {
+      uploadText?: string
+      downloadText?: string
+      latencyText?: string
+      uploadBytesPerSecond?: number | null
+      downloadBytesPerSecond?: number | null
+    }
+    disks: {
+      mount: string
+      usedStr: string
+      totalStr: string
+      availableStr: string
+      pct: number
+      occupiedPct: number
+      reservedPct: number
+      reservedStr: string
+    }[]
+    gpus: Device[]
+    gpuSummary: { averageUtil: number | null; memPct: number | null; memPairStr: string }
+  }
+  processes: ProcessRow[]
+  processTotalCount: number
+}
+export interface Details {
+  cpuLimit?: number
+  memoryLimit?: number
+  memoryUsed?: number
+  cpuUsed?: number
+  swap?: string
+  cache?: string
+  systemd?: boolean
+  cron?: boolean
+  isolated?: boolean
+  ss?: boolean
+}
+export interface MonitorPage {
+  host: string
+  hosts: HostInfo[]
+  model?: Model
+  points?: Point[]
+  details?: Details
+  warnings?: string[]
+  interval?: number
+}

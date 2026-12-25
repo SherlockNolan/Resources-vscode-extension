@@ -1,0 +1,788 @@
+import * as v from 'vscode'
+import { promisify } from 'node:util'
+import { execFile } from 'node:child_process'
+import { homedir } from 'node:os'
+import { createHash } from 'node:crypto'
+import { Connections, safely, report } from '../core/connections'
+import { sshExe, message } from '../core/ssh'
+import { Storage, paths, basename, child } from '../files/storage'
+import { uri, RemoteFiles } from '../files/provider'
+import type { Operations } from '../operations'
+import type { Location } from '../types'
+import { Accounts, ask, pick, confirm } from './accounts'
+import { SCM, RepoTree, type Node } from './scm'
+import { Runner, checkedURL, clean } from './runner'
+import { repoKey, Repository, oid } from './repository'
+import { operate, chooseAction, remoteOf, noDirty } from './actions'
+import type { FileChange, AccountData } from './model'
+const prefix = 'personalResources.git.'
+const config = () => v.workspace.getConfiguration('personalResources.git')
+const settingsKey = (loc: Location) => (loc.host || 'local') + ':' + loc.path
+export function option<T>(loc: Location, key: string, fallback: T): T {
+  const c = config()
+  const host = c.get<Record<string, any>>('hostOverrides', {})[loc.host || 'local']
+  const specific = c.get<Record<string, any>>('repositoryOverrides', {})[settingsKey(loc)]
+  return (
+    specific?.[key] ??
+    host?.[key] ??
+    (loc.host && key === 'scanRepositories' ? fallback : c.get<T>(key, fallback))
+  )
+}
+type Render = (web: v.Webview, root: v.Uri, kind: string) => void
+type Tab = {
+  p: v.WebviewPanel
+  loc: Location
+  repo?: Repository
+  ready?: boolean
+  diff?: { file: FileChange; text: string }
+}
+export class Git {
+  readonly repos = new Map<string, Repository>()
+  readonly tabs = new Set<Tab>()
+  readonly runner: Runner
+  readonly accounts: Accounts
+  readonly tree: RepoTree
+  private scm: SCM
+  private activity?: v.WebviewView
+  private account?: v.WebviewPanel
+  private detailId = -1
+  private status = v.window.createStatusBarItem(v.StatusBarAlignment.Right, 39)
+  private nextFetch = new Map<string, number>()
+  private updating = new Map<Repository, Promise<void>>()
+  private revision = new Map<Repository, string>()
+  private known = new Set<string>()
+  private userUpdates = Promise.resolve()
+  private disposed = false
+  constructor(
+    private ctx: v.ExtensionContext,
+    private sessions: Connections,
+    private fs: Storage,
+    private provider: RemoteFiles,
+    private ops: Operations,
+    private render: Render,
+    private filesChanged: () => void,
+  ) {
+    const sub = ctx.subscriptions
+    this.runner = new Runner(
+      (host) => {
+        const s = sessions.get(host)
+        return { exe: sshExe, args: (...options) => s.args(...options) }
+      },
+      () => this.showActivity(),
+    )
+    this.accounts = new Accounts(
+      ctx,
+      this.runner,
+      async (host) => {
+        const s = sessions.get(host)
+        const { stdout } = await promisify(execFile)(sshExe, s.args('-G'), {
+          windowsHide: true,
+          timeout: 10000,
+        })
+        const endpoint = stdout
+          .split(/\r?\n/)
+          .filter((x) => /^(hostname|port|user|proxyjump|proxycommand|hostkeyalias) /i.test(x))
+        return createHash('sha256').update(endpoint.join('\n')).digest('hex')
+      },
+      (loc) => option<string>(loc, 'authorization', 'local') === 'local',
+    )
+    this.scm = new SCM(ctx, () => {
+      for (const r of this.repos.values()) if (this.online(r.loc.host)) this.scm.sync(r)
+    })
+    this.tree = new RepoTree(
+      () => [...new Set([...sessions.aliases, ...this.recent.map((x) => x.host).filter(Boolean)])],
+      (h) => this.online(h),
+      () => this.recent,
+      this.repos,
+    )
+    const view = v.window.createTreeView(prefix + 'repos', {
+      treeDataProvider: this.tree,
+      showCollapseAll: true,
+    })
+    sub.push(this, this.runner, this.tree, view, this.status)
+    this.status.command = prefix + 'activities'
+    for (const cmd of [
+      'open',
+      'init',
+      'clone',
+      'scan',
+      'accounts',
+      'activities',
+      'settings',
+      'connect',
+      'pin',
+      'forget',
+      'options',
+      'close',
+      'diff',
+      'refresh',
+      'commit',
+      'fetch',
+      'pull',
+      'push',
+      'full',
+      'stage',
+      'unstage',
+      'discard',
+      'menu',
+    ]) {
+      sub.push(
+        v.commands.registerCommand(prefix + cmd, async (...args: any[]) => {
+          try {
+            await this.command(cmd, args)
+          } catch (e) {
+            report(e)
+          }
+        }),
+      )
+    }
+    sub.push(
+      v.window.registerWebviewViewProvider(
+        prefix + 'activity',
+        {
+          resolveWebviewView: (view) => {
+            this.activity = view
+            this.bind(view.webview, 'gitActivity', async (m) => {
+              if (m.type === 'activityDetail') this.detailId = m.id
+              if (m.type === 'cancel') this.runner.cancel(m.id)
+              if (m.type === 'retry') {
+                const row = this.runner.history.find((t) => t.id === m.id)
+                if (row?.status === '结果未知')
+                  await confirm('上次执行结果未知，请先核对远端后再重试', row.command, '重新执行')
+                await this.runner.retry(m.id)
+                const r = row && this.repos.get(repoKey(row))
+                if (r) await this.refresh(r)
+              }
+              if (m.type === 'copy' || m.type === 'terminal') {
+                const row = this.runner.history.find((t) => t.id === m.id)
+                if (row)
+                  if (m.type === 'copy') await v.env.clipboard.writeText(row.command)
+                  else this.ops.terminal(row)
+              }
+              this.showActivity()
+            })
+            view.onDidDispose(() => {
+              this.activity = undefined
+            })
+            view.onDidChangeVisibility(() => this.showActivity())
+          },
+        },
+        { webviewOptions: { retainContextWhenHidden: true } },
+      ),
+      v.window.registerWebviewPanelSerializer('personalResources.git', {
+        deserializeWebviewPanel: async (p, state: any) => {
+          const loc = state?.loc
+          if (loc && this.valid(loc)) this.bindTab(p, loc)
+          else p.dispose()
+        },
+      }),
+      v.window.registerWebviewPanelSerializer('personalResources.gitAccounts', {
+        deserializeWebviewPanel: async (p) => this.accountPanel(p),
+      }),
+      sessions.onChange((host) => this.changed(host)),
+      v.workspace.onDidSaveTextDocument((d) => {
+        if (!['resources-ssh', 'file'].includes(d.uri.scheme)) return
+        for (const r of this.repos.values())
+          if (d.uri.toString().startsWith(uri(r.loc).toString() + '/')) safely(this.refresh(r, false))
+      }),
+      v.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('personalResources.git')) {
+          for (const host of ['', ...sessions.online().map((s) => s.host)]) safely(this.discover(host))
+          for (const r of this.repos.values()) this.schedule(r)
+        }
+      }),
+    )
+    let beat = 0
+    const timer = setInterval(() => {
+      beat++
+      for (const r of this.repos.values()) {
+        if (!this.online(r.loc.host)) continue
+        const draft = this.scm.input(r)?.value
+        if (draft !== undefined && draft !== r.state.draft) {
+          r.state.draft = draft
+          this.post(r, { type: 'draft', draft })
+        }
+        if (beat % 20 === 0 && !this.updating.has(r))
+          this.refresh(r, beat % 120 === 0).catch((e) => this.post(r, { type: 'error', message: message(e) }))
+        if (Date.now() >= (this.nextFetch.get(r.key) ?? Infinity)) {
+          this.schedule(r)
+          void this.autoFetch(r)
+        }
+      }
+      if (beat % 4 === 0 && this.runner.history.some((x) => !x.ended)) this.showActivity()
+    }, 500)
+    sub.push({ dispose: () => clearInterval(timer) })
+    void this.scm.link()
+    safely(this.discover(''))
+  }
+  dispose() {
+    this.disposed = true
+  }
+  online(host: string) {
+    return !host || !!this.sessions.all.get(host)?.online
+  }
+  valid(loc: Location) {
+    return (
+      typeof loc.host === 'string' &&
+      typeof loc.path === 'string' &&
+      !loc.path.includes('\0') &&
+      paths(loc).isAbsolute(loc.path)
+    )
+  }
+  get recent() {
+    return this.ctx.globalState.get<Node[]>('git.recent', [])
+  }
+  private remember(loc: Location, mode: 'pin' | 'forget' | 'open' | 'scan' = 'open') {
+    const pending = this.userUpdates.then(() => this.rememberOne(loc, mode))
+    this.userUpdates = pending.catch(() => {})
+    return pending
+  }
+  private async rememberOne(loc: Location, mode: 'pin' | 'forget' | 'open' | 'scan') {
+    const old = this.recent.find((x) => repoKey(x.loc!) === repoKey(loc))
+    if (mode === 'scan' && old) return
+    const list = this.recent.filter((x) => x !== old && repoKey(x.loc!) !== repoKey(loc))
+    if (mode !== 'forget')
+      list.unshift({
+        host: loc.host,
+        loc: { host: loc.host, path: loc.path },
+        pin: mode === 'pin' ? !old?.pin : old?.pin,
+      })
+    await this.ctx.globalState.update('git.recent', list)
+    this.tree.refresh()
+  }
+  private changed(host: string) {
+    this.tree.refresh()
+    if (!host) return
+    const online = this.online(host)
+    if (online === this.known.has(host)) return
+    if (online) {
+      this.known.add(host)
+      safely(this.discover(host))
+      for (const r of this.repos.values()) if (r.loc.host === host) safely(this.refresh(r))
+      for (const tab of this.tabs)
+        if (tab.ready && tab.loc.host === host && !tab.repo) safely(this.attach(tab))
+    } else {
+      this.known.delete(host)
+      this.runner.disconnect(host)
+      for (const r of this.repos.values())
+        if (r.loc.host === host) {
+          this.scm.close(r)
+          this.post(r, { type: 'offline', loc: r.loc })
+        }
+    }
+  }
+  private async discover(host: string) {
+    const base = { host, path: host ? this.sessions.get(host).home : homedir() }
+    if (!v.workspace.isTrusted || !option(base, 'autoRepositoryDetection', true)) return
+    for (const root of option<string[]>(base, 'scanRepositories', [])) {
+      const loc = { host, path: root.replace(/^~(?=\/|$)/, () => base.path) }
+      if (this.valid(loc)) await this.scan(loc)
+    }
+  }
+  async scan(loc: Location, depth = 0, seen = new Set<string>()) {
+    if (this.disposed || seen.has(repoKey(loc)) || !this.online(loc.host)) return
+    seen.add(repoKey(loc))
+    const ignored = new Set(option<string[]>(loc, 'ignoredFolders', ['.git', 'node_modules', '.venv']))
+    const entries = await this.fs.list(loc)
+    if (entries.some((e) => e.name === '.git')) await this.remember(loc, 'scan')
+    if (depth >= Math.min(12, option(loc, 'scanMaxDepth', 1))) return
+    for (const item of entries) {
+      if (item.directory && !item.link && item.name !== '.git' && !ignored.has(item.name))
+        await this.scan(item, depth + 1, seen).catch(() => {})
+    }
+  }
+  private async target(host?: string): Promise<Location> {
+    if (host === undefined) {
+      const list = [
+        { label: '本机', host: '' },
+        ...this.sessions.online().map((s) => ({ label: s.host, host: s.host })),
+      ]
+      const answer = await v.window.showQuickPick(list, { title: '选择本机或已连接服务器' })
+      if (!answer) throw new v.CancellationError()
+      host = answer.host
+    }
+    if (host) {
+      const home = this.sessions.get(host).home
+      const folder = await ask('输入 ' + host + ' 上的目录绝对路径', home)
+      const loc = { host, path: folder.replace(/^~(?=\/|$)/, () => home) }
+      if (!this.valid(loc)) throw Error('请输入绝对路径')
+      return loc
+    }
+    const folder = await v.window.showOpenDialog({
+      canSelectFolders: true,
+      canSelectFiles: false,
+      canSelectMany: false,
+      defaultUri: v.Uri.file(homedir()),
+    })
+    if (!folder?.length) throw new v.CancellationError()
+    return { host: '', path: folder[0].fsPath }
+  }
+  private async options(loc: Location) {
+    const current = { ...config().get<Record<string, any>>('repositoryOverrides', {}) }
+    const field = await pick('仓库设置 · ' + loc.path, [
+      'autoFetch',
+      'fetchInterval',
+      'stallSeconds',
+      'authorization',
+      '恢复全局设置',
+    ])
+    const key = settingsKey(loc)
+    if (field === '恢复全局设置') delete current[key]
+    else {
+      const value =
+        field === 'autoFetch'
+          ? await pick('自动 Fetch', ['periodic', 'open', 'manual'])
+          : field === 'authorization'
+            ? await pick('默认授权', ['local', 'server'])
+            : Number(await ask(field === 'stallSeconds' ? '无输出提示（秒）' : '定时更新（分钟）'))
+      if (typeof value === 'number' && (!Number.isInteger(value) || value < 1)) throw Error('请输入正整数')
+      current[key] = { ...current[key], [field]: value }
+    }
+    await config().update('repositoryOverrides', current, v.ConfigurationTarget.Global)
+  }
+  private async command(cmd: string, args: any[]) {
+    const x = args[0]
+    if (cmd === 'accounts') return this.accountPanel()
+    if (cmd === 'activities') return v.commands.executeCommand(prefix + 'activity.focus')
+    if (cmd === 'settings')
+      return v.commands.executeCommand('workbench.action.openSettings', 'personalResources.git')
+    if (cmd === 'connect') return this.sessions.connect(x.host)
+    if (cmd === 'open')
+      return this.open(x instanceof v.Uri ? this.provider.locate(x) : x?.loc || (await this.target(x?.host)))
+    if (cmd === 'scan') return this.scan(await this.target(x?.host))
+    if (cmd === 'init' || cmd === 'clone') {
+      const base = await this.target()
+      if (cmd === 'init') {
+        await this.runner.run(base, ['init'], { write: true })
+        return this.open(base)
+      }
+      const url = await ask('仓库地址'),
+        name = await ask(
+          '克隆到子目录',
+          url
+            .split(/[/:]/)
+            .pop()
+            ?.replace(/\.git$/, ''),
+        )
+      checkedURL(url)
+      const loc = child(base, name)
+      await this.runner.run(base, ['clone', '--progress', '--', url, name], {
+        write: true,
+        login: async (signal) =>
+          this.accounts.login(
+            await this.accounts.authorize(loc, 'origin', url, false, signal),
+            false,
+            signal,
+          ),
+      })
+      return this.open(loc)
+    }
+    if (cmd === 'options') return this.options(x.loc)
+    if (cmd === 'pin' || cmd === 'forget') {
+      if (cmd === 'forget') this.close(x.loc)
+      return this.remember(x.loc, cmd)
+    }
+    const r = x?.loc
+      ? this.repos.get(repoKey(x.loc))
+      : typeof x === 'string'
+        ? this.repos.get(x)
+        : this.scm.find(x)
+    if (!r) throw Error('请先打开 Resources 仓库')
+    if (cmd === 'full') return this.open(r.loc)
+    if (cmd === 'close') return this.close(r.loc)
+    if (cmd === 'diff') return this.scm.diff(r, args[1])
+    if (cmd === 'refresh') return this.refresh(r)
+    const files = args
+      .flatMap((item) => item?.resourceStates || [item])
+      .filter((row) => row.repo === r)
+      .map((row) => row.change)
+    if (cmd === 'menu') return this.open(r.loc, 'menu')
+    return this.action(r, { id: cmd, files })
+  }
+  private schedule(r: Repository) {
+    this.nextFetch.set(
+      r.key,
+      option<string>(r.loc, 'autoFetch', 'periodic') === 'periodic'
+        ? Date.now() + Math.max(1, option(r.loc, 'fetchInterval', 5)) * 60000
+        : Infinity,
+    )
+  }
+  private async autoFetch(r: Repository) {
+    const remote = remoteOf(r)
+    if (!remote || !this.accounts.bindings.some((b) => repoKey(b) === r.key && b.remote === remote)) return
+    try {
+      await this.accounts.network(r, 'fetch', remote, [], true)
+      await this.refresh(r)
+    } catch (e) {
+      this.post(r, { type: 'error', message: message(e) })
+    }
+  }
+  async load(loc: Location) {
+    if (!v.workspace.isTrusted) throw Error('请先信任工作区')
+    if (!this.valid(loc) || !this.online(loc.host)) throw Error('请先连接服务器')
+    const active = this.repos.get(repoKey(loc))
+    if (active) return active
+    const r = await Repository.open(this.runner, loc, () => option(loc, 'stallSeconds', 30))
+    const existing = this.repos.get(r.key)
+    if (existing) return existing
+    this.repos.set(r.key, r)
+    try {
+      await this.refresh(r)
+      await this.remember(r.loc)
+      this.schedule(r)
+      if (option<string>(r.loc, 'autoFetch', 'periodic') !== 'manual') void this.autoFetch(r)
+      return r
+    } catch (e) {
+      this.close(r.loc)
+      throw e
+    }
+  }
+  close(loc: Location) {
+    const key = repoKey(loc),
+      r = this.repos.get(key)
+    if (!r) return
+    for (const task of this.runner.history)
+      if (!task.ended && repoKey(task) === key && (task.background || !task.started))
+        this.runner.cancel(task.id)
+    this.repos.delete(key)
+    this.nextFetch.delete(key)
+    this.scm.close(r)
+    this.revision.delete(r)
+    for (const tab of this.tabs) if (tab.repo === r) tab.p.dispose()
+    this.tree.refresh()
+    this.sendAccounts()
+  }
+  async refresh(r: Repository, full = true) {
+    const pending = this.updating.get(r)
+    if (pending) {
+      await pending
+      if (!full) return
+    }
+    if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) return
+    const update = (async () => {
+      await r.refresh(full)
+      if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) return
+      if (full || r.state.files.some((f) => f.area === 'conflicts') || r.state.operation) {
+        const entries = await this.fs.list(r.dir)
+        const markers = [
+          ['rebase-merge', 'rebase'],
+          ['rebase-apply', 'rebase'],
+          ['MERGE_HEAD', 'merge'],
+          ['CHERRY_PICK_HEAD', 'cherry-pick'],
+          ['REVERT_HEAD', 'revert'],
+        ]
+        r.state.operation = markers.find(([name]) => entries.some((e) => e.name === name))?.[1] || ''
+      }
+      r.state.account =
+        this.accounts.bindings.find((b) => repoKey(b) === r.key && b.remote === remoteOf(r))?.source.name ||
+        '账号'
+      const rev = JSON.stringify({ ...r.state, draft: '' })
+      if (full || this.revision.get(r) !== rev) {
+        this.revision.set(r, rev)
+        this.scm.sync(r)
+        this.tree.refresh()
+        r.state.draft = this.scm.input(r)?.value ?? r.state.draft
+        this.post(r, { type: 'state', state: r.state })
+        this.sendAccounts()
+      } else this.post(r, { type: 'pulse' })
+    })()
+    this.updating.set(r, update)
+    try {
+      await update
+    } finally {
+      if (this.updating.get(r) === update) this.updating.delete(r)
+    }
+  }
+
+  private bind(web: v.Webview, kind: string, handler: (m: any) => Promise<unknown>) {
+    web.onDidReceiveMessage(async (m) => {
+      try {
+        if (m.type === 'ready')
+          await web.postMessage({ type: 'layout', layout: this.ctx.globalState.get('git.layout', {}) })
+        if (m.type === 'layout') {
+          if (
+            typeof m.id === 'string' &&
+            /^[a-zA-Z]{1,30}$/.test(m.id) &&
+            typeof m.value === 'number' &&
+            m.value >= 0 &&
+            m.value <= 1
+          )
+            await this.ctx.globalState.update('git.layout', {
+              ...this.ctx.globalState.get<object>('git.layout', {}),
+              [m.id]: m.value,
+            })
+          return
+        }
+        await handler(m)
+      } catch (e) {
+        if (!(e instanceof v.CancellationError))
+          void web.postMessage({ type: 'error', message: clean(message(e)), request: m.request })
+      }
+    })
+    this.render(web, this.ctx.extensionUri, kind)
+  }
+  private showActivity() {
+    if (this.disposed) return
+    const tasks = this.runner.history,
+      active = tasks.filter((x) => !x.ended)
+    const warning =
+      active.some((x) => Date.now() - x.last > x.stall * 1000 && x.status === '运行中') ||
+      tasks.slice(0, 15).some((x) => x.status === '失败' || x.status === '结果未知')
+    if (active.length || warning) {
+      this.status.text = (warning ? '$(warning)' : '$(sync~spin)') + ' Git ' + active.length
+      this.status.tooltip = 'Git 活动 · ' + active.length + ' 个任务进行中' + (warning ? '，存在异常' : '')
+      this.status.show()
+    } else this.status.hide()
+    if (this.activity?.visible)
+      void this.activity.webview.postMessage({
+        type: 'activities',
+        tasks: tasks.map((t) => (t.id === this.detailId ? t : { ...t, output: '' })),
+      })
+  }
+  private sendAccounts() {
+    if (!this.account) return
+    const data: AccountData = {
+      sources: this.accounts.sources,
+      bindings: this.accounts.bindings,
+      repos: [...this.repos.values()].map((r) => ({
+        ...r.loc,
+        key: r.key,
+        identity: r.state.identity,
+        remotes: r.state.remotes,
+      })),
+    }
+    void this.account.webview.postMessage({ type: 'accounts', data })
+  }
+  private accountPanel(existing?: v.WebviewPanel) {
+    if (!existing && this.account) {
+      this.account.reveal()
+      this.sendAccounts()
+      return
+    }
+    const panel = (this.account =
+      existing ||
+      v.window.createWebviewPanel('personalResources.gitAccounts', 'Git · 账号与授权', v.ViewColumn.Active, {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+      }))
+    panel.onDidDispose(() => {
+      if (this.account === panel) this.account = undefined
+    })
+    this.bind(panel.webview, 'gitAccounts', async (m) => {
+      if (m.type === 'token') await this.accounts.saveToken(m.id)
+      if (m.type === 'remove') await this.accounts.remove(m.id)
+      if (m.type === 'revoke') await this.accounts.revoke(m.scope)
+      if (m.type === 'settings') await this.command('settings', [])
+      if (m.type === 'open') await this.command('open', [])
+      if (m.key) {
+        const r = this.repos.get(m.key)
+        if (!r) throw Error('请先打开仓库')
+        if (m.type === 'identity') await this.action(r, { id: 'identity' })
+        if (m.type === 'select' || m.type === 'test') {
+          if (!r.state.remotes.includes(m.remote)) throw Error('请选择 Remote')
+          const url = await this.accounts.url(r, m.remote, m.push === true)
+          if (m.type === 'select') await this.accounts.authorize(r.loc, m.remote, url, true)
+          else {
+            await this.accounts.network(r, 'test', m.remote)
+            void v.window.showInformationMessage('已成功访问 ' + m.remote)
+          }
+        }
+      }
+      if (m.type !== 'ready')
+        for (const r of this.repos.values()) if (this.online(r.loc.host)) safely(this.refresh(r))
+      this.sendAccounts()
+    })
+  }
+  private post(r: Repository, m: any) {
+    for (const t of this.tabs) if (t.ready && t.repo === r) void t.p.webview.postMessage(m)
+  }
+  async open(loc: Location, initial = '') {
+    if (!this.valid(loc)) throw Error('请选择有效目录')
+    const r = this.online(loc.host) ? await this.load(loc) : undefined
+    const tab = [...this.tabs].find((x) => repoKey(x.loc) === (r?.key || repoKey(loc)))
+    if (tab) {
+      tab.p.reveal()
+      if (initial) await tab.p.webview.postMessage({ type: initial })
+      return
+    }
+    const p = v.window.createWebviewPanel(
+      'personalResources.git',
+      basename(loc) + ' · ' + (loc.host || '本机'),
+      v.ViewColumn.Active,
+      { enableScripts: true, retainContextWhenHidden: true },
+    )
+    this.bindTab(p, r?.loc || loc, initial)
+  }
+  private async attach(tab: Tab) {
+    const web = tab.p.webview
+    await web.postMessage({ type: 'location', loc: tab.loc })
+    if (!this.online(tab.loc.host)) return web.postMessage({ type: 'offline', loc: tab.loc })
+    const r = await this.load(tab.loc)
+    tab.repo = r
+    tab.loc = r.loc
+    tab.p.title = basename(r.loc) + ' · ' + (r.loc.host || '本机')
+    r.state.draft = this.scm.input(r)?.value ?? r.state.draft
+    return web.postMessage({ type: 'state', state: r.state })
+  }
+  private bindTab(p: v.WebviewPanel, loc: Location, initial = '') {
+    const tab: Tab = { p, loc }
+    this.tabs.add(tab)
+    p.iconPath = v.Uri.joinPath(this.ctx.extensionUri, 'resources', 'git.svg')
+    p.onDidDispose(() => this.tabs.delete(tab))
+    const web = p.webview
+    this.bind(web, 'git', async (m) => {
+      if (m.type === 'ready') {
+        tab.ready = true
+        await this.attach(tab)
+        if (initial) await web.postMessage({ type: initial })
+        return
+      }
+      if (m.type === 'connect') {
+        await this.sessions.connect(tab.loc.host)
+        return
+      }
+      const r = tab.repo
+      if (!r || !this.online(r.loc.host)) throw Error('请先连接服务器')
+      const reply = (data: any) => web.postMessage({ type: m.type, request: m.request, ...data })
+      const f = m.change as FileChange
+      switch (m.type) {
+        case 'refresh':
+          await this.refresh(r)
+          break
+        case 'draft':
+          this.draft(r, m.draft)
+          break
+        case 'history':
+          return reply({ rows: await r.history(m.skip, m.filter, m.query, m.file) })
+        case 'extra':
+          return reply({ group: m.group, rows: await r.extra(m.group === 'log' ? 'log' : 'module') })
+        case 'detail':
+          return reply({ detail: await r.detail(m.hash, m.base) })
+        case 'diff': {
+          const text = await r.diff(f, m.hash, m.base)
+          if (text.length > 4 * 1024 * 1024) throw Error('差异超过 4 MiB，请使用原生差异编辑器')
+          if (f.area !== 'history') tab.diff = { file: f, text }
+          return reply({ text })
+        }
+        case 'copyHash':
+          return v.env.clipboard.writeText(oid(m.hash))
+        case 'native':
+          return this.scm.diff(r, f, m.hash, m.base)
+        case 'snapshot':
+          return v.window.showTextDocument(this.scm.snapshot(r, m.rev, m.file), {
+            preview: true,
+            viewColumn: v.ViewColumn.Beside,
+          })
+        case 'edit':
+          return v.window.showTextDocument(uri(r.file(m.file)), {
+            preview: false,
+            viewColumn: v.ViewColumn.Beside,
+          })
+        case 'conflict': {
+          const file = m.file
+          if (!r.state.files.some((x) => x.area === 'conflicts' && x.file === file))
+            throw Error('该文件没有冲突')
+          const stages = await r.run(['ls-files', '-u', '--', file])
+          const texts = await Promise.all(
+            [1, 2, 3].map((n) => (stages.includes(' ' + n + '\t') ? r.blob(':' + n, file) : '')),
+          )
+          return reply({ texts })
+        }
+        case 'patch': {
+          const d = tab.diff
+          if (
+            !d ||
+            d.file.file !== f.file ||
+            d.file.area !== f.area ||
+            !['stage', 'unstage', 'discard'].includes(m.id)
+          )
+            throw Error('差异已过期')
+          noDirty(r, [f.file])
+          if (m.id === 'discard')
+            await confirm('丢弃选中的更改？', f.file + '\ngit apply --reverse -', '丢弃')
+          await r.patch(d.file, d.text, m.indices, m.id)
+          tab.diff = undefined
+          this.filesChanged()
+          await this.refresh(r)
+          break
+        }
+        case 'action':
+          return this.action(r, m)
+      }
+    })
+  }
+  private draft(r: Repository, text: string) {
+    r.state.draft = text
+    const box = this.scm.input(r)
+    if (box && box.value !== text) box.value = text
+  }
+  async action(r: Repository, m: any): Promise<unknown> {
+    if (m.id === 'menu') {
+      const id = await chooseAction()
+      if (id) return this.action(r, { ...m, id })
+      return
+    }
+    switch (m.id) {
+      case 'accounts':
+      case 'activities':
+      case 'options':
+      case 'close':
+        return this.command(m.id, [{ loc: r.loc }])
+      case 'terminal':
+        return this.ops.terminal(r.loc)
+      case 'rebase': {
+        const base = m.hash
+          ? oid(m.hash)
+          : oid(
+              (
+                await r.run([
+                  'rev-parse',
+                  '--verify',
+                  '--end-of-options',
+                  (await ask('选择变基起点（不包含此提交）', 'HEAD~3')) + '^{commit}',
+                ])
+              ).trim(),
+            )
+        const steps = await r.rebasePlan(base)
+        if (!steps.length) throw Error('选中提交之后没有可编辑的提交')
+        return this.post(r, { type: 'rebase', base, steps })
+      }
+      case 'history':
+      case 'blame': {
+        const file = m.file || (await ask('输入仓库相对文件路径'))
+        r.file(file)
+        if (m.id === 'history') return this.post(r, { type: 'filterFile', file })
+        const text = await r.run(['blame', '--date=short', ...(m.hash ? [oid(m.hash)] : []), '--', file], {
+          quiet: true,
+        })
+        return v.window.showTextDocument(
+          await v.workspace.openTextDocument({ content: text }),
+          v.ViewColumn.Beside,
+        )
+      }
+    }
+    if (m.id === 'commit' || m.id === 'amend') r.state.draft = this.scm.input(r)?.value ?? r.state.draft
+    try {
+      const head = r.state.head,
+        branch = r.state.branch
+      await this.runner.withRetry(
+        async () => {
+          if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) throw Error('请先重新打开仓库')
+          await this.refresh(r)
+          if (r.state.head !== head || r.state.branch !== branch)
+            throw Error('当前分支或提交已变化，请重新选择操作')
+          return this.action(r, m)
+        },
+        () => operate(r, this.accounts, m.id, m, (loc) => this.open(loc)),
+      )
+      if (m.id === 'commit' || m.id === 'amend') {
+        this.draft(r, '')
+        this.post(r, { type: 'draft', draft: '' })
+      }
+      if (m.id === 'rebaseApply') this.post(r, { type: 'rebased' })
+    } finally {
+      this.filesChanged()
+      if (this.online(r.loc.host)) await this.refresh(r)
+    }
+  }
+}

@@ -1,0 +1,325 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { buildSync } = require('esbuild')
+const fs = require('node:fs/promises')
+const { execFileSync, spawn } = require('node:child_process')
+const path = require('node:path')
+const { generateKeyPairSync } = require('node:crypto')
+const { Server } = require('ssh2')
+const { once } = require('node:events')
+const { setTimeout: wait } = require('node:timers/promises')
+const target = path.resolve('.test-output')
+buildSync({
+  stdin: {
+    contents:
+      "export * from './src/git/runner';export * from './src/git/model';export * from './src/git/repository'",
+    resolveDir: process.cwd(),
+  },
+  platform: 'node',
+  bundle: true,
+  outfile: target + '/git.cjs',
+})
+const { Repository, Runner, clean, checkedURL, launch, parseStatus, graph, hunks } = require(
+  target + '/git.cjs',
+)
+async function folder(t) {
+  const root = await fs.mkdtemp(target + '/git-')
+  t.after(async () => {
+    if (path.dirname(root) === target && path.basename(root).startsWith('git-'))
+      await fs.rm(root, { recursive: true, force: true, maxRetries: 3 })
+  })
+  return root
+}
+async function fixture(t) {
+  const root = await folder(t)
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.email', 'dev@example.invalid')
+  git('config', 'user.name', 'Dev')
+  git('config', 'commit.gpgsign', 'false')
+  git('config', 'core.autocrlf', 'false')
+  const file = "测试 ' file.jsx"
+  const write = (s) => fs.writeFile(path.join(root, file), s)
+  const runner = new Runner(() => {
+    throw Error('no SSH')
+  })
+  t.after(() => runner.dispose())
+  const repo = await Repository.open(runner, { host: '', path: root })
+  return { repo, root, file, runner, write, git }
+}
+test('empty, binary and renamed files, commits, branches and staged/unstaged partial changes', async (t) => {
+  const { repo, git, root, file, write } = await fixture(t)
+  await repo.refresh()
+  assert.equal(repo.state.branch, 'main')
+  assert.equal(repo.state.head, '')
+  assert.deepEqual(await repo.history(0, '', '', ''), [])
+  await write('one\ntwo\nthree\nfour\n')
+  await repo.refresh(false)
+  const added = await repo.diff(repo.state.files[0])
+  assert.match(added, /\+one/)
+  await repo.patch(repo.state.files[0], added, [added.split('\n').indexOf('+one')], 'stage')
+  assert.equal(git('show', ':' + file), 'one')
+  git('add', '.')
+  git('commit', '-qm', 'start')
+  const first = git('rev-parse', 'HEAD')
+  await write('A\ntwo\nthree\nB\n')
+  await repo.refresh()
+  assert.equal(repo.state.head, first)
+  const f = repo.state.files[0]
+  assert.equal(f.file, file)
+  const text = await repo.diff(f),
+    changes = text.split('\n')
+  await repo.patch(f, text, [changes.indexOf('-one'), changes.indexOf('+A')], 'stage')
+  assert.equal(git('show', ':' + file), 'A\ntwo\nthree\nfour')
+  await assert.rejects(repo.patch(f, text, [5], 'stage'), /变化/)
+  await repo.refresh(false)
+  const staged = repo.state.files.find((x) => x.area === 'index')
+  const patch = await repo.diff(staged),
+    rows = patch.split('\n')
+  await repo.patch(staged, patch, [rows.indexOf('+A'), rows.indexOf('-one')], 'unstage')
+  assert.equal(git('show', ':' + file), 'one\ntwo\nthree\nfour')
+  await repo.patch(f, text, [changes.indexOf('-four'), changes.indexOf('+B')], 'discard')
+  assert.equal(await fs.readFile(path.join(root, file), 'utf8'), 'A\ntwo\nthree\nfour\n')
+  git('add', '.')
+  git('commit', '-qm', 'edit')
+  git('mv', file, 'new file')
+  await fs.writeFile(path.join(root, 'binary'), Buffer.from([0, 5, 1]))
+  git('add', '.')
+  git('commit', '-qm', 'move')
+  const list = await repo.history(0, '', '', '')
+  assert.equal(list.length, 3)
+  assert.equal((await repo.history(1, '', '', '', 1))[0].subject, 'edit')
+  assert.equal((await repo.history(0, '', 'start', ''))[0].oid, first)
+  const detail = await repo.detail(list[0].oid)
+  assert.equal(detail.files.find((x) => x.kind === 'R').old, file)
+  assert.equal(detail.files.find((x) => x.file === 'binary').plus, '-')
+  assert.equal((await repo.detail(first)).files[0].plus, '4')
+  assert.match(await repo.blob(first, file), /one/)
+  assert.match(await repo.diff(detail.files[1], detail.hash, detail.base), /rename/)
+  await assert.rejects(repo.blob(detail.hash, 'binary'), /二进制/)
+})
+test('conflict stages, merge graph, linked worktree, stash, reword, squash, reset', async (t) => {
+  const { repo, git, file, write, root, runner } = await fixture(t)
+  const commit = async (value) => {
+    await write(value + '\n')
+    git('add', '.')
+    git('commit', '-qm', value)
+  }
+  await commit('base')
+  git('switch', '-qc', 'side')
+  await commit('other')
+  git('switch', '-q', 'main')
+  await commit('ours')
+  await assert.rejects(repo.run(['merge', 'side'], { write: true }))
+  await repo.refresh()
+  assert.equal(repo.state.files[0].area, 'conflicts')
+  for (const [i, expected] of ['base', 'ours', 'other'].entries())
+    assert.equal((await repo.blob(':' + (i + 1), file)).trim(), expected)
+  await commit('resolve')
+  const base = git('rev-parse', 'HEAD')
+  assert.equal((await repo.detail(base)).parents.length, 2)
+  assert.ok(graph(await repo.history(0, '', '', '')).some((x) => x.width > 1))
+  await commit('first')
+  await commit('second')
+  await commit('third')
+  await repo.refresh()
+  const steps = await repo.rebasePlan(base)
+  steps[0].action = 'reword'
+  steps[0].message = "hello 'safe'"
+  steps[2].action = 'squash'
+  await repo.rebase(base, steps)
+  assert.equal(git('rev-list', '--count', base + '..HEAD'), '2')
+  assert.equal(git('log', '-1', '--format=%s', 'HEAD~1'), "hello 'safe'")
+  await write('dirty')
+  git('stash', '-q')
+  const dir = path.join(root, 'linked')
+  git('worktree', 'add', '-q', dir, 'side')
+  const linked = await Repository.open(runner, { host: '', path: dir })
+  assert.equal(linked.group, repo.group)
+  await repo.refresh()
+  assert.equal(repo.state.refs.filter((x) => x.type === 'worktree').length, 2)
+  assert.equal(repo.state.refs.filter((x) => x.type === 'stash').length, 1)
+  await repo.run(['reset', '--hard', base], { write: true })
+  assert.equal(git('rev-parse', 'HEAD'), base)
+})
+test('credentials scoped to URL, hidden in activity, no leakage to SSH command args', async (t) => {
+  const { runner, repo } = await fixture(t)
+  const token = 'fake-token-a-123',
+    url = 'https://git.example.invalid/team/project'
+  const login = async () => ({ user: 'demo', token, url })
+  const args = ['credential', 'fill']
+  const out = await repo.run(args, { input: 'url=' + url + '\n\n', login, quiet: true, write: true })
+  assert.ok(out.includes('password=' + token))
+  assert.ok(!JSON.stringify(runner.history).includes(token))
+  const wrong = await repo
+    .run(args, { input: 'url=' + url + '2\n\n', login, quiet: true, write: true })
+    .catch(() => null)
+  assert.ok(!wrong?.includes(token))
+  const loc = { host: 'demo', path: '/tmp/test' },
+    remote = { exe: 'ssh', args: (...a) => a }
+  assert.ok(
+    !launch(loc, args, {}, await login(), remote)
+      .args.join()
+      .includes(token),
+  )
+  assert.ok(launch(loc, args, {}, await login(), remote).args.includes('-a'))
+  assert.ok(launch(loc, args, {}, { agent: true }, remote).args.includes('-A'))
+  assert.throws(() => checkedURL('https://name:password@host.invalid/team'))
+  assert.ok(!clean('https://test:abc@host.invalid\nAuthorization: Bearer abc').includes('abc'))
+})
+test('queue ordering, coalescing, cancellation and result status', async (t) => {
+  const { repo, runner } = await fixture(t)
+  let release
+  const block = repo.run(['status'], { login: () => new Promise((ok) => (release = ok)) })
+  const low = repo.run(['branch'], { background: true })
+  const same = repo.run(['branch'], { background: true })
+  const high = repo.run(['remote'])
+  const queued = repo.run(['tag'])
+  runner.cancel(runner.history[0].id)
+  await assert.rejects(queued, /取消/)
+  release({})
+  await Promise.all([block, low, same, high])
+  assert.equal(runner.history.filter((x) => x.command === 'git branch').length, 1)
+  assert.ok(runner.history[1].started <= runner.history[2].started)
+  const slow = repo.run(['-c', 'alias.pause=!sleep 15', 'pause'])
+  await wait(220)
+  runner.cancel(runner.history[0].id)
+  await assert.rejects(slow, /停止/)
+  assert.equal(runner.history[0].status, '已取消')
+})
+test(
+  'OpenSSH loopback, two independent servers, binary channel and cancellation',
+  { timeout: 45000 },
+  async (t) => {
+    const { root, git, file, write } = await fixture(t)
+    await write('remote\n')
+    git('add', '.')
+    git('commit', '-qm', 'init')
+    const known = path.join(root, 'known_hosts')
+    const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
+      type: 'pkcs1',
+      format: 'pem',
+    })
+    const servers = [],
+      clients = new Set(),
+      commands = []
+    const shell = 'C:/Program Files/Git/bin/bash.exe'
+    for (const label of ['lab', 'build']) {
+      const server = new Server({ hostKeys: [key] }, (client) => {
+        clients.add(client)
+        client
+          .on('error', () => {})
+          .on('authentication', (ctx) => ctx.accept())
+          .on('ready', () => {
+            client.on('session', (accept) =>
+              accept().on('exec', (open, reject, info) => {
+                commands.push([label, info.command])
+                const channel = open()
+                const child = spawn(shell, ['-c', info.command], {
+                  cwd: root,
+                  windowsHide: true,
+                  env: { ...process.env, PATH: 'C:\\Program Files\\Git\\usr\\bin;' + process.env.PATH },
+                })
+                child.stdout.pipe(channel, { end: false })
+                child.stderr.pipe(channel.stderr, { end: false })
+                channel.on('error', () => {}).pipe(child.stdin)
+                child.stdin.on('error', () => {})
+                child.on('close', (code) => {
+                  if (!channel.destroyed) {
+                    channel.exit(code ?? 1)
+                    channel.end()
+                  }
+                })
+              }),
+            )
+          })
+      })
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      servers.push(server)
+    }
+    const runner = new Runner((host) => ({
+      exe: 'ssh.exe',
+      args: (...opts) => [
+        ...opts,
+        '-F',
+        'NUL',
+        '-o',
+        'StrictHostKeyChecking=accept-new',
+        '-o',
+        'UserKnownHostsFile=' + known,
+        '-o',
+        'LogLevel=ERROR',
+        '-p',
+        String(servers[host === 'lab' ? 0 : 1].address().port),
+        '127.0.0.1',
+      ],
+    }))
+    t.after(() => {
+      runner.dispose()
+      for (const c of clients) c.end()
+      for (const s of servers) s.close()
+    })
+    const loc = (host) => ({
+      host,
+      path: root.replaceAll('\\', '/').replace(/^([A-Z]):/, (_, x) => '/' + x.toLowerCase()),
+    })
+    const run = (h, argv, o) => runner.run(loc(h), argv, o)
+    const all = await Promise.all(['lab', 'build'].map((h) => run(h, ['show', 'HEAD:' + file])))
+    assert.equal(all[0].toString(), 'remote\n')
+    assert.equal(all[1].toString(), 'remote\n')
+    assert.deepEqual([...new Set(commands.map((x) => x[0]))].sort(), ['build', 'lab'])
+    const blob = Buffer.from('zero\0binary\n')
+    const hash = await run('lab', ['hash-object', '-w', '--stdin'], { input: blob.toString() })
+    assert.deepEqual(await run('lab', ['cat-file', 'blob', hash.toString().trim()]), blob)
+    const token = 'test-remote-temporary-credential',
+      url = 'https://example.invalid/project.git'
+    const login = async () => ({ url, user: 'tester', token })
+    const credential = await run('build', ['credential', 'fill'], {
+      input: 'url=' + url + '\n\n',
+      login,
+      quiet: true,
+      write: true,
+    })
+    assert.ok(credential.toString().includes('password=' + token))
+    assert.ok(!JSON.stringify(commands).includes(token))
+    assert.ok(!JSON.stringify(runner.history).includes(token))
+    const after = await run('build', ['-c', 'alias.checkenv=!test -z "$RES_SECRET"', 'checkenv'])
+    assert.equal(after.length, 0)
+    const stuck = run('lab', ['-c', 'alias.pause=!echo waiting >&2; sleep 15', 'pause'])
+    const task = runner.history[0]
+    for (let i = 0; i < 60 && !task.output.includes('waiting'); i++) await wait(100)
+    assert.match(task.output, /waiting/)
+    runner.cancel(task.id)
+    await assert.rejects(stuck, /停止/)
+    assert.equal(task.status, '已取消')
+  },
+)
+
+test('large histories page without gaps, repeated filters and no implicit SSH', async (t) => {
+  const { repo, root, runner } = await fixture(t)
+  const total = 1250
+  const input = Array.from(
+    { length: total },
+    (_, i) =>
+      'commit refs/heads/main\ncommitter Test <test@example.invalid> ' +
+      (1700000000 + i) +
+      ' +0000\ndata ' +
+      Buffer.byteLength('entry ' + i) +
+      '\nentry ' +
+      i +
+      '\n\n',
+  ).join('')
+  execFileSync('git', ['fast-import', '--quiet'], { cwd: root, input: input + 'done\n', windowsHide: true })
+  await repo.refresh()
+  const list = []
+  for (let skip = 0; skip < total; skip += 160) list.push(...(await repo.history(skip, '', '', '')))
+  assert.equal(list.length, total)
+  assert.equal(new Set(list.map((x) => x.oid)).size, total)
+  assert.equal(list[0].subject, 'entry 1249')
+  assert.equal(list.at(-1).subject, 'entry 0')
+  assert.equal((await repo.history(0, '', 'entry 1032', '')).length, 1)
+  assert.equal((await repo.history(0, '', 'author:Test', '')).length, 160)
+  assert.ok(runner.history.every((x) => !x.host))
+})

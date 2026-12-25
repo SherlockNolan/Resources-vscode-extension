@@ -1,0 +1,586 @@
+import { tr, displayLanguage, setDisplayLanguage } from './i18n'
+import * as v from 'vscode'
+import { randomBytes } from 'node:crypto'
+import { homedir } from 'node:os'
+import path from 'node:path'
+import { Connections, report, safely, settings } from './core/connections'
+import { configPath, message, Session } from './core/ssh'
+import { Storage, basename, parent } from './files/storage'
+import { Tree, TaskTree, Item } from './files/tree'
+import { RemoteFiles, scheme } from './files/provider'
+import { Transfers } from './files/transfers'
+import { FileActions } from './files/actions'
+import { AddressBar } from './files/address'
+import { Operations } from './operations'
+import type { Action, Location, TransferInfo, MonitorPage, FilePage } from './types'
+import { Git } from './git'
+const id = 'personalResources.'
+const localHome = { host: '', path: homedir() }
+type View = v.WebviewPanel | v.WebviewView
+interface Board {
+  target: View
+  host: string
+  ready: boolean
+  lastSent?: number
+}
+interface Tab {
+  panel: v.WebviewPanel
+  folder: Location
+  serial: number
+  address: AddressBar
+  abort?: AbortController
+  search?: { text: string; content: boolean }
+  ready: boolean
+}
+function render(web: v.Webview, root: v.Uri, kind: string) {
+  const folder = v.Uri.joinPath(root, 'dist')
+  web.options = { enableScripts: true, localResourceRoots: [folder] }
+  const src = (file: string) => web.asWebviewUri(v.Uri.joinPath(folder, file))
+  const nonce = randomBytes(18).toString('hex')
+  web.html =
+    '<!doctype html><html lang="' +
+    displayLanguage() +
+    '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src ' +
+    web.cspSource +
+    ' &apos;unsafe-inline&apos;; font-src ' +
+    web.cspSource +
+    ' data:; img-src data:; script-src &apos;nonce-' +
+    nonce +
+    '&apos;"><link rel="stylesheet" href="' +
+    src('view.css') +
+    '"></head><body data-view="' +
+    kind +
+    '"><div id="root"></div><script nonce="' +
+    nonce +
+    '" src="' +
+    src('view.js') +
+    '"></script></body></html>'
+}
+function validate(loc: Location) {
+  if (
+    !loc ||
+    typeof loc.host !== 'string' ||
+    typeof loc.path !== 'string' ||
+    loc.path.includes('\0') ||
+    !(loc.host ? path.posix : path.win32).isAbsolute(loc.path)
+  )
+    throw new Error(tr('Enter a valid absolute path'))
+  return { host: loc.host, path: (loc.host ? path.posix : path.win32).normalize(loc.path) }
+}
+
+export async function activate(ctx: v.ExtensionContext) {
+  setDisplayLanguage(v.env.language)
+  const tabs = new Set<Tab>(),
+    boards = new Set<Board>()
+  let visibleMonitor: Board | undefined
+  const sessions = new Connections((host) => transfers.disconnect(host))
+  const storage = new Storage((host) => sessions.get(host))
+  const transfers = new Transfers(storage, async (loc, dir) => {
+    const choices = dir ? (['Keep Both', 'Skip'] as const) : (['Replace', 'Keep Both', 'Skip'] as const)
+    const pick = await v.window.showWarningMessage(
+      tr('Destination already exists'),
+      { modal: true, detail: loc.path },
+      ...choices.map((id) => ({ title: tr(id), id })),
+    )
+    return pick?.id ?? 'Cancel'
+  })
+  const tree = new Tree(sessions, storage, ctx, transfers)
+  const filesView = v.window.createTreeView(id + 'files', {
+    treeDataProvider: tree,
+    canSelectMany: true,
+    dragAndDropController: tree,
+    showCollapseAll: true,
+  })
+  const tasksView = v.window.createTreeView(id + 'tasks', { treeDataProvider: new TaskTree(transfers) })
+  const provider = new RemoteFiles(storage, () => sessions.online().map((s) => s.host), refresh)
+  const ops = new Operations(sessions, ctx)
+  const git = new Git(ctx, sessions, storage, provider, ops, render, refresh)
+  const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh)
+  const status = v.window.createStatusBarItem(v.StatusBarAlignment.Right, 40)
+  status.command = id + 'monitor'
+  ctx.subscriptions.push(
+    sessions,
+    filesView,
+    tasksView,
+    status,
+    v.workspace.registerFileSystemProvider(scheme, provider, { isCaseSensitive: true }),
+  )
+  const register = (name: string, handler: (...args: any[]) => unknown) =>
+    ctx.subscriptions.push(
+      v.commands.registerCommand(id + name, async (...args: any[]) => {
+        try {
+          return await handler(...args)
+        } catch (error) {
+          report(error)
+        }
+      }),
+    )
+  const selectHost = (arg?: Item | string) => (typeof arg === 'string' ? arg : arg?.host || arg?.loc?.host)
+  const current = async (arg?: Item | string) => {
+    const alias = selectHost(arg) || (await sessions.choose())
+    if (alias) return sessions.get(alias)
+  }
+  function panel(kind: string, title: string) {
+    return v.window.createWebviewPanel(id + kind, title, v.ViewColumn.Active, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+    })
+  }
+  function browse(loc = localHome, search = false) {
+    bindTab(panel('browser', basename(loc)), loc, search)
+  }
+  function refresh() {
+    tree.refresh()
+    for (const tab of tabs) if (tab.ready && tab.panel.visible) safely(loadTab(tab, 'refresh'))
+  }
+  let drives: ReturnType<Storage['roots']> | undefined
+  async function loadTab(tab: Tab, reason: string, next?: Location, query?: Tab['search']) {
+    const loc = validate(next || tab.folder)
+    const serial = ++tab.serial
+    tab.address.clear()
+    const web = tab.panel.webview
+    tab.abort?.abort()
+    const request = (tab.abort = new AbortController())
+    void web.postMessage({ type: 'busy' })
+    try {
+      if (loc.host && !sessions.all.get(loc.host)?.online) {
+        tab.folder = loc
+        void web.postMessage({ type: 'offline', host: loc.host, hosts: sessions.list(), folder: loc })
+        return
+      }
+      if (reason === 'refresh') query = tab.search
+      const items = query
+        ? await storage.search(loc, query.text, query.content, request.signal)
+        : await storage.list(loc, tree.hidden)
+      const roots = await (drives ??= storage.roots())
+      if (serial !== tab.serial) return
+      tab.folder = loc
+      tab.search = query
+      tab.panel.title = basename(loc) + ' · ' + (loc.host || tr('Local'))
+      const page: FilePage = {
+        folder: loc,
+        items,
+        roots,
+        favorites: tree.pins,
+        hosts: sessions.list(),
+        hidden: tree.hidden,
+        query: query?.text,
+        tasks: transfers.items.slice(0, 30),
+      }
+      await web.postMessage({ type: 'files', page, reason })
+    } catch (error) {
+      if (serial === tab.serial)
+        void web.postMessage({
+          type: 'error',
+          message: request.signal.aborted ? tr('Search canceled') : message(error),
+        })
+    }
+  }
+  function bindTab(panel: v.WebviewPanel, folder: Location, search = false) {
+    const address = new AddressBar(storage)
+    const tab: Tab = { panel, folder, serial: 0, ready: false, address }
+    tabs.add(tab)
+    panel.iconPath = v.Uri.joinPath(ctx.extensionUri, 'resources', 'files.svg')
+    panel.onDidDispose(() => {
+      tab.abort?.abort()
+      tabs.delete(tab)
+    })
+    panel.onDidChangeViewState(() => {
+      if (panel.visible && tab.ready) safely(loadTab(tab, 'refresh'))
+    })
+    const web = panel.webview
+    web.onDidReceiveMessage((m) =>
+      safely(
+        (async () => {
+          switch (m.type) {
+            case 'ready':
+              tab.ready = true
+              await loadTab(tab, 'initial')
+              if (search) void web.postMessage({ type: 'focusSearch' })
+              break
+            case 'git':
+              await git.open(tab.folder)
+              break
+            case 'monitor':
+              if (tab.folder.host) showMonitor(tab.folder.host)
+              break
+            case 'suggest': {
+              const revision = tab.serial
+              try {
+                const result = await address.suggest(tab.folder, m.text, tree.hidden)
+                if (revision === tab.serial && tabs.has(tab))
+                  void web.postMessage({ type: 'choices', request: m.request, ...result })
+              } catch (error) {
+                if (revision === tab.serial && tabs.has(tab))
+                  void web.postMessage({
+                    type: 'choices',
+                    request: m.request,
+                    choices: [],
+                    error: message(error),
+                  })
+              }
+              break
+            }
+            case 'addressOpen': {
+              const revision = tab.serial
+              try {
+                const target = address.resolve(tab.folder, m.text)
+                const stat = await storage.stat(target, true)
+                if (revision !== tab.serial || !tabs.has(tab)) break
+                if (stat.directory) await loadTab(tab, 'push', target)
+                else {
+                  void web.postMessage({ type: 'addressDone' })
+                  await actions.open(target)
+                }
+              } catch (error) {
+                if (revision === tab.serial && tabs.has(tab))
+                  void web.postMessage({ type: 'error', message: message(error) })
+              }
+              break
+            }
+            case 'home':
+              await loadTab(tab, 'push', localHome)
+              break
+            case 'go':
+              await loadTab(
+                tab,
+                ['back', 'forward', 'refresh'].includes(m.reason) ? m.reason : 'push',
+                m.folder,
+              )
+              break
+            case 'search':
+              await loadTab(
+                tab,
+                'search',
+                tab.folder,
+                m.text ? { text: m.text, content: m.content } : undefined,
+              )
+              break
+            case 'abort':
+              tab.abort?.abort()
+              break
+            case 'connect': {
+              const s = await sessions.connect(m.host)
+              if (s)
+                await loadTab(
+                  tab,
+                  'push',
+                  s.host === tab.folder.host ? tab.folder : { host: s.host, path: s.home },
+                )
+              break
+            }
+            case 'preview': {
+              const file = validate(m.item)
+              try {
+                const img = /\.(png|jpe?g|gif|webp)$/i.exec(file.path)
+                const bytes = await storage.read(file, img ? 5 * 1024 * 1024 : 128 * 1024, !img)
+                const text = img ? '' : bytes.includes(0) ? tr('Binary file') : bytes.toString('utf8')
+                void web.postMessage({
+                  type: 'preview',
+                  key: m.key,
+                  text,
+                  img: img ? 'data:image/' + img[1] + ';base64,' + bytes.toString('base64') : '',
+                })
+              } catch (error) {
+                void web.postMessage({ type: 'preview', key: m.key, text: message(error) })
+              }
+              break
+            }
+            case 'action':
+              await actions.run(
+                m.action,
+                validate(m.folder || tab.folder),
+                m.items.map((i: any) => ({ ...validate(i), line: i.line })),
+              )
+              break
+            case 'hidden':
+              await tree.toggleHidden()
+              refresh()
+              break
+            case 'cancel':
+              transfers.cancel(m.id)
+              break
+            case 'retry':
+              transfers.retry(m.id)
+              break
+          }
+        })(),
+      ),
+    )
+    render(web, ctx.extensionUri, 'files')
+  }
+  function interval(session: Session) {
+    const fg =
+      v.window.state.focused &&
+      Array.from(boards).some((board) => board.target.visible && board.host === session.host)
+    return fg ? settings().get<number>('interval', 1) : settings().get<number>('backgroundInterval', 5)
+  }
+  function cadence() {
+    for (const s of sessions.online()) if (s.monitoring) s.setInterval(interval(s))
+  }
+  function send(board: Board) {
+    if (!board.ready || !board.target.visible) return
+    const s = sessions.all.get(board.host)
+    const history = s?.points || []
+    const offset = board.lastSent ? history.findIndex((point) => point.t === board.lastSent) : -1
+    const points = offset === -1 ? history : history.slice(offset + 1)
+    board.lastSent = history.at(-1)?.t
+    const page: MonitorPage = {
+      host: board.host,
+      hosts: sessions.list(),
+      model: s?.model,
+      points,
+      details: s?.details,
+      warnings: s?.warnings,
+      interval: s?.interval,
+    }
+    void board.target.webview.postMessage({ type: 'monitor', page, append: offset !== -1 })
+  }
+  function indicators() {
+    const running = sessions.online().filter((s) => s.monitoring && !s.paused)
+    if (visibleMonitor && 'onDidChangeVisibility' in visibleMonitor.target)
+      visibleMonitor.target.badge = running.length
+        ? { value: running.length, tooltip: tr('Monitored servers') }
+        : undefined
+    const foreground = Array.from(boards).find((b) => 'active' in b.target && b.target.active)
+    const s =
+      running.find((s) => s.host === foreground?.host) ||
+      running.find((s) => s.host === visibleMonitor?.host) ||
+      running[0]
+    if (!s) {
+      status.hide()
+      return
+    }
+    const perf = s.model?.performance
+    status.command = { command: id + 'monitor', title: 'Monitor', arguments: [s.host] }
+    status.text =
+      '$(pulse) ' +
+      s.host +
+      '  CPU ' +
+      (perf?.cpu.usagePercent ?? '—') +
+      '%  RAM ' +
+      (perf?.memory.usagePercent ?? '—') +
+      '%  GPU ' +
+      (perf?.gpus.filter((g) => g.availability === 'idle').length || 0) +
+      '/' +
+      (perf?.gpus.length || 0)
+    status.tooltip = tr('Resources · Idle GPUs / total GPUs')
+    status.show()
+  }
+  function bindBoard(target: View, host = '') {
+    const board: Board = { target, host, ready: false }
+    boards.add(board)
+    if ('onDidChangeVisibility' in target) {
+      visibleMonitor = board
+      target.onDidChangeVisibility(() => {
+        cadence()
+        send(board)
+      })
+    } else {
+      target.iconPath = v.Uri.joinPath(ctx.extensionUri, 'resources', 'monitor.svg')
+      target.onDidChangeViewState(() => {
+        cadence()
+        send(board)
+      })
+    }
+    target.onDidDispose(() => {
+      boards.delete(board)
+      if (visibleMonitor === board) visibleMonitor = undefined
+      cadence()
+    })
+    target.webview.onDidReceiveMessage((m) =>
+      safely(
+        (async () => {
+          if (m.type === 'ready') {
+            board.lastSent = undefined
+            board.ready = true
+            send(board)
+            indicators()
+            return
+          }
+          if (m.type === 'choose') {
+            const s = sessions.all.get(m.host)?.online ? sessions.get(m.host) : await sessions.connect(m.host)
+            if (s) {
+              board.lastSent = undefined
+              board.host = s.host
+              if ('title' in target && 'onDidChangeViewState' in target) target.title = 'Monitor · ' + s.host
+              s.startMonitor(interval(s))
+              cadence()
+              send(board)
+            }
+            return
+          }
+          if (m.type === 'batch') return ops.batch()
+          if (m.type === 'config') return v.commands.executeCommand(id + 'config')
+          if (m.type === 'full') return showMonitor(board.host)
+          if (m.type === 'disconnect') {
+            sessions.close(m.host)
+            return
+          }
+          const session = sessions.get(board.host)
+          switch (m.type) {
+            case 'files':
+              browse({ host: session.host, path: session.home })
+              break
+            case 'pause':
+              session.toggle()
+              break
+            case 'services':
+            case 'cron':
+            case 'forward':
+              await ops[m.type as 'services' | 'cron' | 'forward'](session)
+              break
+            case 'terminal':
+              ops.terminal({ host: session.host, path: session.home })
+              break
+            case 'kill':
+            case 'attach': {
+              const row = session.model?.processes.find((r) => r.processKey && r.processKey === m.key)
+              if (!row) throw new Error(tr('The process changed. Refresh and try again'))
+              if (m.type === 'kill') await ops.stop(session, row)
+              else if (row.session)
+                ops.terminal({ host: session.host, path: session.home }, false, row.session)
+              break
+            }
+            case 'cuda': {
+              const gpus =
+                session.model?.performance.gpus.filter(
+                  (g) => g.availability === 'idle' && m.ids.includes(g.idx),
+                ) || []
+              if (!gpus.length || gpus.length !== m.ids.length)
+                throw new Error(tr('The selected GPUs are no longer available'))
+              await v.env.clipboard.writeText(
+                'export CUDA_VISIBLE_DEVICES=' + gpus.map((g) => g.idx).join(','),
+              )
+              v.window.setStatusBarMessage(tr('Copied CUDA_VISIBLE_DEVICES'), 2500)
+            }
+          }
+        })(),
+      ),
+    )
+    render(target.webview, ctx.extensionUri, 'monitor')
+  }
+  function showMonitor(host?: string) {
+    const name = host || sessions.online()[0]?.host || ''
+    const s = sessions.all.get(name)
+    const target = panel('metrics', name ? 'Monitor · ' + name : 'Monitor')
+    bindBoard(target, name)
+    if (s?.online) s.startMonitor(interval(s))
+  }
+  ctx.subscriptions.push(
+    v.window.registerWebviewViewProvider(
+      id + 'monitor',
+      { resolveWebviewView: (view) => bindBoard(view) },
+      { webviewOptions: { retainContextWhenHidden: true } },
+    ),
+    v.window.registerWebviewPanelSerializer(id + 'browser', {
+      deserializeWebviewPanel: async (p, state) =>
+        bindTab(p, (state as { folder?: Location })?.folder || localHome),
+    }),
+    v.window.registerWebviewPanelSerializer(id + 'metrics', {
+      deserializeWebviewPanel: async (p, state) => bindBoard(p, (state as { host?: string })?.host || ''),
+    }),
+    v.window.onDidChangeWindowState(() => cadence()),
+    v.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('personalResources.sshConfig')) safely(sessions.load())
+      cadence()
+    }),
+    sessions.onChange((host) => {
+      tree.refresh()
+      for (const board of boards) send(board)
+      indicators()
+      for (const tab of tabs)
+        if (tab.panel.visible && tab.ready) {
+          void tab.panel.webview.postMessage({ type: 'hosts', hosts: sessions.list() })
+          if (host && tab.folder.host === host && sessions.all.get(host)?.online)
+            safely(loadTab(tab, 'refresh'))
+        }
+    }),
+    sessions.onFrame((host) => {
+      for (const b of boards) if (b.host === host) send(b)
+      indicators()
+    }),
+  )
+  transfers.on('refresh', refresh)
+  transfers.on('change', () => {
+    filesView.badge = transfers.active ? { value: transfers.active, tooltip: tr('Transfers') } : undefined
+    for (const tab of tabs)
+      if (tab.panel.visible)
+        void tab.panel.webview.postMessage({ type: 'tasks', tasks: transfers.items.slice(0, 30) })
+  })
+  register('connect', (arg?: Item | string) => sessions.connect(selectHost(arg)).then(() => undefined))
+  register('disconnect', async (arg?: Item) => {
+    const host = selectHost(arg) || (await sessions.choose())
+    if (host) sessions.close(host)
+  })
+  register('config', () => v.commands.executeCommand('vscode.open', v.Uri.file(configPath(sessions.config))))
+  register('interactive', async (arg?: Item | string) => {
+    const host = selectHost(arg) || (await sessions.choose(false))
+    if (host) ops.terminal({ host, path: '/' }, true)
+  })
+  register('refresh', async () => {
+    drives = undefined
+    await sessions.load()
+    refresh()
+  })
+  register('hidden', async () => {
+    await tree.toggleHidden()
+    refresh()
+  })
+  register('batch', () => ops.batch())
+  for (const name of ['cron', 'services', 'forward', 'pause'] as const)
+    register(name, async (arg?: Item) => {
+      const s = await current(arg)
+      if (s) return name === 'pause' ? s.toggle() : ops[name](s)
+    })
+  register('monitor', (arg?: Item) => showMonitor(selectHost(arg) || visibleMonitor?.host))
+  register(
+    'task',
+    (task: TransferInfo) =>
+      task &&
+      v.window.showInformationMessage(task.name, { modal: true, detail: task.error || tr(task.status) }),
+  )
+  register('cancel', (task: TransferInfo) => task && transfers.cancel(task.id))
+  register('retry', (task: TransferInfo) => task && transfers.retry(task.id))
+  const fileActions: Action[] = [
+    'open',
+    'explore',
+    'terminal',
+    'newFile',
+    'newFolder',
+    'rename',
+    'delete',
+    'copy',
+    'cut',
+    'paste',
+    'pin',
+    'unpin',
+    'upload',
+    'download',
+    'copyPath',
+    'properties',
+    'search',
+    'reveal',
+  ]
+  for (const action of fileActions)
+    register(action, async (arg?: Item, multi?: Item[]) => {
+      const item = arg || filesView.selection[0]
+      const loc = item?.loc || localHome
+      if (action === 'terminal' && !arg && visibleMonitor?.target.visible && visibleMonitor.host) {
+        const s = sessions.get(visibleMonitor.host)
+        return ops.terminal({ host: s.host, path: s.home })
+      }
+      const folder = item?.kind === 'file' ? parent(loc) : loc
+      const chosen = multi?.length ? multi : arg ? [arg] : filesView.selection
+      const items = chosen.flatMap((n) => (n.loc ? [n.loc] : []))
+      if (
+        ['cut', 'delete', 'rename'].includes(action) &&
+        (!items.length || chosen.some((n) => !['file', 'folder'].includes(n.kind)))
+      )
+        return
+      await actions.run(action, folder, items)
+    })
+  await sessions.load()
+  if (ctx.extensionMode === v.ExtensionMode.Test)
+    return { sessions, tabs, boards, storage, tree, provider, filesView, git }
+}

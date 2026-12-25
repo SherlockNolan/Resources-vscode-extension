@@ -1,0 +1,8 @@
+**/*
+!dist/**
+!resources/*.svg
+!licenses/**
+!README.md
+!THIRD-PARTY-NOTICES.md
+!package.json
+!package.nls*.json
