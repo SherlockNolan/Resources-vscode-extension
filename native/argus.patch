@@ -1,0 +1,242 @@
+diff --git a/crates/argus-core/src/collector.rs b/crates/argus-core/src/collector.rs
+index f18aa1c..2b02d85 100644
+--- a/crates/argus-core/src/collector.rs
++++ b/crates/argus-core/src/collector.rs
+@@ -780,6 +780,7 @@ where
+             p.gpu = g.util;
+             p.gpu_dedicated = g.dedicated;
+             p.gpu_shared = g.shared;
++            p.by_adapter = g.by_adapter;
+             p.gpu_engine = g.engine.as_ref().map(|(luid, name)| {
+                 self.engine_labels
+                     .entry((*luid, name.clone()))
+diff --git a/crates/argus-core/src/gpu_process.rs b/crates/argus-core/src/gpu_process.rs
+index f69acc2..f753eed 100644
+--- a/crates/argus-core/src/gpu_process.rs
++++ b/crates/argus-core/src/gpu_process.rs
+@@ -38,6 +38,7 @@ pub struct GpuAdapters {
+ 
+ #[derive(Debug, Clone, Default)]
+ pub struct ProcessGpu {
++    pub by_adapter: Vec<(u64, Option<u64>, Option<u64>)>,
+     /// The process's share of its busiest engine, percent.
+     pub util: f32,
+     /// Adapter (LUID, as in `GpuInfo::id`) and name of that engine.
+@@ -296,6 +297,7 @@ mod native {
+                     .zip(dedicated)
+                     .map(|(a, b)| a.saturating_add(b));
+                 entry.shared = entry.shared.zip(shared).map(|(a, b)| a.saturating_add(b));
++                entry.by_adapter.push((luid, dedicated, shared));
+             }
+             self.last_active = out.len();
+             use crate::diagnostics::memory::{Estimate, GPU_COUNTERS};
+diff --git a/crates/argus-core/src/hardware/gpu.rs b/crates/argus-core/src/hardware/gpu.rs
+index c039408..92ef94f 100644
+--- a/crates/argus-core/src/hardware/gpu.rs
++++ b/crates/argus-core/src/hardware/gpu.rs
+@@ -119,6 +119,8 @@ impl NodeCounter {
+ #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+ #[serde(default, rename_all = "camelCase")]
+ pub struct GpuStats {
++    #[serde(skip)]
++    pub nvml_index: Option<u32>,
+     pub info: Arc<GpuInfo>,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     pub details: Option<Arc<super::GpuDetails>>,
+@@ -485,6 +487,7 @@ impl GpuTracker {
+             .iter_mut()
+             .map(|a| {
+                 let mut stats = GpuStats {
++                    nvml_index: None,
+                     info: a.info.clone(),
+                     details: None,
+                     util: 0.0,
+@@ -692,6 +695,13 @@ impl GpuTracker {
+             }
+             stats.clock_max_mhz = hold(&mut a.clock_max_mhz, stats.clock_max_mhz);
+         }
++        if let Some(nvml) = &self.nvml {
++            for (adapter, (stats, _)) in self.adapters.iter().zip(&mut samples) {
++                if adapter.nvidia {
++                    stats.nvml_index = adapter.pci.and_then(|pci| nvml.device_index(pci));
++                }
++            }
++        }
+         if any_dead || self.nvml.as_ref().is_some_and(Nvml::take_gpu_lost) {
+             self.needs_refresh = true;
+         }
+@@ -1467,6 +1477,7 @@ mod tests {
+     }
+     fn stats() -> GpuStats {
+         GpuStats {
++            nvml_index: None,
+             details: None,
+             info: Arc::new(GpuInfo {
+                 id: "1".into(),
+diff --git a/crates/argus-core/src/hardware/nvml.rs b/crates/argus-core/src/hardware/nvml.rs
+index 9bf9741..6d87c34 100644
+--- a/crates/argus-core/src/hardware/nvml.rs
++++ b/crates/argus-core/src/hardware/nvml.rs
+@@ -64,7 +64,7 @@ pub(crate) struct Nvml {
+     details: details::Queries,
+     utilization: Option<UtilizationQuery>,
+     /// PCI bus and device number of each GPU NVML manages.
+-    devices: Vec<(u32, u32, u32, Device)>,
++    devices: Vec<(u32, u32, u32, Device, u32)>,
+     gpu_lost: AtomicBool,
+ }
+ 
+@@ -79,6 +79,12 @@ unsafe fn export<F: Copy>(module: windows::Win32::Foundation::HMODULE, name: PCS
+ }
+ 
+ impl Nvml {
++    pub fn device_index(&self, pci: (u32, u32, u32)) -> Option<u32> {
++        let mut matches = self.devices.iter().filter(|&&(b, d, f, _, _)| (b, d, f) == pci);
++        let index = matches.next()?.4;
++        matches.next().is_none().then_some(index)
++    }
++
+     pub fn load() -> Option<Self> {
+         let library = startup_phase("nvml.load-library", || unsafe {
+             LoadLibraryExW(w!("nvml.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)
+@@ -132,7 +138,7 @@ impl Nvml {
+ 
+     pub(super) fn probe_once() -> Option<usize> {
+         let nvml = Self::load()?;
+-        for &(bus, device, function, _) in &nvml.devices {
++        for &(bus, device, function, _, _) in &nvml.devices {
+             nvml.power(bus, device, function);
+             nvml.utilization(bus, device, function);
+         }
+@@ -143,10 +149,10 @@ impl Nvml {
+     /// Zero is valid; unsupported or invalid readings remain absent.
+     pub fn utilization(&self, bus: u32, device: u32, function: u32) -> Option<f32> {
+         let query = self.utilization?;
+-        let &(_, _, _, handle) = self
++        let &(_, _, _, handle, _) = self
+             .devices
+             .iter()
+-            .find(|&&(b, d, f, _)| (b, d, f) == (bus, device, function))?;
++            .find(|&&(b, d, f, _, _)| (b, d, f) == (bus, device, function))?;
+         let mut value = Utilization::default();
+         let status = startup_native(
+             "nvml.utilization",
+@@ -163,10 +169,10 @@ impl Nvml {
+ 
+     /// Board power draw and the limit the driver enforces, in watts.
+     pub fn power(&self, bus: u32, device: u32, function: u32) -> (Option<f32>, Option<f32>) {
+-        let Some(&(_, _, _, handle)) = self
++        let Some(&(_, _, _, handle, _)) = self
+             .devices
+             .iter()
+-            .find(|&&(b, d, f, _)| (b, d, f) == (bus, device, function))
++            .find(|&&(b, d, f, _, _)| (b, d, f) == (bus, device, function))
+         else {
+             return (None, None);
+         };
+@@ -194,7 +200,7 @@ unsafe fn enumerate_devices(
+     count: DeviceCount,
+     by_index: DeviceByIndex,
+     pci_info: DevicePciInfo,
+-) -> Option<Vec<(u32, u32, u32, Device)>> {
++) -> Option<Vec<(u32, u32, u32, Device, u32)>> {
+     let mut n = 0;
+     if startup_native("nvml.device-count", 0, 0, || unsafe { count(&mut n) }) != SUCCESS || n > 64 {
+         return None;
+@@ -223,7 +229,7 @@ unsafe fn enumerate_devices(
+                 let function = u32::from_str_radix(id.rsplit_once('.')?.1, 16)
+                     .ok()
+                     .filter(|v| *v < 8)?;
+-                Some((pci.bus, pci.device, function, device))
++                Some((pci.bus, pci.device, function, device, i))
+             })
+             .collect(),
+     )
+@@ -341,7 +347,7 @@ mod tests {
+             power_limit: Some(unavailable),
+             details: Default::default(),
+             utilization: Some(sample),
+-            devices: vec![(1, 0, 0, 100usize as Device)],
++            devices: vec![(1, 0, 0, 100usize as Device, 0)],
+             gpu_lost: AtomicBool::new(false),
+         };
+         assert_eq!(nvml.utilization(1, 0, 0), Some(100.0));
+diff --git a/crates/argus-core/src/process/model.rs b/crates/argus-core/src/process/model.rs
+index 146b6b9..af31bca 100644
+--- a/crates/argus-core/src/process/model.rs
++++ b/crates/argus-core/src/process/model.rs
+@@ -85,6 +85,8 @@ pub struct ProcessRow {
+     /// Resident GPU memory, bytes; absent while the provider cannot report it.
+     pub gpu_dedicated: Option<u64>,
+     pub gpu_shared: Option<u64>,
++    #[serde(skip)]
++    pub by_adapter: Vec<(u64, Option<u64>, Option<u64>)>,
+     /// Network bytes per second, when per-process traffic is measured (ETW).
+     pub net_sent: u64,
+     pub net_received: u64,
+@@ -191,6 +193,7 @@ impl Clone for ProcessRow {
+             gpu_engines: self.gpu_engines.clone(),
+             gpu_dedicated: self.gpu_dedicated,
+             gpu_shared: self.gpu_shared,
++            by_adapter: self.by_adapter.clone(),
+             net_sent: self.net_sent,
+             net_received: self.net_received,
+             power: self.power,
+@@ -262,6 +265,7 @@ impl Clone for ProcessRow {
+             gpu_engines,
+             gpu_dedicated,
+             gpu_shared,
++            by_adapter,
+             net_sent,
+             net_received,
+             power,
+@@ -323,6 +327,7 @@ impl Clone for ProcessRow {
+         self.gpu_engines.clone_from(gpu_engines);
+         self.gpu_dedicated = *gpu_dedicated;
+         self.gpu_shared = *gpu_shared;
++        self.by_adapter.clone_from(by_adapter);
+         self.net_sent = *net_sent;
+         self.net_received = *net_received;
+         self.power = *power;
+@@ -553,6 +558,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
+             gpu_engines: w.gpu_engines,
+             gpu_dedicated: w.gpu_dedicated,
+             gpu_shared: w.gpu_shared,
++            by_adapter: Vec::new(),
+             net_sent: w.net_sent,
+             net_received: w.net_received,
+             power: w.power,
+diff --git a/crates/argus-core/src/process/rates.rs b/crates/argus-core/src/process/rates.rs
+index 46af2cf..07ac94e 100644
+--- a/crates/argus-core/src/process/rates.rs
++++ b/crates/argus-core/src/process/rates.rs
+@@ -768,6 +768,7 @@ impl ProcessTracker {
+                 gpu_engines: Vec::new(),
+                 gpu_dedicated: None,
+                 gpu_shared: None,
++                by_adapter: Vec::new(),
+                 net_sent: 0,
+                 net_received: 0,
+                 // The host estimates them once the disk rates are in.
+diff --git a/crates/argus-core/src/hardware/nvml/details.rs b/crates/argus-core/src/hardware/nvml/details.rs
+index ec60149..7d8d33e 100644
+--- a/crates/argus-core/src/hardware/nvml/details.rs
++++ b/crates/argus-core/src/hardware/nvml/details.rs
+@@ -106,7 +106,7 @@ impl Nvml {
+         let mut devices = self
+             .devices
+             .iter()
+-            .filter(|&&(b, d, f, _)| (b, d, f) == pci);
++            .filter(|&&(b, d, f, _, _)| (b, d, f) == pci);
+         let device = devices.next()?.3;
+         if devices.next().is_some() {
+             return None;
+@@ -333,7 +333,7 @@ mod tests {
+                 generation: Some(link),
+                 ..Default::default()
+             },
+-            devices: vec![(1, 0, 0, std::ptr::null_mut())],
++            devices: vec![(1, 0, 0, std::ptr::null_mut(), 0)],
+             gpu_lost: Default::default(),
+         };
+         let mut reader = Throughput::default();

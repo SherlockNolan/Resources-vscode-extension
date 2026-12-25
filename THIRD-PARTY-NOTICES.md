@@ -2,6 +2,10 @@
 
 Resources is a personal VS Code extension. The following components retain their respective licenses and notices.
 
+## Argus 0.9.2
+
+The Windows helper uses [argus-core, argus-service and the Windows runtime build support](https://github.com/Ray-lea/Argus/tree/44461ebd2980238940e4406cdfa9691e69db6ed2) by the Argus contributors under [AGPL-3.0-or-later](licenses/Argus-AGPL-3.0.txt). Resources preserves per-adapter GPU memory in the process snapshot and adds a stdio adapter. The VSIX includes the corresponding modified source, build instructions and upstream dependency notices in `dist/resources-monitor-source.tar.gz`. The helper uses an already authorized Argus sensor service when enabled. It installs no drivers or services.
+
 ## System Monitor 1.6.1
 
 Copyright (c) 2026 lichenxi. The collection, SSH and data model modules in `src/monitor` are derived from the locally installed extension `lichenxi.sysmonitor`. Resources adapts GPU process identity handling for containers, summarizes GPU memory and utilization, falls back to df for empty capacity results, allows missing ss, and adds Linux process start ticks for verifying process actions. The [MIT license](licenses/SystemMonitor.txt) applies to those modules.

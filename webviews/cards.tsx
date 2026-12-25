@@ -93,13 +93,13 @@ function GpuBars({ device: g, showProcesses }: { device: Device; showProcesses: 
       </div>
       <Meter label={tr('Utilization')} value={g.util} />
       <div className="row barLabel">
-        <span className="grow">{tr('VRAM')}</span>
+        <span className="grow">{g.shared ? tr('Shared') : tr('VRAM')}</span>
         <span className="memoryPair" title={g.memPairStr}>
           {g.memPairStr}
         </span>
         <strong>{pct(g.memPct)}</strong>
       </div>
-      <Meter label={tr('VRAM')} value={g.memPct} />
+      <Meter label={g.shared ? tr('Shared') : tr('VRAM')} value={g.memPct} />
     </>
   )
 }
@@ -120,7 +120,8 @@ function GpuCard({
   const [info, setInfo] = useState(false)
   const gpuName = g.displayName || g.name
   const detail = [
-    g.temp != null ? g.temp + '°C' : '',
+    g.temp != null ? Math.round(g.temp) + '°C' : '',
+    g.rpm != null ? g.rpm + ' RPM' : '',
     g.power ? g.power.draw + ' / ' + g.power.limit + ' W' : '',
   ].filter(Boolean)
   return (
@@ -130,13 +131,15 @@ function GpuCard({
     >
       <Background history={history} series={['gpu' + g.idx]} usage={g.util} />
       <div className="row cardHead">
-        <input
-          type="checkbox"
-          title={tr('Select GPU ') + g.idx}
-          aria-label={tr('Select GPU ') + g.idx}
-          checked={checked}
-          onChange={(e) => select(e.target.checked)}
-        />
+        {g.cudaIndex !== null && (
+          <input
+            type="checkbox"
+            title={tr('Select GPU ') + g.idx}
+            aria-label={tr('Select GPU ') + g.idx}
+            checked={checked}
+            onChange={(e) => select(e.target.checked)}
+          />
+        )}
         <strong>GPU {g.idx}</strong>
         <span className="gpuModel" title={g.name}>
           {gpuName}
@@ -301,8 +304,19 @@ export function Overview({
 }) {
   const [cpuInfo, setCpuInfo] = useState(false)
   const [ramInfo, setRamInfo] = useState(false)
+  const win = d.windows
+  const sensorText =
+    win?.sensorState === 'disabled'
+      ? tr('Off')
+      : win?.sensorState === 'unsupported'
+        ? tr('Unsupported')
+        : win?.sensorState === 'pending'
+          ? '…'
+          : tr('Unavailable')
   const idle = p.gpus.filter((gpu) => gpu.availability === 'idle').length
-  const ids = p.gpus.filter((gpu) => selected.includes(gpu.idx)).map((gpu) => gpu.idx)
+  const ids = p.gpus
+    .filter((gpu) => gpu.cudaIndex !== null && selected.includes(gpu.idx))
+    .map((gpu) => gpu.idx)
   const unknown = p.gpus.some((g) => g.availability === 'unknown')
   const load = p.cpu.loadAverage
   const loadText = (value: string) =>
@@ -314,16 +328,65 @@ export function Overview({
         <div className="row cardHead">
           <strong className="grow">CPU</strong>
           <strong>{pct(p.cpu.usagePercent)}</strong>
+          {win && (
+            <Button
+              name="info"
+              title={tr('Windows hardware sensors')}
+              click={() => setCpuInfo(!cpuInfo)}
+              active={cpuInfo}
+            />
+          )}
           {d.cpuLimit != null && (
             <Button name="info" title={tr('CPU Quota')} click={() => setCpuInfo(!cpuInfo)} active={cpuInfo} />
           )}
         </div>
         <Meter label="CPU" value={p.cpu.usagePercent} />
-        <div title={tr('Load average / CPU cores')}>
-          <DetailRow label={tr('1 min')} value={loadText(load.oneMinute)} />
-          <DetailRow label={tr('5 min')} value={loadText(load.fiveMinutes)} />
-          <DetailRow label={tr('15 min')} value={loadText(load.fifteenMinutes)} />
-        </div>
+        {win ? (
+          <div title={win.name}>
+            <DetailRow label={tr('Cores')} value={p.cpu.coreCount + 'C / ' + win.threads + 'T'} />
+            <DetailRow
+              label={tr('Speed')}
+              value={win.mhz == null ? '—' : (win.mhz / 1000).toFixed(2) + ' GHz'}
+            />
+            <DetailRow
+              label={tr('Temp')}
+              value={win.temp == null ? sensorText : Math.round(win.temp) + ' °C'}
+            />
+            {cpuInfo && (
+              <div className="extraInfo">
+                <div>{win.name}</div>
+                <DetailRow
+                  label={tr('Power')}
+                  value={win.watts == null ? '—' : win.watts.toFixed(1) + ' W'}
+                />
+                {win.fans.map((f) => (
+                  <DetailRow
+                    key={f.channel}
+                    label={tr('Fan {0}', f.channel)}
+                    value={Math.round(f.rpm) + ' RPM'}
+                  />
+                ))}
+                {!win.fans.length && <DetailRow label={tr('Fans')} value={sensorText} />}
+                {win.sensorState === 'disabled' && (
+                  <p>
+                    {tr(
+                      'Enable Kernel Sensors in Argus settings on this computer for temperature and supported fans.',
+                    )}
+                  </p>
+                )}
+                {!['ready', 'pending', 'disabled'].includes(win.sensorState) && (
+                  <p>{tr('Check the Argus service, driver and sensor support on this computer.')}</p>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div title={tr('Load average / CPU cores')}>
+            <DetailRow label={tr('1 min')} value={loadText(load.oneMinute)} />
+            <DetailRow label={tr('5 min')} value={loadText(load.fiveMinutes)} />
+            <DetailRow label={tr('15 min')} value={loadText(load.fifteenMinutes)} />
+          </div>
+        )}
         {cpuInfo && d.cpuLimit != null && (
           <div className="extraInfo">
             {tr('Quota')} {d.cpuLimit} {tr('cores ·')} {pct(d.cpuUsed)}
@@ -371,18 +434,38 @@ export function Overview({
       <StorageCard performance={p} history={history} />
       <TrafficCard
         history={history}
-        title={tr('Server Network')}
+        title={d.local ? tr('Network') : tr('Server Network')}
         up={p.network.transmitText}
         down={p.network.receiveText}
       />
-      <TrafficCard
-        history={history}
-        title={tr('Local SSH')}
-        up={p.sshTraffic.uploadText}
-        down={p.sshTraffic.downloadText}
-        latency={p.sshTraffic.latencyText || '—'}
-        unavailable={d.ss === false}
-      />
+      {win?.battery ? (
+        <article className="metricCard">
+          <div className="row cardHead">
+            <strong className="grow">{tr('Battery')}</strong>
+            <strong>{pct(win.battery.percent)}</strong>
+          </div>
+          <Meter label={tr('Battery')} value={win.battery.percent} />
+          <small>{win.battery.plugged ? tr('Plugged in') : tr('On battery')}</small>
+        </article>
+      ) : win || d.local ? (
+        <article className="metricCard">
+          <Background history={history} series={['read', 'write']} rate />
+          <div className="row cardHead">
+            <strong>{tr('Disk I/O')}</strong>
+          </div>
+          <DetailRow label={tr('Read')} value={p.diskIo.readText} />
+          <DetailRow label={tr('Write')} value={p.diskIo.writeText} />
+        </article>
+      ) : (
+        <TrafficCard
+          history={history}
+          title={tr('Local SSH')}
+          up={p.sshTraffic.uploadText}
+          down={p.sshTraffic.downloadText}
+          latency={p.sshTraffic.latencyText || '—'}
+          unavailable={d.ss === false}
+        />
+      )}
       {!!p.gpus.length && (
         <>
           <article className="metricCard gpuSummary">
@@ -391,13 +474,15 @@ export function Overview({
               <span className="grow">
                 {unknown ? tr('Idle count unknown') : tr('Idle ') + idle + ' / ' + p.gpus.length}
               </span>
-              <Button
-                name="copy"
-                disabled={!ids.length}
-                title={tr('Copy CUDA_VISIBLE_DEVICES for selected GPUs')}
-                label={'CUDA' + (ids.length ? ' · ' + ids.length : '')}
-                click={() => send('cuda', { ids })}
-              />
+              {p.gpus.some((g) => g.cudaIndex !== null) && (
+                <Button
+                  name="copy"
+                  disabled={!ids.length}
+                  title={tr('Copy CUDA_VISIBLE_DEVICES for selected GPUs')}
+                  label={'CUDA' + (ids.length ? ' · ' + ids.length : '')}
+                  click={() => send('cuda', { ids })}
+                />
+              )}
             </div>
             <div className="row gpuTotals">
               <span>

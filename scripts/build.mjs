@@ -44,3 +44,4 @@ for (const folder of ['lib', 'prebuilds/win32-x64']) {
   })
 }
 await copyFile('node_modules/node-pty/LICENSE', 'dist/pty/LICENSE')
+await import('../native/build.mjs')

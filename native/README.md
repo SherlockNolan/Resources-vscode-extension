@@ -1,0 +1,7 @@
+# Resources Windows collector
+
+This adapter is licensed under AGPL-3.0-or-later. It uses the Argus contributors’ [argus-core and argus-service v0.9.2](https://github.com/Ray-lea/Argus/tree/44461ebd2980238940e4406cdfa9691e69db6ed2) with the original license in `argus/LICENSE` and notices in `argus/THIRD-PARTY-NOTICES.txt`. The adapter includes the Windows runtime link settings from Argus. It uses the existing sensor client only when the target user's Argus kernel sensors are enabled. It provides no administration or driver installation commands.
+
+Resources changes to the extracted source on 2026-12-25 are reproducible with `prepare.mjs` and `argus.patch`. They trim workspace membership to the two crates, retain adapter-level GPU memory before aggregation, pass it through the existing verified process snapshot and resolve NVML indices using the existing PCI mapping. The upstream checkout is never edited.
+
+The VSIX includes the corresponding source in `dist/resources-monitor-source.tar.gz`. Unpack into an empty directory on Windows x64. With the Rust 1.100.0 MSVC toolchain, Windows SDK and Visual C++ build tools installed, run `cargo +1.100.0 build --locked --release` there. The executable is written to `target/release/resources-monitor.exe`. From a Resources checkout, `pnpm run build` also prepares the pinned source from the sibling Argus Git repository, ARGUS_SOURCE, or the upstream release. To build the universal extension from Linux, set RESOURCES_NATIVE_DIR to the directory containing the matching Windows executable and its source archive.

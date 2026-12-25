@@ -25,7 +25,6 @@ export class Operations {
     ctx.subscriptions.push(this.output)
   }
   terminal(loc: Location, login = false, attach?: { type: string; id: string }) {
-    const pty: typeof import('node-pty') = require('./pty/lib/index.js')
     const session = loc.host && !login ? this.connections.get(loc.host) : undefined
     if (login && !this.connections.aliases.includes(loc.host)) throw new Error(tr('Invalid host alias'))
     const sshConfig = this.connections.config
@@ -40,6 +39,31 @@ export class Operations {
         : ''
       args.push('cd ' + quote(loc.path || session.home) + ' || exit 1; ' + start + 'exec "$SHELL" -l')
     }
+    if (process.platform !== 'win32') {
+      const term = v.window.createTerminal(
+        loc.host
+          ? { name: 'SSH · ' + loc.host, shellPath: sshExe, shellArgs: args, cwd: homedir() }
+          : {
+              name: tr('Local · ') + path.basename(loc.path),
+              cwd: loc.path,
+              ...(attach
+                ? attach.type === 'tmux'
+                  ? { shellPath: 'tmux', shellArgs: ['attach-session', '-t', '=' + attach.id] }
+                  : { shellPath: 'screen', shellArgs: ['-x', attach.id] }
+                : {}),
+            },
+      )
+      session?.children.add(term)
+      const closed = v.window.onDidCloseTerminal((t) => {
+        if (t === term) {
+          session?.children.delete(t)
+          closed.dispose()
+        }
+      })
+      term.show()
+      return
+    }
+    const pty: typeof import('node-pty') = require('./pty/lib/index.js')
     const write = new v.EventEmitter<string>(),
       exit = new v.EventEmitter<number>()
     let shell: import('node-pty').IPty | undefined
@@ -327,13 +351,24 @@ export class Operations {
     if (row.driverOnly || row.pid <= 1 || !row.startTicks || !row.processKey || !Number.isInteger(row.pid))
       throw new Error(tr('Could not verify the process identity'))
     const pid = String(row.pid)
+    if (session.windows) {
+      if (
+        await confirm(
+          tr('End this Windows process?'),
+          (session.host || tr('Local')) + ' · PID ' + pid + '\n' + (row.cmd || row.name || ''),
+          tr('End Process'),
+        )
+      )
+        await session.stopWindows(row)
+      return
+    }
     const before = await session.exec('ps', ['-p', pid, '-o', 'lstart='])
     if (pid + ':' + Date.parse(before.stdout.trim() + ' UTC') !== row.processKey)
       throw new Error(tr('The process changed'))
     if (
       !(await confirm(
         tr('Send SIGTERM to this process?'),
-        session.host + ' · PID ' + pid + '\n' + row.cmd,
+        (session.host || tr('Local')) + ' · PID ' + pid + '\n' + row.cmd,
         tr('End Process'),
       ))
     )

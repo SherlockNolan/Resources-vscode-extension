@@ -3,6 +3,9 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { WindowsCollector, type Approve } from './windows'
+import { windowsModel } from './windowsModel'
+const { CommandRunner } = require('../monitor/core/command-runner')
 import type { Details, HostInfo, Model, Point } from '../types'
 const { SshTransport } = require('../monitor/ssh/ssh-transport')
 const { listSshHosts, expandHome } = require('../monitor/ssh/ssh-config')
@@ -12,7 +15,31 @@ const { buildMonitorViewModel } = require('../monitor/services/monitor-view-mode
 const { DEFAULT_CONFIG } = require('../monitor/config/default-config')
 const { SFTPStream } = require('ssh2-streams')
 
-export const sshExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe')
+export const sshExe =
+  process.platform === 'win32'
+    ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe')
+    : 'ssh'
+export const monitorSsh = (host: string, config: string) => ({
+  exe: sshExe,
+  args: [
+    ...(config ? ['-F', configPath(config)] : []),
+    '-T',
+    '-o',
+    'RemoteCommand=none',
+    '-o',
+    'BatchMode=yes',
+    '-o',
+    'ClearAllForwardings=yes',
+    '-o',
+    'ConnectTimeout=15',
+    '-o',
+    'ServerAliveInterval=10',
+    '-o',
+    'ServerAliveCountMax=2',
+    '--',
+    host,
+  ],
+})
 export const configPath = (p: string) =>
   p ? path.resolve(expandHome(p)) : path.join(homedir(), '.ssh', 'config')
 export async function hosts(config: string): Promise<string[]> {
@@ -122,9 +149,21 @@ export class Session extends EventEmitter {
   constructor(
     readonly host: string,
     readonly config: string,
+    readonly mode: 'ssh' | 'local' | 'windows' = 'ssh',
+    private readonly approve: Approve = async () => false,
   ) {
     super()
+    if (mode === 'local') {
+      if (host || !['win32', 'linux'].includes(process.platform))
+        throw Error(tr('Unsupported local operating system'))
+      this.home = homedir()
+      this.details = { local: true, platform: process.platform === 'win32' ? 'windows' : 'linux' }
+      if (!this.windows) this.transport = new CommandRunner()
+      return
+    }
     if (!host || host.startsWith('-') || /[\s\0]/.test(host)) throw new Error(tr('Invalid SSH host alias'))
+    this.details.platform = mode === 'windows' ? 'windows' : 'linux'
+    if (this.windows) return
     this.transport = new SshTransport({
       host,
       configFile: config ? configPath(config) : null,
@@ -173,6 +212,8 @@ export class Session extends EventEmitter {
   info(): HostInfo {
     return {
       host: this.host,
+      platform: this.details.platform,
+      local: this.details.local,
       status: this.state,
       home: this.home,
       message: this.error,
@@ -183,19 +224,28 @@ export class Session extends EventEmitter {
   get online() {
     return !this.disposed && this.state === 'Connected'
   }
+  get windows() {
+    return this.details.platform === 'windows'
+  }
   async connect() {
     if (this.disposed) throw new Error(tr('The session is closed'))
+    if (this.mode !== 'ssh') {
+      this.state = 'Connected'
+      if (!this.windows) await this.detectCapabilities()
+      return
+    }
     await this.transport.connect()
     await this.capabilities
   }
   exec(command: string, args: string[] = [], options: object = {}): Promise<Output> {
+    if (this.windows) return Promise.reject(new Error(tr('This action requires Linux')))
     if (!this.online) return Promise.reject(new Error(tr('{0} is not connected', this.host)))
     return this.transport.execFile(command, args, options)
   }
   async detectCapabilities() {
     const { stdout } = await this.exec('sh', ['-c', detect])
     const [home, services, cron, isolated, ss] = stdout.trimEnd().split('\n')
-    this.home = home.startsWith('/') ? home : '/'
+    if (this.mode !== 'local') this.home = home.startsWith('/') ? home : '/'
     Object.assign(this.details, {
       systemd: services === 'yes',
       cron: cron === 'yes',
@@ -205,7 +255,7 @@ export class Session extends EventEmitter {
     this.emit('state')
   }
   files() {
-    if (!this.online) throw new Error(tr('Connect to {0} first', this.host))
+    if (!this.online || this.mode !== 'ssh') throw new Error(tr('Connect to {0} first', this.host))
     if (!this.sftp) {
       const channel = new Sftp(
         [...this.args('-T', '-o', 'ClearAllForwardings=yes', '-o', 'BatchMode=yes', '-s'), 'sftp'],
@@ -257,10 +307,14 @@ export class Session extends EventEmitter {
   private sample(snapshot: any) {
     if (!this.online || this.paused) return
     const view = buildMonitorViewModel(snapshot, { ...DEFAULT_CONFIG.disk, hideParentMounts: false }) as Model
-    this.model = view
     this.warnings = Object.entries(snapshot).flatMap(([key, item]: [string, any]) =>
       item.lastError ? [key + ' · ' + (item.lastError.message || item.lastError.code)] : [],
     )
+    this.supplemental().catch(() => {})
+    this.record(view)
+  }
+  private record(view: Model) {
+    this.model = view
     const p = view.performance
     const values: Point['values'] = {
       cpu: p.cpu.usagePercent,
@@ -279,7 +333,6 @@ export class Session extends EventEmitter {
     const t = Date.now()
     this.points.push({ t, values })
     while (this.points[0]?.t < t - 1800000) this.points.shift()
-    this.supplemental().catch(() => {})
     this.emit('sample')
   }
   startMonitor(interval: number) {
@@ -289,17 +342,46 @@ export class Session extends EventEmitter {
       return
     }
     this.interval = interval
+    if (this.windows) {
+      this.state = 'Connecting'
+      this.monitor = new WindowsCollector(
+        this.host ? monitorSsh(this.host, this.config) : undefined,
+        this.approve,
+        interval,
+        (frame) => {
+          const view = windowsModel(frame, this.details)
+          if (this.state !== 'Connected') {
+            this.state = 'Connected'
+            this.everConnected = true
+            this.error = ''
+            this.emit('state')
+          }
+          this.record(view)
+        },
+        (event, error) => {
+          if (this.disposed) return
+          this.error = error?.message || ''
+          this.state = 'Disconnected'
+          if (event === 'lost') this.emit('state')
+          else this.emit('finished', error)
+        },
+      )
+      this.monitor.start()
+      this.emit('state')
+      return
+    }
     const remote = this.transport
-    const systemInfo = new RemoteSystemInfo({ commandRunner: remote, fileReader: remote })
-    systemInfo.isolated = () => this.details.isolated
+    const ssh = this.mode === 'ssh'
+    const systemInfo = ssh ? new RemoteSystemInfo({ commandRunner: remote, fileReader: remote }) : null
+    if (systemInfo) systemInfo.isolated = () => this.details.isolated
     this.monitor = new MonitorService({
       runtimeConfig: { ...DEFAULT_CONFIG, refreshInterval: interval },
       statusBarAvailable: false,
       commandRunner: remote,
-      fileReader: remote,
+      fileReader: ssh ? remote : null,
       systemInfo,
-      isSsh: true,
-      sshConnectionInfo: () => remote.sshConnections,
+      isSsh: ssh,
+      sshConnectionInfo: ssh ? () => remote.sshConnections : null,
       onSnapshot: (s: any) => this.sample(s),
     })
     this.monitor.start()
@@ -307,6 +389,10 @@ export class Session extends EventEmitter {
   }
   get monitoring() {
     return !!this.monitor
+  }
+  async stopWindows(row: import('../types').ProcessRow) {
+    if (!this.windows || !this.online || this.paused || !(await this.monitor?.stop(row)))
+      throw Error(tr('The process changed or access was denied'))
   }
   setInterval(seconds: number) {
     if (seconds === this.interval) return
@@ -327,6 +413,6 @@ export class Session extends EventEmitter {
     for (const child of this.children) child.dispose()
     this.sftp?.dispose()
     if (this.monitor) this.monitor.dispose()
-    else this.transport.dispose()
+    else this.transport?.dispose()
   }
 }

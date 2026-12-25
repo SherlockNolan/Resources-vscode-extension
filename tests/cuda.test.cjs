@@ -15,3 +15,14 @@ test('CUDA export uses only the selected GPU IDs, regardless of occupancy', () =
   assert.throws(() => cudaExportCommand(gpus, [4, 9]))
   assert.throws(() => cudaExportCommand(gpus, ['4']))
 })
+
+test('Windows CUDA uses NVML indices, never the display index or an integrated GPU', () => {
+  const gpus = [
+    { idx: 0, cudaIndex: null },
+    { idx: 1, cudaIndex: 2 },
+    { idx: 2, cudaIndex: 0 },
+  ]
+  assert.equal(cudaExportCommand(gpus, [1, 2, 1], true), "$env:CUDA_VISIBLE_DEVICES='0,2'")
+  assert.throws(() => cudaExportCommand(gpus, [0], true))
+  assert.throws(() => cudaExportCommand(gpus, [9], true))
+})

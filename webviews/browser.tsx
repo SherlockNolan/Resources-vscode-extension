@@ -45,9 +45,9 @@ const kind = (item: Entry) =>
         ? item.name.split('.').pop()?.toUpperCase() || tr('File')
         : tr('File')
 function crumbs(folder: Location) {
-  const sep = folder.host ? '/' : '\\'
+  const sep = folder.host || folder.path.startsWith('/') ? '/' : '\\'
   const parts = folder.path.split(sep).filter(Boolean)
-  const base = folder.host ? '/' : (parts.shift() || '') + '\\'
+  const base = sep === '/' ? '/' : (parts.shift() || '') + '\\'
   const list = [{ label: base, path: base }]
   for (const part of parts) {
     const prev = list[list.length - 1].path
@@ -402,9 +402,11 @@ export function Browser() {
         {folder.host && tool('download')}
         {tool('terminal')}
         <Button name="repo" title={tr('Open Git Repository')} click={() => send('git')} />
-        {folder.host && (
-          <Button name="pulse" title={tr('Monitor This Server')} click={() => send('monitor')} />
-        )}
+        <Button
+          name="pulse"
+          title={folder.host ? tr('Monitor This Server') : tr('Local Monitor')}
+          click={() => send('monitor')}
+        />
         <span className="grow" />
         <Button
           name={togglePin === 'pin' ? 'star-empty' : 'star-full'}

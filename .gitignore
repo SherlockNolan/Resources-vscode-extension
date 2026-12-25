@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.vsix
 .test-output/
+native/argus/
+native/checkout/
+native/argus.tar
+native/target/

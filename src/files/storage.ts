@@ -8,7 +8,7 @@ import type { Session } from '../core/ssh'
 import { buildContentSearchCommand, buildFilenameSearchCommand, LEGACY_TOOLS } from './searchCommandBuilder'
 
 export function paths(loc: Location) {
-  return loc.host ? path.posix : path.win32
+  return loc.host ? path.posix : path
 }
 export function parent(loc: Location): Location {
   return { host: loc.host, path: paths(loc).dirname(loc.path) }
@@ -23,6 +23,7 @@ export function child(loc: Location, name: string): Location {
     name === '..' ||
     /[/\0]/.test(name) ||
     (!loc.host &&
+      process.platform === 'win32' &&
       (/[\\:*?"<>|\x00-\x1F]|[. ]$/.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)))
   )
     throw new Error(tr('Invalid file name: {0}', name))
@@ -64,6 +65,8 @@ export class Storage {
     return this.get(loc.host).files()
   }
   async roots() {
+    if (process.platform === 'linux')
+      return [...new Set([homedir(), '/'])].map((p) => this.place({ host: '', path: p }))
     const drives = await Promise.all(
       Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', async (letter) => {
         const root = letter + ':\\'

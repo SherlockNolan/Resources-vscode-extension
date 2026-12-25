@@ -41,7 +41,9 @@ async function test() {
       const page = await browser.newPage({ viewport: { width: kind === 'files' ? 1040 : 1120, height: 690 } })
       page.on('pageerror', (error) => errors.push(error.message))
       await page.setContent(
-        '<html lang="' + (english ? 'en' : 'zh-CN') + '"><head><style>' +
+        '<html lang="' +
+          (english ? 'en' : 'zh-CN') +
+          '"><head><style>' +
           styles +
           '</style></head><body data-view="' +
           kind +
@@ -339,8 +341,12 @@ async function test() {
         await page.getByText(label('Show all 4 mount points', '显示全部 4 个挂载点')).click()
         assert.equal(await page.locator('.volume').count(), 4)
         await page.getByText(label('Show Less', '收起'), { exact: true }).click()
-        await page.getByTitle(label('Disk I/O · Read 24 MB/s · Write 2 MB/s', '磁盘 I/O · 读 24 MB/s　写 2 MB/s')).click()
-        await page.getByText(label('Read 24 MB/s · Write 2 MB/s', '读 24 MB/s　写 2 MB/s'), { exact: true }).waitFor()
+        await page
+          .getByTitle(label('Disk I/O · Read 24 MB/s · Write 2 MB/s', '磁盘 I/O · 读 24 MB/s　写 2 MB/s'))
+          .click()
+        await page
+          .getByText(label('Read 24 MB/s · Write 2 MB/s', '读 24 MB/s　写 2 MB/s'), { exact: true })
+          .waitFor()
         await page.locator('.storage .tool').click()
         const fill = page.locator('.gpuCard .meterFill').first()
         assert.equal(await fill.evaluate((el) => getComputedStyle(el).transitionDuration), '0.5s, 0.5s')
@@ -412,6 +418,65 @@ async function test() {
         assert.equal(await page.locator('.cpuCard,.ramCard,.storage,.traffic').count(), 5)
         await page.getByTitle(label('Switch Server', '切换服务器')).click()
         await page.getByText('demo-2', { exact: true }).waitFor()
+        const local = { local: true, host: '', platform: 'windows', status: 'Not Connected' }
+        await send({ type: 'monitor', page: { hosts: [local, ...hosts] } })
+        const localButton = page.getByTitle(label('Local', '本机') + ' · Windows')
+        await localButton.waitFor()
+        assert.equal(
+          await page.evaluate(() => window.calls.filter((m) => m.type === 'choose' && m.host === '').length),
+          0,
+        )
+        await localButton.click()
+        await page.waitForFunction(() => window.calls.some((m) => m.type === 'choose' && m.host === ''))
+        const localPage = {
+          host: '',
+          hosts: [{ ...local, status: 'Connected', monitoring: true }, ...hosts],
+          interval: 1,
+          points,
+          model: {
+            performance: {
+              ...performance,
+              gpus: [
+                { ...gpus[0], shared: true, cudaIndex: null, displayName: 'Iris Xe', users: [] },
+                { ...gpus[1], cudaIndex: 0, displayName: 'RTX 3060' },
+              ],
+            },
+            processes: [
+              processes[1],
+              { ...processes[1], pid: 2001, processKey: '2001:2400', startTicks: '355', ppid: 2000 },
+            ],
+          },
+          details: {
+            local: true,
+            platform: 'windows',
+            windows: {
+              name: 'Test CPU',
+              threads: 20,
+              mhz: 2900,
+              temp: 56,
+              sensorState: 'ready',
+              watts: 12,
+              fans: [{ channel: 1, rpm: 2400 }],
+              battery: { percent: 82, plugged: true },
+            },
+          },
+        }
+        await send({ type: 'monitor', page: localPage })
+        await page.getByText('56 °C', { exact: true }).waitFor()
+        assert.equal(await page.locator('.gpuCard input').count(), 1)
+        assert.equal(await page.locator('.monitorTools .codicon-plug').count(), 0)
+        await page.getByTitle(label('Windows hardware sensors', 'Windows 硬件传感器')).click()
+        await page.getByText('2400 RPM', { exact: true }).waitFor()
+        await snap('monitor-windows')
+        await page.getByRole('button', { name: english ? /^Processes ·/ : /^进程 ·/ }).click()
+        await page.getByText(label('Apps', '应用'), { exact: true }).click()
+        assert.equal(await page.locator('.proc').count(), 1)
+        await page.getByText(label('Tree', '进程树'), { exact: true }).click()
+        assert.equal(await page.locator('.proc').count(), 2)
+        await page.getByTitle(label('Expand or collapse', '展开或折叠')).click()
+        assert.equal(await page.locator('.proc').count(), 1)
+        await page.getByTitle(label('Stop Monitoring', '停止监控')).click()
+        await page.waitForFunction(() => window.calls.some((m) => m.type === 'disconnect' && m.host === ''))
       }
       await page.close()
     }

@@ -18,6 +18,7 @@ const script = [
   'ConvertTo-Json -InputObject @{sequence=$sequence;files=$files} -Compress',
 ].join('\n')
 async function windowsFiles() {
+  if (process.platform !== 'win32') return { sequence: 0, files: [] as string[] }
   const { stdout } = await promisify(execFile)(
     ps,
     [

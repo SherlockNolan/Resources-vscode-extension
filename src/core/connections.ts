@@ -1,6 +1,7 @@
 import { tr } from '../i18n'
 import * as v from 'vscode'
-import { hosts, Session, message } from './ssh'
+import { hosts, Session, message, monitorSsh } from './ssh'
+import { probeWindows } from './windows'
 import type { HostInfo } from '../types'
 export const settings = () => v.workspace.getConfiguration('personalResources')
 export const report = (error: unknown) => {
@@ -11,6 +12,9 @@ export const safely = (promise: Promise<unknown>) => {
 }
 export class Connections {
   readonly all = new Map<string, Session>()
+  // Local and Windows collectors do not provide a POSIX Files or Git connection.
+  private readonly standalone = new Map<string, Session>()
+  private readonly probes = new Map<string, AbortController>()
   aliases: string[] = []
   config = settings().get<string>('sshConfig', '')
   private events = new v.EventEmitter<string>()
@@ -25,6 +29,8 @@ export class Connections {
     const list = await hosts(config)
     if (generation !== this.generation) return
     for (const [host] of this.all) if (config !== this.config || !list.includes(host)) this.close(host)
+    for (const host of [...this.standalone.keys(), ...this.probes.keys()])
+      if (host && (config !== this.config || !list.includes(host))) this.closeMonitor(host)
     this.config = config
     this.aliases = list
     this.events.fire('')
@@ -34,6 +40,94 @@ export class Connections {
   }
   online() {
     return Array.from(this.all.values()).filter((s) => s.online)
+  }
+  monitor(host?: string) {
+    if (host === undefined) return
+    return this.standalone.get(host) ?? this.all.get(host)
+  }
+  monitorList(): HostInfo[] {
+    const local: HostInfo = this.standalone.get('')?.info() ?? {
+      host: '',
+      local: true,
+      status: 'Not Connected',
+      platform: process.platform === 'win32' ? 'windows' : 'linux',
+    }
+    const remote = this.list().map(
+      (s) =>
+        this.standalone.get(s.host)?.info() ??
+        (this.probes.has(s.host) ? { ...s, status: 'Connecting' as const } : s),
+    )
+    return ['win32', 'linux'].includes(process.platform) ? [local, ...remote] : remote
+  }
+  monitored() {
+    return [...this.all.values(), ...this.standalone.values()].filter((s) => s.monitoring && s.online)
+  }
+  async chooseMonitor(host: string) {
+    if (typeof host !== 'string' || (host !== '' && !this.aliases.includes(host)))
+      throw Error(tr('Invalid SSH host alias'))
+    const previous = this.monitor(host)
+    if (previous?.online) return previous
+    if (previous?.state === 'Connecting' || this.probes.has(host)) return
+    if (previous) this.closeMonitor(host)
+    if (host) {
+      const token = new AbortController()
+      this.probes.set(host, token)
+      this.events.fire(host)
+      try {
+        const windows = await probeWindows(monitorSsh(host, this.config), token.signal)
+        if (token.signal.aborted) return
+        if (!windows) return this.connect(host)
+      } catch (e) {
+        if (token.signal.aborted) return
+        throw e
+      } finally {
+        if (this.probes.get(host) === token) this.probes.delete(host)
+        this.events.fire(host)
+      }
+    }
+    const session = new Session(host, this.config, host ? 'windows' : 'local', async () => {
+      const accept = tr('Upload and Run')
+      return (
+        (await v.window.showWarningMessage(
+          tr('Install the Windows monitor on {0}?', host),
+          {
+            modal: true,
+            detail: tr(
+              'Resources will upload its Argus-based collector to %LOCALAPPDATA%\\Resources\\Monitor on {0} and run it as your SSH user. The verified executable stays cached. No service or driver is installed.',
+              host,
+            ),
+          },
+          accept,
+        )) === accept
+      )
+    })
+    this.standalone.set(host, session)
+    session.on('state', () => this.events.fire(host))
+    session.on('sample', () => this.frames.fire(host))
+    session.on('finished', (error?: Error) => {
+      if (this.standalone.get(host) !== session) return
+      this.closeMonitor(host)
+      if (error) report(error)
+    })
+    this.events.fire(host)
+    try {
+      await session.connect()
+      if (!session.disposed) return session
+    } catch (e) {
+      if (this.standalone.get(host) !== session) return
+      this.closeMonitor(host)
+      throw e
+    }
+  }
+  closeMonitor(host: string) {
+    this.probes.get(host)?.abort()
+    this.probes.delete(host)
+    const standalone = this.standalone.get(host)
+    if (standalone) {
+      this.standalone.delete(host)
+      standalone.dispose()
+    } else if (this.all.has(host)) return this.close(host)
+    this.events.fire(host)
   }
   get(host: string) {
     const session = this.all.get(host)
@@ -98,6 +192,10 @@ export class Connections {
     this.events.fire(host)
   }
   dispose() {
+    for (const token of this.probes.values()) token.abort()
+    this.probes.clear()
+    for (const session of this.standalone.values()) session.dispose()
+    this.standalone.clear()
     this.events.dispose()
     this.frames.dispose()
     for (const session of this.all.values()) session.dispose()
