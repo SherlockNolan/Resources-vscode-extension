@@ -484,9 +484,7 @@ footer {
   margin: 0 auto;
 }
 .overview > .storage,
-.gpuSummary,
-.gpus,
-.driverNote {
+.overview > .gpuGroup {
   grid-column: 1/-1;
 }
 .metricCard {
@@ -701,8 +699,16 @@ footer {
   color: var(--muted);
   font-size: 0.93em;
 }
+.overview > .gpuGroup {
+  padding: 8px;
+}
 .gpuSummary {
-  padding-block: 6px 8px;
+  padding: 0 3px 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.gpuGroup .driverNote {
+  margin: 8px 3px 0;
 }
 .cudaActions {
   flex-shrink: 0;
@@ -816,8 +822,8 @@ footer {
   .trafficValues {
     font-size: 0.96em;
   }
-  .gpuSummary {
-    padding-block: 5px 7px;
+  .overview > .gpuGroup {
+    padding: 6px;
   }
 }
 @media (min-width: 296px) and (max-width: 349px) {

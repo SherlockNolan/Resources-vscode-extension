@@ -327,7 +327,7 @@ export function Overview({
   const [selection, setSelection] = useState<number[] | null>(null)
   const [copyRequest, setCopyRequest] = useState<number | null>(null)
   const cudaButton = useRef<HTMLButtonElement>(null)
-  const gpuList = useRef<HTMLElement>(null)
+  const gpuList = useRef<HTMLDivElement>(null)
   const selecting = selection !== null
   const copying = copyRequest !== null
   const idle = p.gpus.filter((gpu) => gpu.availability === 'idle').length
@@ -518,8 +518,8 @@ export function Overview({
         />
       )}
       {!!p.gpus.length && (
-        <>
-          <article className="metricCard gpuSummary">
+        <section className="metricCard gpuGroup" aria-label={tr('GPUs')}>
+          <div className="gpuSummary">
             <div className="row cardHead">
               <strong>GPU</strong>
               <span className="grow">
@@ -544,7 +544,7 @@ export function Overview({
                     onClick={cudaAction}
                   >
                     {icon('copy')}
-                    {selecting ? tr('Copy ({0})', ids.length) : tr('Copy CUDA')}
+                    {selecting ? tr('Copy ({0})', ids.length) : tr('Copy Env Var')}
                   </button>
                   {selecting && (
                     <Button
@@ -565,8 +565,8 @@ export function Overview({
                 {tr('VRAM')} <strong>{p.gpuSummary.memPairStr}</strong>
               </span>
             </div>
-          </article>
-          <section className="gpus" aria-label={tr('GPUs')} ref={gpuList}>
+          </div>
+          <div className="gpus" ref={gpuList}>
             {p.gpus.map((g) => (
               <GpuCard
                 key={g.idx}
@@ -590,13 +590,13 @@ export function Overview({
                 showProcesses={() => showProcesses(g.idx)}
               />
             ))}
-          </section>
+          </div>
           {driverOnly && (
             <p className="driverNote">
               {tr('Only VRAM usage is shown for host PIDs that cannot be verified in this environment.')}
             </p>
           )}
-        </>
+        </section>
       )}
     </section>
   )
