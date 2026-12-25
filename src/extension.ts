@@ -420,6 +420,20 @@ export async function activate(ctx: v.ExtensionContext) {
             return
           }
           const session = sessions.monitor(board.host)
+          if (m.type === 'cuda') {
+            let ok = false
+            try {
+              if (!session?.online) throw Error(tr('The selected GPUs are no longer available'))
+              const gpus = session.model?.performance.gpus ?? []
+              await v.env.clipboard.writeText(cudaExportCommand(gpus, m.ids, session.windows))
+              ok = true
+              v.window.setStatusBarMessage(tr('Copied CUDA_VISIBLE_DEVICES'), 2500)
+            } catch (error) {
+              report(error)
+            }
+            await target.webview.postMessage({ type: 'cudaCopyResult', request: m.request, ok })
+            return
+          }
           if (!session?.online) return
           switch (m.type) {
             case 'files':
@@ -444,12 +458,6 @@ export async function activate(ctx: v.ExtensionContext) {
               else if (row.session)
                 ops.terminal({ host: session.host, path: session.home }, false, row.session)
               break
-            }
-            case 'cuda': {
-              const gpus = session.model?.performance.gpus ?? []
-              const cmd = cudaExportCommand(gpus, m.ids, session.windows)
-              await v.env.clipboard.writeText(cmd)
-              v.window.setStatusBarMessage(tr('Copied CUDA_VISIBLE_DEVICES'), 2500)
             }
           }
         })(),

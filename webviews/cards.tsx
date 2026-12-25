@@ -1,6 +1,6 @@
 import { tr } from '../src/i18n'
-import React, { useState } from 'react'
-import { Button, icon, size, send } from './common'
+import React, { useEffect, useRef, useState } from 'react'
+import { Button, icon, size, send, useMessages } from './common'
 import type { Details, Device, Model, Point } from '../src/types'
 
 const pct = (value?: number | null) => (value == null ? '—' : Math.round(value) + '%')
@@ -73,7 +73,7 @@ function Meter({ label, value, reserved = 0 }: { label: string; value: number | 
   )
 }
 
-function GpuBars({ device: g, showProcesses }: { device: Device; showProcesses: () => void }) {
+function GpuBars({ device: g, showProcesses }: { device: Device; showProcesses?: () => void }) {
   return (
     <>
       <div className="row barLabel">
@@ -81,15 +81,17 @@ function GpuBars({ device: g, showProcesses }: { device: Device; showProcesses: 
           {tr('Util')}
         </span>
         <strong>{pct(g.util)}</strong>
-        <button
-          className="jump"
-          title={tr('Filter Processes by GPU')}
-          aria-label={tr('View GPU {0} processes', g.idx)}
-          onClick={showProcesses}
-        >
-          {icon('arrow-right')}
-          <span>{tr('View Procs')}</span>
-        </button>
+        {showProcesses && (
+          <button
+            className="jump"
+            title={tr('Filter Processes by GPU')}
+            aria-label={tr('View GPU {0} processes', g.idx)}
+            onClick={showProcesses}
+          >
+            {icon('arrow-right')}
+            <span>{tr('View Procs')}</span>
+          </button>
+        )}
       </div>
       <Meter label={tr('Utilization')} value={g.util} />
       <div className="row barLabel">
@@ -107,14 +109,12 @@ function GpuBars({ device: g, showProcesses }: { device: Device; showProcesses: 
 function GpuCard({
   device: g,
   history,
-  checked,
-  select,
+  selection,
   showProcesses,
 }: {
   device: Device
   history: History
-  checked: boolean
-  select: (checked: boolean) => void
+  selection?: { checked: boolean; disabled: boolean; toggle: () => void }
   showProcesses: () => void
 }) {
   const [info, setInfo] = useState(false)
@@ -126,26 +126,27 @@ function GpuCard({
   ].filter(Boolean)
   return (
     <article
-      className={'metricCard gpuCard' + (checked ? ' chosen' : '') + (g.isMine ? ' mine' : '')}
+      className={
+        'metricCard gpuCard' +
+        (g.isMine ? ' mine' : '') +
+        (selection ? ' selectable' : '') +
+        (selection?.checked ? ' selectedGpu' : '')
+      }
       aria-label={'GPU ' + g.idx}
     >
       <Background history={history} series={['gpu' + g.idx]} usage={g.util} />
       <div className="row cardHead">
-        {g.cudaIndex !== null && (
-          <input
-            type="checkbox"
-            title={tr('Select GPU ') + g.idx}
-            aria-label={tr('Select GPU ') + g.idx}
-            checked={checked}
-            onChange={(e) => select(e.target.checked)}
-          />
+        {selection && (
+          <span className="gpuCheck" aria-hidden="true">
+            {selection.checked && icon('check')}
+          </span>
         )}
         <strong>GPU {g.idx}</strong>
         <span className="gpuModel" title={g.name}>
           {gpuName}
         </span>
       </div>
-      <GpuBars device={g} showProcesses={showProcesses} />
+      <GpuBars device={g} showProcesses={selection ? undefined : showProcesses} />
       <div className="row gpuFoot">
         <div className="gpuUsers">
           {g.users.length ? (
@@ -169,14 +170,16 @@ function GpuCard({
             </span>
           )}
         </div>
-        <Button
-          name="info"
-          title={'GPU ' + g.idx + tr(' details') + (detail.length ? ' · ' + detail.join(' · ') : '')}
-          click={() => setInfo(!info)}
-          active={info}
-        />
+        {!selection && (
+          <Button
+            name="info"
+            title={'GPU ' + g.idx + tr(' details') + (detail.length ? ' · ' + detail.join(' · ') : '')}
+            click={() => setInfo(!info)}
+            active={info}
+          />
+        )}
       </div>
-      {info && (
+      {info && !selection && (
         <div className="gpuInfo">
           <div>{g.name}</div>
           <div>
@@ -184,6 +187,16 @@ function GpuCard({
             {detail.join('　') || tr('No temperature or power data')}
           </div>
         </div>
+      )}
+      {selection && (
+        <button
+          className="gpuSelect"
+          type="button"
+          aria-label={tr('Select GPU {0}', g.idx)}
+          aria-pressed={selection.checked}
+          disabled={selection.disabled}
+          onClick={selection.toggle}
+        />
       )}
     </article>
   )
@@ -285,21 +298,19 @@ function StorageCard({ performance: p, history }: { performance: Model['performa
   )
 }
 
+let cudaCopySequence = 0
+
 export function Overview({
   performance: p,
   details: d,
   history,
   driverOnly,
-  selected,
-  setSelected,
   showProcesses,
 }: {
   performance: Model['performance']
   details: Details
   history: History
   driverOnly: boolean
-  selected: number[]
-  setSelected: (ids: number[]) => void
   showProcesses: (idx: number) => void
 }) {
   const [cpuInfo, setCpuInfo] = useState(false)
@@ -313,10 +324,50 @@ export function Overview({
         : win?.sensorState === 'pending'
           ? '…'
           : tr('Unavailable')
+  const [selection, setSelection] = useState<number[] | null>(null)
+  const [copyRequest, setCopyRequest] = useState<number | null>(null)
+  const cudaButton = useRef<HTMLButtonElement>(null)
+  const gpuList = useRef<HTMLElement>(null)
+  const selecting = selection !== null
+  const copying = copyRequest !== null
   const idle = p.gpus.filter((gpu) => gpu.availability === 'idle').length
-  const ids = p.gpus
-    .filter((gpu) => gpu.cudaIndex !== null && selected.includes(gpu.idx))
-    .map((gpu) => gpu.idx)
+  const eligible = p.gpus.filter((gpu) => gpu.cudaIndex !== null)
+  const ids = eligible.filter((gpu) => selection?.includes(gpu.idx)).map((gpu) => gpu.idx)
+
+  function closePicker() {
+    setSelection(null)
+    requestAnimationFrame(() => cudaButton.current?.focus({ preventScroll: true }))
+  }
+
+  function cudaAction() {
+    if (!selecting) {
+      setSelection([])
+      requestAnimationFrame(() => gpuList.current?.querySelector<HTMLButtonElement>('.gpuSelect')?.focus())
+    } else if (ids.length && !copying) {
+      const request = ++cudaCopySequence
+      setCopyRequest(request)
+      send('cuda', { ids, request })
+    }
+  }
+
+  useMessages((msg) => {
+    if (msg.type !== 'cudaCopyResult' || copyRequest === null || msg.request !== copyRequest) return
+    setCopyRequest(null)
+    if (msg.ok) closePicker()
+    else requestAnimationFrame(() => cudaButton.current?.focus({ preventScroll: true }))
+  }, false)
+
+  useEffect(() => {
+    if (!selecting || copying) return
+    const cancelOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      closePicker()
+    }
+    window.addEventListener('keydown', cancelOnEscape)
+    return () => window.removeEventListener('keydown', cancelOnEscape)
+  }, [selecting, copying])
+
   const unknown = p.gpus.some((g) => g.availability === 'unknown')
   const load = p.cpu.loadAverage
   const loadText = (value: string) =>
@@ -472,16 +523,38 @@ export function Overview({
             <div className="row cardHead">
               <strong>GPU</strong>
               <span className="grow">
-                {unknown ? tr('Idle count unknown') : tr('Idle ') + idle + ' / ' + p.gpus.length}
+                {selecting
+                  ? tr('Click cards to select')
+                  : unknown
+                    ? tr('Idle count unknown')
+                    : tr('Idle ') + idle + ' / ' + p.gpus.length}
               </span>
-              {p.gpus.some((g) => g.cudaIndex !== null) && (
-                <Button
-                  name="copy"
-                  disabled={!ids.length}
-                  title={tr('Copy CUDA_VISIBLE_DEVICES for selected GPUs')}
-                  label={'CUDA' + (ids.length ? ' · ' + ids.length : '')}
-                  click={() => send('cuda', { ids })}
-                />
+              {(selecting || eligible.length > 0) && (
+                <div className="row cudaActions">
+                  <button
+                    type="button"
+                    className={'cudaAction' + (selecting ? ' primary' : '')}
+                    ref={cudaButton}
+                    title={tr(
+                      selecting
+                        ? 'Copy CUDA_VISIBLE_DEVICES for selected GPUs'
+                        : 'Select GPUs to copy CUDA_VISIBLE_DEVICES',
+                    )}
+                    disabled={selecting && (!ids.length || copying)}
+                    onClick={cudaAction}
+                  >
+                    {icon('copy')}
+                    {selecting ? tr('Copy ({0})', ids.length) : tr('Copy CUDA')}
+                  </button>
+                  {selecting && (
+                    <Button
+                      name="close"
+                      title={tr('Cancel GPU selection (Esc)')}
+                      disabled={copying}
+                      click={closePicker}
+                    />
+                  )}
+                </div>
               )}
             </div>
             <div className="row gpuTotals">
@@ -493,14 +566,27 @@ export function Overview({
               </span>
             </div>
           </article>
-          <section className="gpus" aria-label={tr('GPUs')}>
+          <section className="gpus" aria-label={tr('GPUs')} ref={gpuList}>
             {p.gpus.map((g) => (
               <GpuCard
                 key={g.idx}
                 device={g}
                 history={history}
-                checked={ids.includes(g.idx)}
-                select={(checked) => setSelected(checked ? [...ids, g.idx] : ids.filter((i) => i !== g.idx))}
+                selection={
+                  selecting && g.cudaIndex !== null
+                    ? {
+                        checked: ids.includes(g.idx),
+                        disabled: copying,
+                        toggle: () =>
+                          setSelection((current) => {
+                            if (!current) return current
+                            return current.includes(g.idx)
+                              ? current.filter((id) => id !== g.idx)
+                              : [...current, g.idx]
+                          }),
+                      }
+                    : undefined
+                }
                 showProcesses={() => showProcesses(g.idx)}
               />
             ))}
