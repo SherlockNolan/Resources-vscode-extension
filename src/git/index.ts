@@ -347,6 +347,11 @@ export class Git {
     if (cmd === 'settings')
       return v.commands.executeCommand('workbench.action.openSettings', 'personalResources.git')
     if (cmd === 'connect') return this.sessions.connect(x.host)
+    if (cmd === 'full') {
+      // Native SCM can own a repository that Resources has never opened.
+      const root = x instanceof v.Uri ? x : x?.rootUri
+      if (root instanceof v.Uri) return this.open(this.provider.locate(root))
+    }
     if (cmd === 'open')
       return this.open(x instanceof v.Uri ? this.provider.locate(x) : x?.loc || (await this.target(x?.host)))
     if (cmd === 'scan') return this.scan(await this.target(x?.host))

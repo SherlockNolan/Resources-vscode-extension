@@ -128,6 +128,30 @@ exports.run = async () => {
     assert.equal(app.runner.history.length, before)
     await report('Push, pull and automatic Fetch with a temporary bare origin, revoked Fetch skipped')
     app.close(r.loc)
+    const native = (await v.extensions.getExtension('vscode.git').activate()).getAPI(1)
+    const second = path.join(root, '第二个 repo')
+    git('init', '-q', '-b', 'main', second)
+    const roots = [root, second].map((folder) => v.Uri.file(folder))
+    for (const uri of roots) assert.ok(await native.openRepository(uri))
+    const openNative = async (rootUri) => {
+      await command('full', { rootUri })
+      await wait(
+        () =>
+          [...app.tabs].some(
+            (t) => t.repo && t.p.active && v.Uri.file(t.loc.path).toString() === rootUri.toString(),
+          ),
+        'open selected native repository ' + rootUri.fsPath,
+      )
+    }
+    await openNative(roots[1])
+    await openNative(roots[0])
+    await openNative(roots[1])
+    assert.equal(app.repos.size, 2)
+    assert.equal([...app.tabs].filter((t) => t.repo).length, 2)
+    assert.equal(app.scm.controllers.size, 0)
+    assert.equal(api.sessions.all.size, 0)
+    for (const repo of app.repos.values()) app.close(repo.loc)
+    await report('Native Git roots selected independently, reusing tabs without duplicate SCM entries or SSH')
     await report('success')
   } catch (e) {
     await report(e.stack || String(e))

@@ -1,7 +1,11 @@
-# Changelog
+# 更新记录
 
 ## Unreleased
 
+## 0.2.2
+
+- Monitor 支持勾选任意显卡，按所选编号复制 CUDA_VISIBLE_DEVICES 命令。
+
 ## 0.2.1
 
-- Select any GPU in Monitor and copy a CUDA_VISIBLE_DEVICES export command for the selected cards.
+- 修复原生「源代码管理 → 仓库」缺少全页 Git 入口的问题。支持行内按钮和仓库右键菜单，直接打开所选仓库并复用已有标签页。
