@@ -73,7 +73,7 @@ Git 界面跟随 VS Code 的显示语言，支持简体中文和英文，其他�
 
 ### Windows 本机与 SSH
 
-- 随扩展提供 Windows x64 采集器，基于 [Argus 0.9.2](https://github.com/Ray-lea/Argus/tree/44461ebd2980238940e4406cdfa9691e69db6ed2) 的 `argus-core` 和 `argus-service` 客户端。基础采集无需安装 Argus。许可证为 [AGPL-3.0-or-later](licenses/Argus-AGPL-3.0.txt)，对应源码和构建说明见安装目录的 `dist/resources-monitor-source.tar.gz`。
+- 随扩展提供 Windows x64 采集器，基于 [Argus 0.9.2](https://github.com/Ray-lea/Argus/tree/44461ebd2980238940e4406cdfa9691e69db6ed2) 的 `argus-core` 和 `argus-service` 客户端。基础采集无需安装 Argus。许可证为 [AGPL-3.0-or-later](https://github.com/Ray-lea/Argus/blob/44461ebd2980238940e4406cdfa9691e69db6ed2/LICENSE)，安装目录包含许可证副本 `licenses/Argus-AGPL-3.0.txt` 及对应源码和构建说明 `dist/resources-monitor-source.tar.gz`。
 - 远程 Windows 需要 OpenSSH、cmd 或 PowerShell 默认 shell，且允许运行 Windows PowerShell 与用户目录中的程序。首次采样在确认后上传到目标用户的 `%LOCALAPPDATA%\Resources\Monitor\<SHA256>.exe`。内容有变化时再次询问，缓存命中仍会校验。断开后程序退出，文件留作下次使用。停止监控后可删除缓存。扩展不安装服务或驱动。
 - CPU 温度和主板风扇依赖**目标电脑**已启用的 Argus 内核传感器、兼容的授权服务（协议 14）、PawnIO 与硬件支持。点击 CPU 信息按钮查看功耗、风扇或缺测原因。GPU 温度和转速按驱动返回值显示。核显以共享内存为主。Windows 的 CUDA 按钮按 NVML 设备编号复制 PowerShell 命令。
 - 进程页提供应用分组、进程树和列表。GPU 卡片按适配器筛选活动或仍占用显存的进程。结束单个进程需要确认，采集器使用当前用户权限再次核对 PID 与创建时间。进程数据可能包含命令行，请仅在可信环境使用。
