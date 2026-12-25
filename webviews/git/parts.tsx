@@ -45,7 +45,13 @@ export function Split({
   }
   return (
     <div ref={box} className={'gsplit ' + (vertical ? 'gvert' : '')}>
-      <div className="gpane" style={{ flex: '0 0 ' + frac * 100 + '%' }}>
+      <div
+        className="gpane"
+        style={{
+          flex: '0 0 ' + frac * 100 + '%',
+          minWidth: !vertical && frac > 0 ? 'min(35%, ' + min + 'px)' : undefined,
+        }}
+      >
         {frac > 0 && children[0]}
       </div>
       <div

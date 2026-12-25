@@ -61,8 +61,44 @@ exports.run = async () => {
     const expired = zh ? /授权已失效/ : /Authorization expired/
     const row = ctrl.groups.find((g) => g.id === 'changes').resourceStates[0]
     assert.equal(row.change.file, 'sample.txt')
+    const workbench = [...app.tabs].find((t) => t.repo === r).p
+    const diffs = () =>
+      v.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof v.TabInputTextDiff)
+    assert.equal(diffs().length, 0)
+    const openDiff = async (f, hash, base, pinned, expected) => {
+      await app.scm.diff(r, f, hash, base, { pinned })
+      await wait(
+        () => diffs().some((t) => t.label.includes(expected) && t.isPreview === !pinned),
+        'native diff ' + expected,
+      )
+      const tab = diffs().find((t) => t.label.includes(expected))
+      assert.notEqual(tab.group.viewColumn, workbench.viewColumn)
+      assert.ok(workbench.visible)
+      const text = async (uri) => (await v.workspace.openTextDocument(uri)).getText().trim()
+      return [await text(tab.input.original), await text(tab.input.modified)]
+    }
+    const rootCommit = await r.detail(r.state.head)
+    assert.deepEqual(
+      await openDiff(
+        rootCommit.files[0],
+        rootCommit.hash,
+        rootCommit.base,
+        false,
+        rootCommit.hash.slice(0, 8),
+      ),
+      ['', 'first'],
+    )
+    assert.equal(diffs().length, 1)
+    assert.ok(workbench.active)
     await command('stage', row)
     assert.equal(r.state.files[0].area, 'index')
+    assert.deepEqual(await openDiff(r.state.files[0], '', '', false, zh ? '已暂存' : 'Staged'), [
+      'first',
+      'second',
+    ])
+    assert.equal(diffs()[0].input.modified.scheme, 'resources-git')
+    assert.equal(diffs().length, 1)
+    await v.window.tabGroups.close(diffs(), true)
     await report('Repo opened, webview fetched graph, native SCM resource staged')
     ctrl.scm.inputBox.value = 'from input box'
     await command('commit', ctrl.scm)
@@ -72,6 +108,41 @@ exports.run = async () => {
       app.scm.snapshot(r, git('rev-parse', 'HEAD~1'), 'sample.txt'),
     )
     assert.equal(doc.getText().trim(), 'first')
+    const detail = await r.detail(git('rev-parse', 'HEAD'))
+    for (const pin of [false, true])
+      assert.deepEqual(
+        await openDiff(detail.files[0], detail.hash, detail.base, pin, detail.hash.slice(0, 8)),
+        ['first', 'second'],
+      )
+    assert.equal(diffs().length, 1)
+    assert.ok(!diffs()[0].isPreview)
+    await v.window.tabGroups.close(diffs())
+    await report(
+      'Native staged and historical comparisons have the expected contents, double-click pins the preview',
+    )
+    // Opening a file: URI can cause VS Code's Git extension to take over
+    // the source control provider. Exercise the full-page actions after that.
+    await fs.writeFile(path.join(root, 'sample.txt'), 'third\n')
+    await app.refresh(r)
+    await workbench.reveal()
+    await wait(() => workbench.active, 'Git tab refocused')
+    assert.deepEqual(await openDiff(r.state.files[0], '', '', false, zh ? '工作区' : 'Working Tree'), [
+      'second',
+      'third',
+    ])
+    assert.equal(diffs()[0].input.modified.scheme, 'file')
+    assert.ok(workbench.active)
+    const indexDoc = await v.workspace.openTextDocument(diffs()[0].input.original)
+    await app.action(r, { id: 'stage', files: [r.state.files[0]] })
+    assert.equal(r.state.files[0].area, 'index')
+    await wait(() => indexDoc.getText().trim() === 'third', 'open diff refreshed after staging')
+    await app.action(r, { id: 'unstage', files: [r.state.files[0]] })
+    await wait(() => indexDoc.getText().trim() === 'second', 'open diff refreshed after unstaging')
+    await v.window.tabGroups.close(diffs(), true)
+    await fs.writeFile(path.join(root, 'sample.txt'), 'second\n')
+    await app.refresh(r)
+    assert.equal(r.state.files.length, 0)
+    await report('Native working file, repository focus, staging and unstaging after opening the diff')
     await report('SCM commit, shared state and resources-git snapshot')
     await command('accounts')
     await command('activities')

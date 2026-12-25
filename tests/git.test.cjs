@@ -19,7 +19,7 @@ buildSync({
   bundle: true,
   outfile: target + '/git.cjs',
 })
-const { Repository, Runner, clean, checkedURL, launch, parseStatus, graph, hunks } = require(
+const { Repository, Runner, clean, checkedURL, launch, parseStatus, graph, hunks, patchChoices } = require(
   target + '/git.cjs',
 )
 async function folder(t) {
@@ -48,6 +48,29 @@ async function fixture(t) {
   const repo = await Repository.open(runner, { host: '', path: root })
   return { repo, root, file, runner, write, git }
 }
+test('native multi-select retains old/new line numbers and patch indices across hunks', () => {
+  const text = [
+    '@@ -1,2 +1,3 @@',
+    ' same',
+    '-before',
+    '+after',
+    '+new',
+    '@@ -15 +16 @@',
+    '-old',
+    '+last',
+    '\\ No newline at end of file',
+  ].join('\n')
+  const rows = patchChoices(text)
+  assert.deepEqual(
+    rows.map((x) => x.indices),
+    [[2, 3, 4], [2], [3], [4], [6, 7], [6], [7]],
+  )
+  assert.deepEqual(
+    rows.slice(-2).map((x) => x.label),
+    ['$(remove) 15', '$(add) 16'],
+  )
+  assert.deepEqual(patchChoices('Binary files differ'), [])
+})
 test('empty, binary and renamed files, commits, branches and staged/unstaged partial changes', async (t) => {
   const { repo, git, root, file, write } = await fixture(t)
   await repo.refresh()
@@ -70,7 +93,11 @@ test('empty, binary and renamed files, commits, branches and staged/unstaged par
   assert.equal(f.file, file)
   const text = await repo.diff(f),
     changes = text.split('\n')
-  await repo.patch(f, text, [changes.indexOf('-one'), changes.indexOf('+A')], 'stage')
+  const selected = patchChoices(text)
+    .slice(1, 3)
+    .flatMap((x) => x.indices)
+  assert.deepEqual(selected, [changes.indexOf('-one'), changes.indexOf('+A')])
+  await repo.patch(f, text, selected, 'stage')
   assert.equal(git('show', ':' + file), 'A\ntwo\nthree\nfour')
   await assert.rejects(repo.patch(f, text, [5], 'stage'), /file changed/i)
   await repo.refresh(false)
