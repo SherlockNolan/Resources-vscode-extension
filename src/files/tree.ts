@@ -12,6 +12,7 @@ export type NodeKind =
   | 'stars'
   | 'connected'
   | 'host'
+  | 'connectHost'
   | 'folder'
   | 'file'
   | 'pin'
@@ -190,7 +191,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     const type =
       group && !this.integrated && (item.kind === 'local' || item.kind === 'ssh')
         ? v.TreeItemCollapsibleState.Expanded
-        : ['file', 'host'].includes(item.kind)
+        : ['file', 'connectHost'].includes(item.kind)
           ? v.TreeItemCollapsibleState.None
           : v.TreeItemCollapsibleState.Collapsed
     const row = new v.TreeItem(item.label, type)
@@ -210,6 +211,12 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     } else if (item.kind === 'serverGroup') {
       row.iconPath = new v.ThemeIcon(item.host ? 'server' : 'device-desktop')
       if (item.host && !this.sessions.all.get(item.host)?.online) row.description = tr('Disconnected')
+    } else if (item.kind === 'connectHost' && item.host) {
+      const connecting = this.sessions.all.get(item.host)?.state === 'Connecting'
+      row.id = JSON.stringify(['connectHost', item.host])
+      row.iconPath = new v.ThemeIcon(connecting ? 'sync~spin' : 'plug')
+      if (connecting) row.label = tr('Connecting')
+      else row.command = { command: command('connect'), title: tr('Connect'), arguments: [item.host] }
     } else if (item.host) {
       const active = this.sessions.all.get(item.host)
       row.iconPath = new v.ThemeIcon(
@@ -221,27 +228,19 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       if (!active?.online)
         row.command = { command: command('connect'), title: tr('Connect'), arguments: [item] }
     } else if (item.loc) {
-      row.resourceUri = uri(item.loc)
-      // File icon themes can intentionally hide folders. Keep one icon column at every depth.
-      if (item.kind === 'file') row.iconPath = v.ThemeIcon.File
-      else if (item.kind === 'root') {
-        const home =
-          item.loc.host || process.platform === 'linux'
-            ? item.loc.path !== '/'
-            : !/^[A-Za-z]:[\\/]$/.test(item.loc.path)
-        row.iconPath = new v.ThemeIcon(home ? 'home' : 'root-folder')
-      } else if (item.kind === 'project') {
-        row.iconPath = new v.ThemeIcon('root-folder')
-        if (!item.parent) {
-          const host = item.loc.host || tr('Local')
-          if (this.profiles.active.prefix) row.label = host + ' / ' + item.label
-          else row.description = host
-        }
-      } else row.iconPath = new v.ThemeIcon(item.kind === 'pin' ? 'star-full' : 'folder-opened')
+      if (item.kind === 'project' && !item.parent) {
+        const host = item.loc.host || tr('Local')
+        if (this.profiles.active.prefix) row.label = host + ' / ' + item.label
+        else row.description = host
+      }
       row.tooltip = (item.loc.host || tr('Local')) + ' · ' + item.loc.path
       if (item.kind === 'pin' || item.kind === 'visit') row.description = item.loc.host || tr('Local')
-      if (item.kind === 'file')
+      // A resource URI also lets the active file icon theme add an icon.
+      if (item.kind === 'file') {
+        row.resourceUri = uri(item.loc)
+        row.iconPath = v.ThemeIcon.File
         row.command = { command: command('open'), arguments: [item], title: tr('Open') }
+      }
       if (['pin', 'visit', 'project'].includes(item.kind) && !this.online(item.loc)) {
         row.collapsibleState = v.TreeItemCollapsibleState.None
         row.contextValue = item.kind + 'Offline'
@@ -275,6 +274,9 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
         loc,
         parent,
       }))
+    // An offline host keeps its native disclosure column. Expanding only shows the connect action.
+    if (parent.kind === 'host' && parent.host)
+      return [{ label: tr('Connect'), kind: 'connectHost', host: parent.host, parent }]
     if (!parent.loc) return []
     if (parent.kind === 'connected') {
       const { host, path } = parent.loc

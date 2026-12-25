@@ -34,6 +34,19 @@ exports.run = async function () {
     assert.ok(local.length)
     assert.equal(aliases.length, api.sessions.aliases.length)
     assert.equal(api.tree.getTreeItem(api.tree.groups.ssh).iconPath, undefined)
+    const offlineHost = {
+      kind: 'host',
+      label: 'layout-fixture',
+      host: 'layout-fixture',
+      parent: api.tree.groups.ssh,
+    }
+    const offlineRow = api.tree.getTreeItem(offlineHost)
+    assert.equal(offlineRow.collapsibleState, v.TreeItemCollapsibleState.Collapsed)
+    const offlineChildren = await api.tree.getChildren(offlineHost)
+    assert.equal(offlineChildren.length, 1)
+    assert.deepEqual(api.tree.getTreeItem(offlineChildren[0]).command?.arguments, [offlineHost.host])
+    assert.equal(api.tree.getParent(offlineChildren[0]), offlineHost)
+    assert.equal(api.sessions.all.size, 0)
     const parent = {
       kind: 'connected',
       host: 'demo',
@@ -42,10 +55,33 @@ exports.run = async function () {
     }
     const roots = await api.tree.getChildren(parent)
     assert.deepEqual(
-      roots.map((root) => api.tree.getTreeItem(root).iconPath.id),
-      ['home', 'root-folder'],
+      roots.map((root) => root.label),
+      ['/home/demo', '/'],
     )
     assert.ok(roots.every((root) => api.tree.getParent(root) === parent))
+    const folder = { kind: 'folder', label: 'data', loc: { host: 'demo', path: '/data' }, parent: roots[1] }
+    for (const directory of [...local, ...roots, folder]) {
+      const row = api.tree.getTreeItem(directory)
+      assert.equal(row.iconPath, undefined)
+      assert.equal(row.resourceUri, undefined)
+      assert.equal(row.collapsibleState, v.TreeItemCollapsibleState.Collapsed)
+    }
+    const file = api.tree.getTreeItem({
+      kind: 'file',
+      label: 'readme.txt',
+      loc: { host: 'demo', path: '/data/readme.txt' },
+      parent: folder,
+    })
+    assert.equal(file.iconPath, v.ThemeIcon.File)
+    assert.equal(file.resourceUri.scheme, 'resources-ssh')
+    const connectedRow = api.tree.getTreeItem({
+      ...offlineHost,
+      kind: 'connected',
+      loc: { host: offlineHost.host, path: '/home/demo' },
+    })
+    assert.equal(connectedRow.id, offlineRow.id)
+    assert.equal(connectedRow.collapsibleState, offlineRow.collapsibleState)
+    await log('SSH host disclosure and iconless directory nodes verified')
     await cmd('explore', local[0])
     await until(() => [...api.tabs].some((t) => t.ready), 'files Webview handshake')
     await cmd('monitor')
