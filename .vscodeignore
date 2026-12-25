@@ -3,6 +3,7 @@
 !resources/*.svg
 !licenses/**
 !README.md
+!CHANGELOG.md
 !THIRD-PARTY-NOTICES.md
 !package.json
 !package.nls*.json

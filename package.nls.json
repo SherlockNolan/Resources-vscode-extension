@@ -51,7 +51,7 @@
   "git.discard.title": "Discard Changes",
   "git.commit.title": "Commit",
   "git.refresh.title": "Refresh Repository",
-  "git.full.title": "Open in Full-Page View",
+  "git.full.title": "Open Full-Page Git in Resources",
   "git.diff.title": "Open Changes",
   "git.pin.title": "Toggle Favorite",
   "git.close.title": "Close Repository",

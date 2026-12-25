@@ -3,7 +3,7 @@
   "displayName": "Resources",
   "publisher": "personal",
   "description": "Files, Monitor and Git for local Windows and SSH servers",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "license": "SEE LICENSE IN THIRD-PARTY-NOTICES.md",
   "engines": {
@@ -871,6 +871,20 @@
           "group": "1_repo@1"
         }
       ],
+      "scm/repository": [
+        {
+          "command": "personalResources.git.full",
+          "when": "scmProvider == resourcesGit || (scmProvider == git && scmProviderRootUri =~ /^file:/)",
+          "group": "inline@1"
+        }
+      ],
+      "scm/sourceControl": [
+        {
+          "command": "personalResources.git.full",
+          "when": "scmProvider == resourcesGit || (scmProvider == git && scmProviderRootUri =~ /^file:/)",
+          "group": "navigation@0"
+        }
+      ],
       "scm/title": [
         {
           "command": "personalResources.git.commit",
@@ -1109,7 +1123,7 @@
     "check": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 tests/*.test.cjs",
     "test:ui": "node tests/webviews.cjs && node tests/git-ui.cjs",
-    "package": "pnpm run build && vsce package --target win32-x64 --no-dependencies --allow-missing-repository --skip-license -o personal.resources-0.2.0.vsix",
+    "package": "pnpm run build && node scripts/package.mjs",
     "test:git-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1"
   },
   "dependencies": {

@@ -51,7 +51,7 @@
   "git.discard.title": "丢弃更改",
   "git.commit.title": "提交",
   "git.refresh.title": "刷新仓库",
-  "git.full.title": "在全页中查看",
+  "git.full.title": "在 Resources 中打开全页 Git",
   "git.diff.title": "打开更改",
   "git.pin.title": "收藏或取消收藏",
   "git.close.title": "关闭仓库",
