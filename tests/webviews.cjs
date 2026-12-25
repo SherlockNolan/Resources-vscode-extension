@@ -370,13 +370,26 @@ async function test() {
         await page.getByText('demo (7.4G)').waitFor()
         await page.locator('.gpuFoot button').first().click()
         await page.getByText('44°C　86 / 300 W').waitFor()
-        const copy = page.getByTitle(label('Select idle GPUs to copy CUDA_VISIBLE_DEVICES', '勾选空闲 GPU 后复制 CUDA_VISIBLE_DEVICES'))
+        const copy = page.getByTitle(
+          label('Copy CUDA_VISIBLE_DEVICES for selected GPUs', '复制所选 GPU 的 CUDA_VISIBLE_DEVICES'),
+        )
+        const gpuCheckbox = (idx) =>
+          page.getByRole('checkbox', { name: label('Select GPU ', '选择 GPU ') + idx, exact: true })
         assert.ok(await copy.isDisabled())
-        await page.locator('input[type=checkbox]').first().check()
+        await gpuCheckbox(0).check()
+        await gpuCheckbox(6).check()
+        gpus[6].availability = 'unknown'
+        await frame()
+        await page.getByText(label('Idle count unknown', '空闲数未知')).waitFor()
+        assert.ok(await gpuCheckbox(6).isChecked())
         await copy.click()
         await page.waitForFunction(() =>
-          window.calls.some((m) => m.type === 'cuda' && m.ids.length === 1 && m.ids[0] === 6),
+          window.calls.some((m) => m.type === 'cuda' && m.ids.join(',') === '0,6'),
         )
+        await gpuCheckbox(0).uncheck()
+        await gpuCheckbox(6).uncheck()
+        assert.ok(await copy.isDisabled())
+        await gpuCheckbox(0).check()
         await page.getByTitle(label('Filter Processes by GPU', '按 GPU 筛选进程')).first().click()
         await page.getByText(label('Host process', '宿主机进程'), { exact: true }).waitFor()
         assert.equal(await page.locator('.proc').count(), 1)
@@ -385,7 +398,7 @@ async function test() {
         assert.equal(await page.getByTitle(label('End Process…', '结束进程…')).count(), 1)
         await page.getByText(label('Overview', '总览'), { exact: true }).click()
         assert.equal(await page.locator('.gpuCard').count(), 8)
-        assert.ok(await page.locator('input[type=checkbox]').first().isChecked())
+        assert.ok(await gpuCheckbox(0).isChecked())
         performance.cpu.loadAverage.fifteenMinutes = '245.6'
         performance.network.transmitText = '1023.9 M/s'
         performance.network.receiveText = '1023.9 M/s'

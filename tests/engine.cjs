@@ -8,7 +8,7 @@ for (const file of ['ssh/dispatcher.sh', 'collectors/process-snapshot.sh'])
 buildSync({
   stdin: {
     contents:
-      "export * from './src/core/ssh'; export * from './src/files/storage'; export * from './src/files/transfers'; export * from './src/files/clipboard'; export * from './src/files/address'",
+      "export * from './src/core/ssh'; export * from './src/core/cuda'; export * from './src/files/storage'; export * from './src/files/transfers'; export * from './src/files/clipboard'; export * from './src/files/address'",
     resolveDir: process.cwd(),
   },
   outfile: folder + '/engine.cjs',

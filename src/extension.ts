@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { Connections, report, safely, settings } from './core/connections'
 import { configPath, message, Session } from './core/ssh'
+import { cudaExportCommand } from './core/cuda'
 import { Storage, basename, parent } from './files/storage'
 import { Tree, TaskTree, Item } from './files/tree'
 import { RemoteFiles, scheme } from './files/provider'
@@ -443,15 +444,7 @@ export async function activate(ctx: v.ExtensionContext) {
               break
             }
             case 'cuda': {
-              const gpus =
-                session.model?.performance.gpus.filter(
-                  (g) => g.availability === 'idle' && m.ids.includes(g.idx),
-                ) || []
-              if (!gpus.length || gpus.length !== m.ids.length)
-                throw new Error(tr('The selected GPUs are no longer available'))
-              await v.env.clipboard.writeText(
-                'export CUDA_VISIBLE_DEVICES=' + gpus.map((g) => g.idx).join(','),
-              )
+              await v.env.clipboard.writeText(cudaExportCommand(session.model?.performance.gpus ?? [], m.ids))
               v.window.setStatusBarMessage(tr('Copied CUDA_VISIBLE_DEVICES'), 2500)
             }
           }

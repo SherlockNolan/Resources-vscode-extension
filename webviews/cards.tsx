@@ -77,7 +77,9 @@ function GpuBars({ device: g, showProcesses }: { device: Device; showProcesses: 
   return (
     <>
       <div className="row barLabel">
-        <span className="grow" title={tr('Utilization')}>{tr('Util')}</span>
+        <span className="grow" title={tr('Utilization')}>
+          {tr('Util')}
+        </span>
         <strong>{pct(g.util)}</strong>
         <button
           className="jump"
@@ -128,15 +130,13 @@ function GpuCard({
     >
       <Background history={history} series={['gpu' + g.idx]} usage={g.util} />
       <div className="row cardHead">
-        {g.availability === 'idle' && (
-          <input
-            type="checkbox"
-            title={tr('Select idle GPU')}
-            aria-label={tr('Select GPU ') + g.idx}
-            checked={checked}
-            onChange={(e) => select(e.target.checked)}
-          />
-        )}
+        <input
+          type="checkbox"
+          title={tr('Select GPU ') + g.idx}
+          aria-label={tr('Select GPU ') + g.idx}
+          checked={checked}
+          onChange={(e) => select(e.target.checked)}
+        />
         <strong>GPU {g.idx}</strong>
         <span className="gpuModel" title={g.name}>
           {gpuName}
@@ -301,8 +301,8 @@ export function Overview({
 }) {
   const [cpuInfo, setCpuInfo] = useState(false)
   const [ramInfo, setRamInfo] = useState(false)
-  const idle = p.gpus.filter((g) => g.availability === 'idle').map((g) => g.idx)
-  const ids = selected.filter((id) => idle.includes(id))
+  const idle = p.gpus.filter((gpu) => gpu.availability === 'idle').length
+  const ids = p.gpus.filter((gpu) => selected.includes(gpu.idx)).map((gpu) => gpu.idx)
   const unknown = p.gpus.some((g) => g.availability === 'unknown')
   const load = p.cpu.loadAverage
   const loadText = (value: string) =>
@@ -389,12 +389,12 @@ export function Overview({
             <div className="row cardHead">
               <strong>GPU</strong>
               <span className="grow">
-                {unknown ? tr('Idle count unknown') : tr('Idle ') + idle.length + ' / ' + p.gpus.length}
+                {unknown ? tr('Idle count unknown') : tr('Idle ') + idle + ' / ' + p.gpus.length}
               </span>
               <Button
                 name="copy"
                 disabled={!ids.length}
-                title={tr('Select idle GPUs to copy CUDA_VISIBLE_DEVICES')}
+                title={tr('Copy CUDA_VISIBLE_DEVICES for selected GPUs')}
                 label={'CUDA' + (ids.length ? ' · ' + ids.length : '')}
                 click={() => send('cuda', { ids })}
               />
