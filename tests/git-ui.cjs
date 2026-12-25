@@ -125,12 +125,25 @@ async function main() {
                 window.calls.push(m)
                 if (m.type === 'history') window.postMessage({ ...m, rows }, '*')
                 if (m.type === 'detail') window.postMessage({ ...m, detail }, '*')
+                if (m.type === 'diff') {
+                  const original =
+                    'def train(model, data):\n    model.train()\n    outputs = model(data)\n    return outputs\n'
+                  const modified = original.replace(
+                    '    outputs',
+                    '    with torch.autocast("cuda"):\n        outputs',
+                  )
+                  window.postMessage({ ...m, original, modified, label: m.change.file }, '*')
+                }
               },
             })
           },
           { rows, detail },
         )
         await page.addStyleTag({ path: 'dist/view.css' })
+        if (kind === 'git') {
+          await page.addStyleTag({ path: 'dist/git-editor.css' })
+          await page.addScriptTag({ path: 'dist/git-editor.js' })
+        }
         await page.addScriptTag({ path: 'dist/view.js' })
         const send = (m) => page.evaluate((m) => window.postMessage(m, '*'), m)
         const snap = async (name) => {
@@ -145,22 +158,31 @@ async function main() {
           await file('train.py').waitFor()
           const requests = () =>
             page.evaluate(() => window.calls.filter((x) => ['native', 'diff'].includes(x.type)))
-          assert.deepEqual(await requests(), [])
-          await file('train.py').click()
-          assert.deepEqual(await requests(), [
-            { type: 'native', change: detail.files[0], hash: detail.hash, base: detail.base, pinned: false },
-          ])
+          const viewer = page.locator('.gdiffEditor .monaco-diff-editor')
+          await viewer.locator('.view-lines').first().waitFor()
+          await viewer.locator('.char-insert, .line-insert').first().waitFor()
+          assert.equal((await requests()).at(-1).hash, detail.hash)
+          const a = await file('train.py').boundingBox(),
+            b = await viewer.boundingBox()
+          assert.ok(b.x > a.x + a.width && b.y > 300 && b.height > 130)
+          await page.getByRole('button', { name: ui('Side by Side', '并排'), exact: true }).click()
+          await page.waitForFunction(
+            () => document.querySelector('.gdiffEditor .editor.original').offsetWidth > 100,
+          )
           await file('data.py').dblclick()
-          assert.deepEqual((await requests()).at(-1), {
-            type: 'native',
-            change: detail.files[1],
-            hash: detail.hash,
-            base: detail.base,
-            pinned: true,
-          })
+          assert.equal((await requests()).at(-1).change.file, 'data.py')
+          assert.equal((await requests()).at(-1).base, detail.base)
+          await viewer.locator('.view-lines').first().waitFor()
+          assert.equal(await viewer.count(), 1)
+          await snap('git-embedded-split')
+          await page.getByRole('button', { name: ui('Inline', '行内'), exact: true }).click()
+          await viewer.locator('.line-insert,.char-insert').first().waitFor()
           await send({ type: 'state', state })
-          assert.equal((await requests()).length, 3)
-          assert.equal(await page.locator('.gdiff, .gline, .gseg').count(), 0)
+          assert.equal(
+            (await requests()).some((x) => x.type === 'native'),
+            false,
+          )
+          assert.equal(await page.locator('.gline, .ghunk').count(), 0)
           assert.ok((await page.locator('.gcommitRow').count()) < 60)
           await page.getByRole('button', { name: ui('Fetch', '提取'), exact: true }).waitFor()
           const terminal = page
@@ -198,16 +220,23 @@ async function main() {
           await page.getByTitle(ui('Unstage Hunks or Lines…', '按块或行取消暂存…')).click()
           await file('train.py').click()
           assert.equal((await requests()).at(-1).change.area, 'changes')
+          const count = (await requests()).length
+          await send({ type: 'saved', file: 'train.py' })
+          await page.waitForFunction(
+            (before) => window.calls.filter((m) => m.type === 'diff').length > before,
+            count,
+          )
+          await viewer.locator('.view-lines').first().waitFor()
           await page.getByTitle(ui('Stage Hunks or Lines…', '按块或行暂存…')).click()
           assert.deepEqual(
             await page.evaluate(() => window.calls.filter((x) => x.type === 'patch').map((x) => x.id)),
             ['unstage', 'stage'],
           )
           assert.equal(
-            (await requests()).some((x) => x.type === 'diff'),
+            (await requests()).some((x) => x.type === 'native'),
             false,
           )
-          await page.locator('textarea').fill('Enable mixed precision')
+          await page.locator('.gcommit textarea').fill('Enable mixed precision')
           await snap('git-worktree')
           await send({
             type: 'rebase',

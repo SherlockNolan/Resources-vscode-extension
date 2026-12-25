@@ -223,6 +223,35 @@ export class Repository {
     else if (f.area === 'conflicts') args.push('--ours')
     return this.run([...args, '--', ...paths], { quiet: true })
   }
+  // Empty revision means an absent side. Only undefined reads the working file.
+  async comparison(f: FileChange, hash = '', base = '', conflict?: 'ours' | 'theirs') {
+    if (f.area === 'conflicts') {
+      if (!this.state.files.some((x) => x.area === 'conflicts' && x.file === f.file))
+        throw Error(tr('The file has no conflicts'))
+      const stages = await this.run(['ls-files', '-u', '-z', '--', relative(f.file, !this.loc.host)], {
+        quiet: true,
+      })
+      const available = new Set(stages.split('\0').map((entry) => entry.split('\t', 1)[0].split(' ')[2]))
+      const stage = (n: string) => (available.has(n) ? ':' + n : '')
+      const label =
+        conflict === 'ours'
+          ? tr('Base ↔ Ours')
+          : conflict === 'theirs'
+            ? tr('Base ↔ Theirs')
+            : tr('Ours ↔ Theirs')
+      return { from: stage(conflict ? '1' : '2'), to: stage(conflict === 'ours' ? '2' : '3'), label }
+    }
+    const index = f.area === 'index',
+      history = f.area === 'history'
+    const from = ['A', '?'].includes(f.kind) ? '' : history ? base : index ? 'HEAD' : ':'
+    const to = f.kind === 'D' ? '' : history ? oid(hash) : index ? ':' : undefined
+    const label = history
+      ? (base ? base.slice(0, 8) : tr('Initial Version')) + ' ↔ ' + hash.slice(0, 8)
+      : index
+        ? tr('Staged')
+        : tr('Working Tree')
+    return { from, to, label }
+  }
   async blob(rev: string, file: string) {
     if (!rev) return ''
     if (!['HEAD', ':', ':1', ':2', ':3'].includes(rev)) oid(rev)

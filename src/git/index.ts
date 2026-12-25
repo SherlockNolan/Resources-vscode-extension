@@ -187,7 +187,7 @@ export class Git {
       v.workspace.onDidSaveTextDocument((d) => {
         if (!['resources-ssh', 'file'].includes(d.uri.scheme)) return
         for (const r of this.repos.values())
-          if (d.uri.toString().startsWith(uri(r.loc).toString() + '/')) safely(this.refresh(r, false))
+          if (d.uri.toString().startsWith(uri(r.loc).toString() + '/')) safely(this.refresh(r, false, d.uri))
       }),
       v.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('personalResources.git')) {
@@ -485,11 +485,11 @@ export class Git {
     this.tree.refresh()
     this.sendAccounts()
   }
-  async refresh(r: Repository, full = true) {
+  async refresh(r: Repository, full = true, saved?: v.Uri) {
     const pending = this.updating.get(r)
     if (pending) {
       await pending
-      if (!full) return
+      if (!full && !saved) return
     }
     if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) return
     const update = (async () => {
@@ -517,6 +517,11 @@ export class Git {
         r.state.draft = this.scm.input(r)?.value ?? r.state.draft
         this.post(r, { type: 'state', state: r.state })
         this.sendAccounts()
+      } else if (saved) {
+        const change = r.state.files.find(
+          (f) => f.area === 'changes' && uri(r.file(f.file)).toString() === saved.toString(),
+        )
+        if (change) this.post(r, { type: 'saved', file: change.file })
       }
     })()
     this.updating.set(r, update)
@@ -700,11 +705,12 @@ export class Git {
           return reply({ detail: await r.detail(m.hash, m.base) })
         case 'copyHash':
           return v.env.clipboard.writeText(oid(m.hash))
-        case 'native':
-          return this.scm.diff(r, f, m.hash, m.base, {
-            pinned: m.pinned === true,
-            conflict: m.conflict,
-          })
+        case 'diff':
+          try {
+            return reply(await this.diffContents(r, f, m.hash, m.base, m.conflict))
+          } catch (error) {
+            return reply({ error: clean(message(error)) })
+          }
         case 'snapshot':
           return v.window.showTextDocument(this.scm.snapshot(r, m.rev, m.file), {
             preview: true,
@@ -721,6 +727,33 @@ export class Git {
           return this.action(r, m)
       }
     })
+  }
+  private async diffContents(
+    r: Repository,
+    f: FileChange,
+    hash = '',
+    base = '',
+    conflict?: 'ours' | 'theirs',
+  ) {
+    if (
+      f.area !== 'history' &&
+      !r.state.files.some((x) => x.file === f.file && x.area === f.area && x.kind === f.kind)
+    )
+      throw Error(tr('The diff has changed'))
+    if (f.plus === '-') return { error: tr('Cannot open a binary file as text') }
+    const { from, to, label } = await r.comparison(f, hash, base, conflict)
+    const working = async () => {
+      const loc = r.file(f.file)
+      if ((await this.fs.stat(loc)).link) throw Error(tr('Only regular files can be read'))
+      const data = await this.fs.read(loc)
+      if (data.includes(0)) throw Error(tr('Cannot open a binary file as text'))
+      return data.toString('utf8')
+    }
+    const [original, modified] = await Promise.all([
+      r.blob(from, f.old || f.file),
+      to === undefined ? working() : r.blob(to, f.file),
+    ])
+    return { original, modified, label }
   }
   private async pickPatch(r: Repository, f: FileChange, action: 'stage' | 'unstage' | 'discard') {
     const file = r.state.files.find((x) => x.file === f.file && x.area === f.area && x.kind === f.kind)

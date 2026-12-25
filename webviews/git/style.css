@@ -328,21 +328,61 @@ body[data-view^='git'] #root {
   font: inherit;
   padding: 7px;
 }
-.gchanged {
-  flex: 1;
+.gcomparison {
+  container-type: inline-size;
 }
-.gchanged > .gbar,
 .gfileActions {
-  min-height: 36px;
+  gap: 3px;
+  padding: 4px 6px;
+  background: var(--gitsoft);
 }
-.gchanged .gfileActions {
-  flex: 1;
-  min-height: 0;
-  border: none;
-  padding: 0;
+.gfileActions > strong {
+  padding-inline: 4px;
+  min-width: 68px;
 }
-.gchanged .gfileActions > span {
+.gmode {
+  display: flex;
+  border: 1px solid var(--gitline);
+  border-radius: 4px;
+  padding: 1px;
+  margin-inline: 4px;
+}
+.gmode button {
+  padding: 1px 9px;
+  min-height: 21px;
   color: var(--muted);
+}
+.gfileActions button[aria-pressed='true'] {
+  background: var(--vscode-inputOption-activeBackground, var(--gitactive));
+  border-color: var(--vscode-inputOption-activeBorder, transparent);
+  color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+}
+.gdiffEditor,
+.gdiffEmpty {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface);
+}
+.gdiffEmpty {
+  text-align: center;
+  padding: 8px;
+}
+.gdiffEditor .monaco-editor .view-lines {
+  user-select: text;
+}
+@container (max-width: 560px) {
+  .gfileActions > strong {
+    flex-basis: calc(100% - 40px);
+  }
+  .gfileActions {
+    gap: 1px;
+  }
+  .gmode button {
+    padding-inline: 5px;
+  }
 }
 .gtimeline {
   container-type: inline-size;

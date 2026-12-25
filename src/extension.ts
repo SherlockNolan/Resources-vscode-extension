@@ -41,6 +41,10 @@ function render(web: v.Webview, root: v.Uri, kind: string) {
   web.options = { enableScripts: true, localResourceRoots: [folder] }
   const src = (file: string) => web.asWebviewUri(v.Uri.joinPath(folder, file))
   const nonce = randomBytes(18).toString('hex')
+  const editor =
+    kind === 'git'
+      ? `<link rel="stylesheet" href="${src('git-editor.css')}"><script nonce="${nonce}" src="${src('git-editor.js')}"></script>`
+      : ''
   web.html =
     '<!doctype html><html lang="' +
     displayLanguage() +
@@ -48,13 +52,17 @@ function render(web: v.Webview, root: v.Uri, kind: string) {
     web.cspSource +
     ' &apos;unsafe-inline&apos;; font-src ' +
     web.cspSource +
-    ' data:; img-src data:; script-src &apos;nonce-' +
+    ' data:; img-src data:; ' +
+    (kind === 'git' ? 'worker-src blob:; ' : '') +
+    'script-src &apos;nonce-' +
     nonce +
     '&apos;"><link rel="stylesheet" href="' +
     src('view.css') +
     '"></head><body data-view="' +
     kind +
-    '"><div id="root"></div><script nonce="' +
+    '"><div id="root"></div>' +
+    editor +
+    '<script nonce="' +
     nonce +
     '" src="' +
     src('view.js') +

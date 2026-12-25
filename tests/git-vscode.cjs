@@ -65,40 +65,17 @@ exports.run = async () => {
     const diffs = () =>
       v.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof v.TabInputTextDiff)
     assert.equal(diffs().length, 0)
-    const openDiff = async (f, hash, base, pinned, expected) => {
-      await app.scm.diff(r, f, hash, base, { pinned })
-      await wait(
-        () => diffs().some((t) => t.label.includes(expected) && t.isPreview === !pinned),
-        'native diff ' + expected,
-      )
-      const tab = diffs().find((t) => t.label.includes(expected))
-      assert.notEqual(tab.group.viewColumn, workbench.viewColumn)
-      assert.ok(workbench.visible)
-      const text = async (uri) => (await v.workspace.openTextDocument(uri)).getText().trim()
-      return [await text(tab.input.original), await text(tab.input.modified)]
+    const preview = async (f, hash, base) => {
+      const { original, modified } = await app.diffContents(r, f, hash, base)
+      assert.equal(diffs().length, 0)
+      assert.ok(workbench.active)
+      return [original.trim(), modified.trim()]
     }
     const rootCommit = await r.detail(r.state.head)
-    assert.deepEqual(
-      await openDiff(
-        rootCommit.files[0],
-        rootCommit.hash,
-        rootCommit.base,
-        false,
-        rootCommit.hash.slice(0, 8),
-      ),
-      ['', 'first'],
-    )
-    assert.equal(diffs().length, 1)
-    assert.ok(workbench.active)
+    assert.deepEqual(await preview(rootCommit.files[0], rootCommit.hash, rootCommit.base), ['', 'first'])
     await command('stage', row)
     assert.equal(r.state.files[0].area, 'index')
-    assert.deepEqual(await openDiff(r.state.files[0], '', '', false, zh ? '已暂存' : 'Staged'), [
-      'first',
-      'second',
-    ])
-    assert.equal(diffs()[0].input.modified.scheme, 'resources-git')
-    assert.equal(diffs().length, 1)
-    await v.window.tabGroups.close(diffs(), true)
+    assert.deepEqual(await preview(r.state.files[0]), ['first', 'second'])
     await report('Repo opened, webview fetched graph, native SCM resource staged')
     ctrl.scm.inputBox.value = 'from input box'
     await command('commit', ctrl.scm)
@@ -109,29 +86,17 @@ exports.run = async () => {
     )
     assert.equal(doc.getText().trim(), 'first')
     const detail = await r.detail(git('rev-parse', 'HEAD'))
-    for (const pin of [false, true])
-      assert.deepEqual(
-        await openDiff(detail.files[0], detail.hash, detail.base, pin, detail.hash.slice(0, 8)),
-        ['first', 'second'],
-      )
-    assert.equal(diffs().length, 1)
-    assert.ok(!diffs()[0].isPreview)
-    await v.window.tabGroups.close(diffs())
+    assert.deepEqual(await preview(detail.files[0], detail.hash, detail.base), ['first', 'second'])
     await report(
-      'Native staged and historical comparisons have the expected contents, double-click pins the preview',
+      'Embedded staged, initial and historical comparisons keep the repository open without diff tabs',
     )
-    // Opening a file: URI can cause VS Code's Git extension to take over
-    // the source control provider. Exercise the full-page actions after that.
     await fs.writeFile(path.join(root, 'sample.txt'), 'third\n')
     await app.refresh(r)
-    await workbench.reveal()
-    await wait(() => workbench.active, 'Git tab refocused')
-    assert.deepEqual(await openDiff(r.state.files[0], '', '', false, zh ? '工作区' : 'Working Tree'), [
-      'second',
-      'third',
-    ])
+    assert.deepEqual(await preview(r.state.files[0]), ['second', 'third'])
+    // The separate Source Control tree keeps its normal VS Code command.
+    await app.scm.diff(r, r.state.files[0])
+    await wait(() => diffs().length === 1, 'SCM diff')
     assert.equal(diffs()[0].input.modified.scheme, 'file')
-    assert.ok(workbench.active)
     const indexDoc = await v.workspace.openTextDocument(diffs()[0].input.original)
     await app.action(r, { id: 'stage', files: [r.state.files[0]] })
     assert.equal(r.state.files[0].area, 'index')

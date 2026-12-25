@@ -1,5 +1,5 @@
 import { tr } from '../../src/i18n'
-import React, { useState } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import { Split } from './parts'
 import { icon, Button, send, useMessages } from '../common'
 import type { FileChange, State } from '../../src/git/model'
@@ -9,73 +9,166 @@ export function request() {
 }
 export const act = (id: string, data: object = {}) => send('action', { id, ...data })
 type Revisions = { hash?: string; base?: string }
-export function FileActions({ change: f, hash, base }: Revisions & { change?: FileChange }) {
-  if (!f) return null
+declare const ResourcesDiff: typeof import('./editor')
+type DiffContent = { original: string; modified: string; label: string; error?: string }
+type Conflict = 'ours' | 'theirs'
+export function Diff({
+  change: f,
+  hash,
+  base,
+  clear,
+  files,
+}: Revisions & { change?: FileChange; clear: () => void; files?: FileChange[] }) {
+  const [side, setSide] = useState(!hash)
+  const [choice, setChoice] = useState<{ file: string; value: Conflict }>()
+  const [result, setResult] = useState<{ key: string; data: DiffContent }>()
+  const root = useRef<HTMLDivElement>(null)
+  const viewer = useRef<ReturnType<typeof ResourcesDiff.create> | undefined>(undefined)
+  const pending = useRef(0)
+  const [saved, refresh] = useState(0)
+  const conflictSide = f && f.area === 'conflicts' && choice?.file === f.file ? choice.value : undefined
+  const key = JSON.stringify([f?.file, f?.area, f?.kind, f?.old, hash, base, conflictSide])
+  const data = result?.key === key ? result.data : undefined
+  useMessages((m) => {
+    if (m.type === 'saved' && f?.area === 'changes' && f.file === m.file) refresh((n) => n + 1)
+    if (m.request !== pending.current || !pending.current) return
+    if (m.type === 'diff' || m.type === 'error') {
+      pending.current = 0
+      setResult({ key, data: m.type === 'diff' ? m : { ...m, error: m.message } })
+    }
+  }, false)
+  useEffect(() => {
+    if (!f) return setResult(undefined)
+    setResult((previous) => (previous?.key === key ? previous : undefined))
+    const id = request()
+    pending.current = id
+    send('diff', { request: id, change: f, hash, base, conflict: conflictSide })
+    return () => {
+      pending.current = 0
+    }
+  }, [key, files, saved])
+  const visible = !!f && !!data && !data.error && data.original !== data.modified
+  useEffect(() => {
+    if (!visible || !root.current) return
+    const current = ResourcesDiff.create(root.current, side)
+    viewer.current = current
+    return () => {
+      current.dispose()
+      viewer.current = undefined
+    }
+  }, [visible])
+  useEffect(() => {
+    if (visible && data && f) viewer.current?.show(f.file, f.old || f.file, data.original, data.modified)
+  }, [visible, data?.original, data?.modified, f?.file])
+  useEffect(() => {
+    viewer.current?.layout(side)
+  }, [side])
+  if (!f)
+    return (
+      <div className="center">
+        {icon('diff')}
+        {tr('Select a file to view its diff')}
+      </div>
+    )
+  const compare = (value: Conflict) => setChoice(conflictSide === value ? undefined : { file: f.file, value })
   const file = f.file,
     index = f.area === 'index',
     conflict = f.area === 'conflicts'
   const patch = (id: string) => send('patch', { change: f, id })
   return (
-    <div className="gbar gflow gfileActions">
-      <span className="grow" title={file}>
-        {file}
-      </span>
-      {conflict && (
-        <>
-          <button onClick={() => send('native', { change: f, conflict: 'ours' })}>{tr('Base ↔ Ours')}</button>
-          <button onClick={() => send('native', { change: f, conflict: 'theirs' })}>
-            {tr('Base ↔ Theirs')}
+    <div className="gcol gcomparison">
+      <div className="gbar gflow gfileActions">
+        {icon('file-code')}
+        <strong className="grow" title={file + (data?.label ? ' · ' + data.label : '')}>
+          {file}
+        </strong>
+        <div className="gmode">
+          <button aria-pressed={!side} onClick={() => setSide(false)}>
+            {tr('Inline')}
           </button>
-          <button onClick={() => act('useOurs', { file })}>{tr('Accept Current')}</button>
-          <button onClick={() => act('useTheirs', { file })}>{tr('Accept Incoming')}</button>
-          <button className="primary" onClick={() => act('stage', { files: [f] })}>
-            {tr('Mark Resolved')}
+          <button aria-pressed={side} onClick={() => setSide(true)}>
+            {tr('Side by Side')}
           </button>
-        </>
+        </div>
+        <Button
+          name="arrow-up"
+          title={tr('Previous Change')}
+          disabled={!visible}
+          click={() => viewer.current?.jump('previous')}
+        />
+        <Button
+          name="arrow-down"
+          title={tr('Next Change')}
+          disabled={!visible}
+          click={() => viewer.current?.jump('next')}
+        />
+        {conflict && (
+          <>
+            <button aria-pressed={conflictSide === 'ours'} onClick={() => compare('ours')}>
+              {tr('Base ↔ Ours')}
+            </button>
+            <button aria-pressed={conflictSide === 'theirs'} onClick={() => compare('theirs')}>
+              {tr('Base ↔ Theirs')}
+            </button>
+            <button onClick={() => act('useOurs', { file })}>{tr('Accept Current')}</button>
+            <button onClick={() => act('useTheirs', { file })}>{tr('Accept Incoming')}</button>
+            <button className="primary" onClick={() => act('stage', { files: [f] })}>
+              {tr('Mark Resolved')}
+            </button>
+          </>
+        )}
+        {(index || f.area === 'changes') && (f.kind === 'M' || f.kind === '?') && (
+          <>
+            <Button
+              name={index ? 'diff-removed' : 'diff-added'}
+              title={index ? tr('Unstage Hunks or Lines…') : tr('Stage Hunks or Lines…')}
+              click={() => patch(index ? 'unstage' : 'stage')}
+            />
+            {!index && f.kind === 'M' && (
+              <Button name="discard" title={tr('Discard Hunks or Lines…')} click={() => patch('discard')} />
+            )}
+          </>
+        )}
+        {f.area === 'history' && (
+          <>
+            <Button
+              name="file-code"
+              title={tr('Open Historical Version')}
+              disabled={f.kind === 'D'}
+              click={() => send('snapshot', { rev: hash, file })}
+            />
+            <Button
+              name="discard"
+              title={tr('Restore This Version')}
+              disabled={f.kind === 'D'}
+              click={() => act('restore', { file, hash })}
+            />
+          </>
+        )}
+        <Button name="history" title={tr('File History')} click={() => act('history', { file })} />
+        <Button
+          name="person"
+          title={tr('Blame')}
+          click={() =>
+            act('blame', { file: f.kind === 'D' ? f.old || file : file, hash: f.kind === 'D' ? base : hash })
+          }
+          disabled={f.kind === 'D' && !base}
+        />
+        <Button
+          name="edit"
+          title={conflict ? tr('Edit Merge Result') : tr('Edit Working Tree File')}
+          disabled={f.kind === 'D'}
+          click={() => send('edit', { file })}
+        />
+        <Button name="close" title={tr('Close Diff')} click={clear} />
+      </div>
+      {visible ? (
+        <div ref={root} className="gdiffEditor" />
+      ) : (
+        <div className="center gdiffEmpty">
+          {data?.error || (data ? tr('No text changes') : tr('Loading…'))}
+        </div>
       )}
-      {(index || f.area === 'changes') && (f.kind === 'M' || f.kind === '?') && (
-        <>
-          <Button
-            name={index ? 'diff-removed' : 'diff-added'}
-            title={index ? tr('Unstage Hunks or Lines…') : tr('Stage Hunks or Lines…')}
-            click={() => patch(index ? 'unstage' : 'stage')}
-          />
-          {!index && f.kind === 'M' && (
-            <Button name="discard" title={tr('Discard Hunks or Lines…')} click={() => patch('discard')} />
-          )}
-        </>
-      )}
-      {f.area === 'history' && (
-        <>
-          <Button
-            name="file-code"
-            title={tr('Open Historical Version')}
-            disabled={f.kind === 'D'}
-            click={() => send('snapshot', { rev: hash, file })}
-          />
-          <Button
-            name="discard"
-            title={tr('Restore This Version')}
-            disabled={f.kind === 'D'}
-            click={() => act('restore', { file, hash })}
-          />
-        </>
-      )}
-      <Button name="history" title={tr('File History')} click={() => act('history', { file })} />
-      <Button
-        name="person"
-        title={tr('Blame')}
-        click={() =>
-          act('blame', { file: f.kind === 'D' ? f.old || file : file, hash: f.kind === 'D' ? base : hash })
-        }
-        disabled={f.kind === 'D' && !base}
-      />
-      <Button
-        name="edit"
-        title={conflict ? tr('Edit Merge Result') : tr('Edit Working Tree File')}
-        disabled={f.kind === 'D'}
-        click={() => send('edit', { file })}
-      />
     </div>
   )
 }
@@ -83,13 +176,9 @@ export function FileList({
   items,
   select,
   chosen,
-  hash,
-  base,
   group,
 }: {
   items: FileChange[]
-  hash?: string
-  base?: string
   select: (f: FileChange) => void
   chosen?: FileChange
   group?: string
@@ -119,13 +208,7 @@ export function FileList({
           className={'growLine ' + (f.file === chosen?.file && f.area === chosen?.area ? 'gsel' : '')}
           title={f.old ? f.old + ' → ' + f.file : f.file}
         >
-          <button
-            className="grow"
-            onClick={(event) => {
-              select(f)
-              send('native', { change: f, hash, base, pinned: event.detail === 2 })
-            }}
-          >
+          <button className="grow" onClick={() => select(f)}>
             {icon('file')}
             <span className="grow">{f.file}</span>
           </button>
@@ -155,9 +238,10 @@ export function FileList({
   )
 }
 export function Workspace({ state, drafted }: { state: State; drafted: (s: string) => void }) {
-  const [f, choose] = useState<FileChange>(),
+  const [f, choose] = useState<FileChange | undefined>(state.files[0]),
     [draft, update] = useState(state.draft)
-  const chosen = state.files.find((x) => x.file === f?.file && x.area === f.area)
+  const chosen =
+    state.files.find((x) => x.file === f?.file && x.area === f.area) || (f ? state.files[0] : undefined)
   useMessages((m) => {
     if (m.type === 'draft') update(m.draft)
   }, false)
@@ -167,14 +251,7 @@ export function Workspace({ state, drafted }: { state: State; drafted: (s: strin
     send('draft', { draft })
   }
   return (
-    <div className="gcol">
-      {chosen ? (
-        <FileActions change={chosen} />
-      ) : (
-        <div className="gbar gfileActions">
-          {icon('diff')} {tr('Select a file to view its diff')}
-        </div>
-      )}
+    <Split id="working" start={0.25} min={180}>
       <Split id="form" start={0.69} vertical>
         <div className="gscroll">
           {['conflicts', 'changes', 'index'].map((x, i) => {
@@ -209,6 +286,7 @@ export function Workspace({ state, drafted }: { state: State; drafted: (s: strin
           </div>
         </div>
       </Split>
-    </div>
+      <Diff change={chosen} files={state.files} clear={() => choose(undefined)} />
+    </Split>
   )
 }

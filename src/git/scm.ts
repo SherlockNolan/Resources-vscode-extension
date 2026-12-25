@@ -151,50 +151,11 @@ export class SCM implements v.TextDocumentContentProvider {
     if (!entry) throw Error(tr('Reopen the historical version from the repository'))
     return entry.r.blob(entry.rev, entry.file)
   }
-  async diff(
-    r: Repository,
-    f: FileChange,
-    hash = '',
-    base = '',
-    preview?: { pinned: boolean; conflict?: 'ours' | 'theirs' },
-  ) {
-    const index = f.area === 'index',
-      history = f.area === 'history'
-    let left: v.Uri, right: v.Uri, label: string
-    if (f.area === 'conflicts') {
-      if (!r.state.files.some((x) => x.area === 'conflicts' && x.file === f.file))
-        throw Error(tr('The file has no conflicts'))
-      const stages = await r.run(['ls-files', '-u', '-z', '--', f.file], { quiet: true })
-      const available = new Set(stages.split('\0').map((entry) => entry.split('\t', 1)[0].split(' ')[2]))
-      const stage = (n: string) => this.snapshot(r, available.has(n) ? ':' + n : '', f.file)
-      left = stage(preview?.conflict ? '1' : '2')
-      right = stage(preview?.conflict === 'ours' ? '2' : '3')
-      label =
-        preview?.conflict === 'ours'
-          ? tr('Base ↔ Ours')
-          : preview?.conflict === 'theirs'
-            ? tr('Base ↔ Theirs')
-            : tr('Ours ↔ Theirs')
-    } else {
-      const from = ['A', '?'].includes(f.kind) ? '' : history ? base : index ? 'HEAD' : ':'
-      left = this.snapshot(r, from, f.old || f.file)
-      right =
-        f.kind === 'D'
-          ? this.snapshot(r, '', f.file)
-          : history || index
-            ? this.snapshot(r, history ? hash : ':', f.file)
-            : uri(r.file(f.file))
-      label = history
-        ? (base ? base.slice(0, 8) : tr('Initial Version')) + ' ↔ ' + hash.slice(0, 8)
-        : index
-          ? tr('Staged')
-          : tr('Working Tree')
-    }
-    // Keep the repository visible and let VS Code own preview reuse and the diff layout.
-    const options: v.TextDocumentShowOptions = preview
-      ? { viewColumn: v.ViewColumn.Beside, preserveFocus: !preview.pinned, preview: !preview.pinned }
-      : {}
-    await v.commands.executeCommand('vscode.diff', left, right, f.file + ' · ' + label, options)
+  async diff(r: Repository, f: FileChange) {
+    const { from, to, label } = await r.comparison(f)
+    const left = this.snapshot(r, from, f.old || f.file)
+    const right = to === undefined ? uri(r.file(f.file)) : this.snapshot(r, to, f.file)
+    await v.commands.executeCommand('vscode.diff', left, right, f.file + ' · ' + label)
   }
 }
 export type Node = { host: string; loc?: Location; pin?: boolean }

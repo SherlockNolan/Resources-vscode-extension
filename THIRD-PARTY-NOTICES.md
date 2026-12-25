@@ -2,6 +2,10 @@
 
 Resources is a personal VS Code extension. The following components retain their respective licenses and notices.
 
+## Monaco Editor
+
+The embedded Git diff uses [Monaco Editor](https://github.com/microsoft/monaco-editor) 0.58.0, copyright Microsoft Corporation, under the MIT license. The VSIX includes the original license in `dist/monaco-LICENSE` and dependency notices in `dist/monaco-ThirdPartyNotices.txt`.
+
 ## Argus 0.9.2
 
 The Windows helper uses [argus-core, argus-service and the Windows runtime build support](https://github.com/Ray-lea/Argus/tree/44461ebd2980238940e4406cdfa9691e69db6ed2) by the Argus contributors under [AGPL-3.0-or-later](licenses/Argus-AGPL-3.0.txt). Resources preserves per-adapter GPU memory in the process snapshot and adds a stdio adapter. The VSIX includes the corresponding modified source, build instructions and upstream dependency notices in `dist/resources-monitor-source.tar.gz`. The helper uses an already authorized Argus sensor service when enabled. It installs no drivers or services.

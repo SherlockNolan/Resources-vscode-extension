@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { send, Button, icon, useMessages } from '../common'
 import { graph, type Ref, type Commit, type State, type Step, type FileChange } from '../../src/git/model'
 import { remember, Split, ErrorBar } from './parts'
-import { act, request, FileList, FileActions, Workspace } from './diff'
+import { act, request, FileList, Diff, Workspace } from './diff'
 const groups = [
   ['branch', 'Local Branches', 'git-branch'],
   ['remote', 'Remote Branches', 'cloud'],
@@ -142,7 +142,7 @@ function History({
       }
     } else if (m.request === details.current && m.type === 'detail') {
       show(m.detail)
-      choose(undefined)
+      choose(m.detail.files[0])
     }
   }, false)
   function pick(hash: string, e?: React.MouseEvent) {
@@ -286,11 +286,7 @@ function History({
                 {icon('ellipsis')}
               </button>
             </div>
-            <div className="gcol gchanged">
-              <div className="gbar">
-                <span>{tr('Changed Files ({0})', detail.files.length)}</span>
-                <FileActions change={f} hash={detail.hash} base={detail.base} />
-              </div>
+            <Split id="changedFiles" start={0.26} min={135}>
               <div className="gscroll">
                 <details className="gdetails">
                   <summary>{detail.author}</summary>
@@ -298,15 +294,11 @@ function History({
                   <p>{detail.body}</p>
                   <code>{detail.hash}</code>
                 </details>
-                <FileList
-                  items={detail.files}
-                  select={choose}
-                  chosen={f}
-                  hash={detail.hash}
-                  base={detail.base}
-                />
+                <div className="gbar">{tr('Changed Files ({0})', detail.files.length)}</div>
+                <FileList items={detail.files} select={choose} chosen={f} />
               </div>
-            </div>
+              <Diff change={f} hash={detail.hash} base={detail.base} clear={() => choose(undefined)} />
+            </Split>
           </>
         )}
       </div>

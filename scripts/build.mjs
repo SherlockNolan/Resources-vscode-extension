@@ -21,6 +21,30 @@ await vite({
   },
   define: { 'process.env.NODE_ENV': JSON.stringify('production') },
 })
+// Only the Git workbench loads Monaco. Bundle the worker locally because webviews
+// cannot start a worker directly from a vscode-resource URL.
+const worker = await build({
+  entryPoints: ['monaco-editor/editor/editor.worker.js'],
+  bundle: true,
+  minify: true,
+  write: false,
+  format: 'iife',
+  legalComments: 'none',
+})
+await build({
+  entryPoints: ['webviews/git/editor.ts'],
+  outfile: 'dist/git-editor.js',
+  globalName: 'ResourcesDiff',
+  format: 'iife',
+  bundle: true,
+  minify: true,
+  legalComments: 'eof',
+  loader: { '.ttf': 'dataurl' },
+  define: { __MONACO_WORKER__: JSON.stringify(worker.outputFiles[0].text) },
+})
+for (const name of ['LICENSE', 'ThirdPartyNotices.txt']) {
+  await copyFile('node_modules/monaco-editor/' + name, 'dist/monaco-' + name)
+}
 await build({
   entryPoints: ['src/extension.ts'],
   outfile: 'dist/extension.js',

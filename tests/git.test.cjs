@@ -141,6 +141,14 @@ test('conflict stages, merge graph, linked worktree, stash, reword, squash, rese
   await assert.rejects(repo.run(['merge', 'side'], { write: true }))
   await repo.refresh()
   assert.equal(repo.state.files[0].area, 'conflicts')
+  for (const [side, left, right] of [
+    [undefined, ':2', ':3'],
+    ['ours', ':1', ':2'],
+    ['theirs', ':1', ':3'],
+  ]) {
+    const revisions = await repo.comparison(repo.state.files[0], '', '', side)
+    assert.deepEqual([revisions.from, revisions.to], [left, right])
+  }
   for (const [i, expected] of ['base', 'ours', 'other'].entries())
     assert.equal((await repo.blob(':' + (i + 1), file)).trim(), expected)
   await commit('resolve')
