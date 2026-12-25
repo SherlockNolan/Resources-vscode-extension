@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0
+
 - Monitor 新增手动开启的本机 Windows / Linux 监控与远程 Windows SSH 监控。Windows 复用 Argus 0.9.2 采集库与兼容的传感器服务。远程首次上传采集器需确认。
 - 进程页新增应用分组与进程树，Windows 支持按显卡查看进程、独立和共享显存以及经确认的单进程结束操作。
 
