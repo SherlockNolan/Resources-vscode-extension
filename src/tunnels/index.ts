@@ -1,0 +1,161 @@
+import * as v from 'vscode'
+import { tr } from '../i18n'
+import type { Connections } from '../core/connections'
+import { message, sshExe } from '../core/ssh'
+import { confirm } from '../operations'
+import { Tunnels } from './manager'
+import { localAddress, targetAddress, type Snapshot } from './types'
+
+const viewId = 'personalResources.tunnels'
+type Focus = { host: string; add: boolean }
+
+export class TunnelPanel implements v.WebviewViewProvider {
+  readonly tunnels: Tunnels
+  private view?: v.WebviewView
+  private ready = false
+  private focus?: Focus
+  private status = v.window.createStatusBarItem('resources.tunnels', v.StatusBarAlignment.Right, 38)
+  constructor(
+    private ctx: v.ExtensionContext,
+    private sessions: Connections,
+    private render: (web: v.Webview, root: v.Uri, kind: string) => void,
+    private countsChanged: () => void,
+  ) {
+    this.tunnels = new Tunnels(
+      ctx.globalState,
+      sshExe,
+      (host) => sessions.all.get(host),
+      () => this.changed(),
+    )
+    this.status.name = tr('SSH Tunnels')
+    this.status.command = 'personalResources.forward'
+    ctx.subscriptions.push(
+      this.status,
+      this.tunnels,
+      sessions.onChange(() => this.tunnels.sync()),
+      v.window.registerWebviewViewProvider(viewId, this, {
+        webviewOptions: { retainContextWhenHidden: true },
+      }),
+    )
+  }
+  async show(host = '', add = false) {
+    this.focus = { host, add }
+    await v.commands.executeCommand(viewId + '.focus')
+    this.publish()
+  }
+  resolveWebviewView(view: v.WebviewView) {
+    this.view = view
+    this.ready = false
+    const received = view.webview.onDidReceiveMessage(async (m) => {
+      try {
+        await this.handle(view.webview, m)
+      } catch (e) {
+        void view.webview.postMessage({ type: 'error', message: message(e), request: m.request })
+      }
+    })
+    const visible = view.onDidChangeVisibility(() => this.publish())
+    view.onDidDispose(() => {
+      if (this.view === view) this.view = undefined
+      received.dispose()
+      visible.dispose()
+    })
+    this.render(view.webview, this.ctx.extensionUri, 'tunnels')
+  }
+  private snapshot(): Snapshot {
+    const tunnels = this.tunnels.list()
+    const hosts = new Set([...this.sessions.aliases, ...tunnels.map((r) => r.host)])
+    const servers = Array.from(hosts, (host) => {
+      const session = this.sessions.all.get(host)
+      return {
+        host,
+        online: !!session?.online,
+        connecting: session?.state === 'Connecting',
+        configured: this.sessions.aliases.includes(host),
+      }
+    })
+    return { servers, tunnels }
+  }
+  private publish() {
+    if (!this.ready || !this.view?.visible) return
+    void this.view.webview.postMessage({ type: 'tunnels', data: this.snapshot(), focus: this.focus })
+    this.focus = undefined
+  }
+  private changed() {
+    const rows = this.tunnels.list()
+    const active = this.tunnels.count()
+    const failures = rows.filter((r) => r.error)
+    if (active || failures.length) {
+      this.status.text =
+        (failures.length ? '$(warning) ' : '$(radio-tower) ') +
+        (active === 1 ? tr('1 Tunnel') : tr('{0} Tunnels', active))
+      this.status.tooltip = [
+        tr('SSH Tunnels'),
+        ...rows
+          .filter((r) => r.phase !== 'Stopped')
+          .map(
+            (r) => r.host + ' · ' + targetAddress(r) + ' · ' + tr(r.phase) + (r.error ? ' · ' + r.error : ''),
+          ),
+      ].join('\n')
+      this.status.show()
+    } else this.status.hide()
+    this.publish()
+    this.countsChanged()
+  }
+  private async handle(web: v.Webview, m: any) {
+    const { id, type, request } = m
+    switch (type) {
+      case 'ready':
+        this.ready = true
+        this.publish()
+        return
+      case 'refresh':
+        await this.sessions.load()
+        return
+      case 'config':
+        return v.commands.executeCommand('personalResources.config')
+      case 'connect':
+        if (typeof m.host === 'string' && this.sessions.aliases.includes(m.host))
+          await this.sessions.connect(m.host)
+        return
+      case 'preview': {
+        const old = id ? this.tunnels.get(id) : undefined
+        const port = old?.close && old.port === m.port ? old.port : await this.tunnels.preview(m.port)
+        return web.postMessage({ type, request, port })
+      }
+      case 'save': {
+        const saved = await this.tunnels.save(m.draft, id, m.start === true)
+        return web.postMessage({ type: 'saved', request, id: saved })
+      }
+      case 'rename':
+        return this.tunnels.rename(id, m.name)
+      case 'delete': {
+        const r = this.tunnels.get(id).rule
+        if (
+          await confirm(
+            tr('Delete this SSH tunnel?'),
+            r.host + ' · ' + targetAddress(r) + ' · ' + r.name,
+            tr('Delete Rule'),
+          )
+        )
+          await this.tunnels.run(id, type)
+        return
+      }
+      case 'stop':
+      case 'start':
+      case 'restart':
+        if (type !== 'stop') this.sessions.get(this.tunnels.get(id).rule.host)
+        return this.tunnels.run(id, type)
+      case 'copy':
+      case 'open': {
+        const r = this.tunnels.get(id)
+        if (!r.port || r.phase !== 'Running') return
+        const address = localAddress(r.port)
+        if (type === 'copy') {
+          await v.env.clipboard.writeText(address)
+          v.window.setStatusBarMessage(tr('Copied {0}', address), 2000)
+        } else await v.env.openExternal(v.Uri.parse('http://' + address))
+        return
+      }
+    }
+  }
+}

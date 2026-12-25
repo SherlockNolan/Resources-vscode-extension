@@ -249,7 +249,7 @@ export function Monitor() {
       <div className="row monitorTools">
         {tool('files', 'files', tr('Browse Files'))}
         {tool('terminal', 'terminal', tr('SSH Terminal'))}
-        {tool('forward', 'plug', tr('Port Forwarding'))}
+        {tool('forward', 'radio-tower', tr('SSH Tunnels'), page.tunnels ? String(page.tunnels) : undefined)}
         {tool(
           'services',
           'server-process',

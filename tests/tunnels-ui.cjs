@@ -1,0 +1,170 @@
+const { chromium } = require('playwright-core')
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const fs = require('node:fs/promises')
+const target = path.resolve('.test-output')
+const servers = ['Mu-Baidu-zy', 'Mole-Tailscale', 'FINS-4090', 'Offline-only'].map((host, i) => ({
+  host,
+  online: i < 2,
+  connecting: false,
+  configured: true,
+}))
+const tunnels = [
+  ['Jupyter', 0, 8888, 8888, 'Running'],
+  ['TensorBoard', 0, 6006, 6006, 'Running'],
+  ['Jupyter', 1, 8888, 8889, 'Running'],
+  ['WebUI', 1, 7860, 7860, 'Failed'],
+  ['Docs', 2, 8080, 9000, 'Stopped'],
+].map(([name, s, remote, local, phase], i) => ({
+  id: String(i),
+  host: servers[s].host,
+  name,
+  remote,
+  local,
+  phase,
+  port: phase === 'Running' ? local : undefined,
+  target: '127.0.0.1',
+  error: phase === 'Failed' ? 'Address already in use' : undefined,
+}))
+async function test() {
+  await fs.mkdir(target, { recursive: true })
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    headless: true,
+  })
+  const errors = []
+  try {
+    for (const zh of [false, true]) {
+      const lang = zh ? 'zh-cn' : 'en'
+      const label = (en, cn) => (zh ? cn : en)
+      const page = await browser.newPage({
+        locale: zh ? 'en-US' : 'zh-CN',
+        viewport: { width: 992, height: 376 },
+      })
+      page.setDefaultTimeout(3500)
+      page.on('pageerror', (err) => errors.push(err.message))
+      await page.setContent(
+        '<html lang="' + lang + '"><body data-view="tunnels"><div id="root"></div></body></html>',
+      )
+      await page.evaluate((zh) => {
+        const theme = {
+          foreground: ['#ccc', '#333'],
+          descriptionForeground: ['#a1a1a1', '#646464'],
+          'editor-background': ['#1f1f1f', '#fff'],
+          'panel-background': ['#181818', '#fff'],
+          'panel-border': ['#353535', '#ddd'],
+          'input-background': ['#303030', '#f1f1f1'],
+          'dropdown-background': ['#313131', '#f3f3f3'],
+          focusBorder: ['#007acc', '#007acc'],
+          'menu-background': ['#252525', '#fafafa'],
+          'textLink-foreground': ['#4daafc', '#006ab1'],
+          'button-background': ['#0078d4', '#0078d4'],
+          'button-foreground': ['#fff', '#fff'],
+          'list-activeSelectionBackground': ['#094771', '#0078d4'],
+          'charts-green': ['#71c891', '#27833d'],
+          errorForeground: ['#f48771', '#b01020'],
+        }
+        for (const [key, pair] of Object.entries(theme))
+          document.body.style.setProperty('--vscode-' + key, pair[Number(zh)])
+        document.body.style.background = 'var(--vscode-panel-background)'
+        window.calls = []
+        window.acquireVsCodeApi = () => ({
+          getState: () => ({}),
+          setState: (v) => (window.state = v),
+          postMessage: (m) => {
+            window.calls.push(m)
+            if (m.type === 'preview') window.postMessage({ ...m, port: m.port === 8888 ? 8890 : m.port }, '*')
+          },
+        })
+      }, zh)
+      await page.addStyleTag({ path: 'dist/view.css' })
+      await page.addScriptTag({ path: 'dist/view.js' })
+      const send = (m) => page.evaluate((m) => window.postMessage(m, '*'), m)
+      const snapshot = (focus) => send({ type: 'tunnels', data: { servers, tunnels }, focus })
+      const get = (en, cn) => page.getByText(label(en, cn), { exact: true })
+      const last = async (type) => page.evaluate((t) => window.calls.filter((m) => m.type === t).at(-1), type)
+      const snap = (name) =>
+        page.screenshot({ path: path.join(target, 'tunnels-' + name + '-' + lang + '.png') })
+      await page.waitForFunction(() => window.calls.some((m) => m.type === 'ready'))
+      await snapshot()
+      const rows = page.locator('.tn-row')
+      await rows.last().waitFor()
+      assert.equal(await rows.count(), 5)
+      assert.equal(await last('connect'), undefined)
+      assert.equal(await last('start'), undefined)
+      await snap('list')
+      await rows.first().getByText('127.0.0.1:8888').click()
+      assert.equal((await last('open')).id, '0')
+      await rows.nth(2).getByTitle(label('Copy Address', '复制地址')).click()
+      assert.equal((await last('copy')).id, '2')
+      await rows.first().getByTitle(label('Stop', '停止')).click()
+      assert.equal((await last('stop')).id, '0')
+      await rows.nth(3).getByTitle('Address already in use').click()
+      await page.getByRole('alert').waitFor()
+      await page.keyboard.press('Escape')
+      await rows.nth(2).click({ button: 'right' })
+      await get('Restart', '重启').click()
+      assert.equal((await last('restart')).id, '2')
+      await rows.first().getByTitle(label('Tunnel Actions', '隧道操作')).click()
+      await get('Edit Rule', '编辑规则').click()
+      assert.equal(await page.locator('.tn-server select').inputValue(), servers[0].host)
+      await get('Cancel', '取消').click()
+      await rows.nth(1).locator('.tn-ruleName').dblclick()
+      const input = page.locator('.tn-ruleName input')
+      await input.fill('Training')
+      await input.press('Enter')
+      assert.equal((await last('rename')).name, 'Training')
+      const divider = await page.locator('.tn-resize').first().boundingBox()
+      await page.mouse.move(divider.x + 3, divider.y + 4)
+      await page.mouse.down()
+      await page.mouse.move(divider.x + 38, divider.y + 4)
+      await page.mouse.up()
+      await page.waitForFunction(() => window.state.widths[0] > 165)
+      await page.locator('.tn-search input').fill('6006')
+      assert.equal(await rows.count(), 1)
+      await snapshot({ host: servers[1].host, add: true })
+      const form = page.locator('.tn-form')
+      await form.waitFor()
+      assert.equal(await rows.count(), 2)
+      const remote = form.getByLabel(label('Remote Port', '远程端口'))
+      await remote.fill('8888')
+      await form.getByText('127.0.0.1:8890', { exact: false }).waitFor()
+      await snap('form')
+      const local = form.getByLabel(label('Local Port', '本地端口'))
+      await local.fill('8888')
+      assert.ok(await get('Forward Port', '开始转发').isDisabled())
+      await get('Use 8890', '使用 8890').click()
+      assert.equal(await local.inputValue(), '8890')
+      await local.fill('')
+      await remote.press('Enter')
+      const call = await last('save')
+      assert.deepEqual(call.draft, {
+        host: servers[1].host,
+        remote: 8888,
+        local: 0,
+        target: '127.0.0.1',
+        name: '',
+      })
+      assert.equal(call.start, true)
+      await send({ type: 'saved', request: call.request, id: 'new' })
+      await form.waitFor({ state: 'hidden' })
+      await snapshot({ host: servers[2].host })
+      await page.locator('.tn-heading').getByTitle(label('Connect', '连接')).waitFor()
+      assert.equal(await last('connect'), undefined)
+      await page.locator('.tn-heading').getByTitle(label('Connect', '连接')).click()
+      assert.equal((await last('connect')).host, servers[2].host)
+      await snapshot({ host: '' })
+      await page.setViewportSize({ width: 520, height: 265 })
+      await snap('narrow')
+      await page.close()
+      console.log('SSH Tunnels UI ' + lang + ' OK')
+    }
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+}
+test().catch((e) => {
+  console.error(e)
+  process.exitCode = 1
+})

@@ -15,6 +15,7 @@ import { AddressBar } from './files/address'
 import { Operations } from './operations'
 import type { Action, Location, TransferInfo, MonitorPage, FilePage } from './types'
 import { Git } from './git'
+import { TunnelPanel } from './tunnels'
 const id = 'personalResources.'
 const localHome = { host: '', path: homedir() }
 type View = v.WebviewPanel | v.WebviewView
@@ -95,6 +96,9 @@ export async function activate(ctx: v.ExtensionContext) {
   const tasksView = v.window.createTreeView(id + 'tasks', { treeDataProvider: new TaskTree(transfers) })
   const provider = new RemoteFiles(storage, () => sessions.online().map((s) => s.host), refresh)
   const ops = new Operations(sessions, ctx)
+  const tunnelPanel = new TunnelPanel(ctx, sessions, render, () => {
+    for (const board of boards) send(board)
+  })
   const git = new Git(ctx, sessions, storage, provider, ops, render, refresh)
   const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh)
   const status = v.window.createStatusBarItem(v.StatusBarAlignment.Right, 40)
@@ -328,6 +332,7 @@ export async function activate(ctx: v.ExtensionContext) {
     board.lastSent = history.at(-1)?.t
     const page: MonitorPage = {
       host: board.host,
+      tunnels: tunnelPanel.tunnels.count(board.host),
       hosts: sessions.list(),
       model: s?.model,
       points,
@@ -439,10 +444,12 @@ export async function activate(ctx: v.ExtensionContext) {
             case 'pause':
               session.toggle()
               break
+            case 'forward':
+              await tunnelPanel.show(session.host)
+              break
             case 'services':
             case 'cron':
-            case 'forward':
-              await ops[m.type as 'services' | 'cron' | 'forward'](session)
+              await ops[m.type as 'services' | 'cron'](session)
               break
             case 'terminal':
               ops.terminal({ host: session.host, path: session.home })
@@ -530,7 +537,9 @@ export async function activate(ctx: v.ExtensionContext) {
     refresh()
   })
   register('batch', () => ops.batch())
-  for (const name of ['cron', 'services', 'forward', 'pause'] as const)
+  register('forward', (arg?: Item | string) => tunnelPanel.show(selectHost(arg)))
+  register('addForward', (arg?: Item | string) => tunnelPanel.show(selectHost(arg), true))
+  for (const name of ['cron', 'services', 'pause'] as const)
     register(name, async (arg?: Item) => {
       const s = await current(arg)
       if (s) return name === 'pause' ? s.toggle() : ops[name](s)

@@ -4,6 +4,7 @@ import '@vscode/codicons/dist/codicon.css'
 import './style.css'
 import { Browser } from './browser'
 import { Monitor } from './monitor'
+import { TunnelsPage } from './tunnels'
 import { Workbench } from './git/workbench'
 import { Activities, AccountsPage } from './git/parts'
 const kind = document.body.dataset.view
@@ -16,6 +17,8 @@ createRoot(document.getElementById('root')!).render(
     <AccountsPage />
   ) : kind === 'files' ? (
     <Browser />
+  ) : kind === 'tunnels' ? (
+    <TunnelsPage />
   ) : (
     <Monitor />
   ),

@@ -153,6 +153,7 @@ export interface Details {
   ss?: boolean
 }
 export interface MonitorPage {
+  tunnels?: number
   host: string
   hosts: HostInfo[]
   model?: Model

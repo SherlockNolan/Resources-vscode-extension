@@ -2,7 +2,6 @@ import { tr } from './i18n'
 import * as v from 'vscode'
 import path from 'node:path'
 import { homedir } from 'node:os'
-import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { Session, sshExe, message, configPath } from './core/ssh'
 import { Connections, safely } from './core/connections'
@@ -16,7 +15,6 @@ export async function confirm(title: string, detail: string, accept = tr('Confir
   return (await v.window.showWarningMessage(title, { modal: true, detail }, accept)) === accept
 }
 export class Operations {
-  private forwards = new Map<string, v.Disposable>()
   private output = v.window.createOutputChannel(tr('Resources · Commands'))
   constructor(
     private connections: Connections,
@@ -131,81 +129,6 @@ export class Operations {
         )
       },
     )
-  }
-  async forward(session: Session) {
-    const key = 'routes.' + session.host
-    const rules = this.ctx.globalState.get<string[]>(key, [])
-    const pick = await v.window.showQuickPick(
-      [
-        { label: tr('$(add) Add Local Port Forward'), value: '' },
-        ...rules.map((value) => ({
-          label: value,
-          description: this.forwards.has(session.host + '/' + value) ? tr('Running') : tr('Stopped'),
-          value,
-        })),
-      ],
-      { title: session.host + tr(' · Port Forwarding') },
-    )
-    if (!pick) return
-    let rule = pick.value
-    if (!rule) {
-      const value = await v.window.showInputBox({
-        title: tr('Local port:remote host:remote port'),
-        value: '8888:127.0.0.1:8888',
-        validateInput: (s) => {
-          const parts = s.split(':')
-          return /^\d{1,5}:[\w.-]+:\d{1,5}$/.test(s) &&
-            [parts[0], parts[2]].every((n) => Number(n) > 0 && Number(n) <= 65535)
-            ? null
-            : tr('Check the host and port numbers')
-        },
-      })
-      if (!value) return
-      rule = value
-      if (!rules.includes(rule)) await this.ctx.globalState.update(key, [...rules, rule])
-    }
-    const id = session.host + '/' + rule
-    const old = this.forwards.get(id)
-    const action = pick.value
-      ? await v.window.showQuickPick([old ? tr('Stop') : tr('Start'), tr('Delete Rule')], { title: rule })
-      : tr('Start')
-    if (!action) return
-    if (action !== tr('Start')) {
-      old?.dispose()
-      if (action === tr('Delete Rule'))
-        await this.ctx.globalState.update(
-          key,
-          rules.filter((r) => r !== rule),
-        )
-      return
-    }
-    if (old || !session.online) return
-    const proc = spawn(
-      sshExe,
-      session.args('-NT', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', '127.0.0.1:' + rule),
-      { windowsHide: true },
-    )
-    let diagnostic = ''
-    proc.stderr.on('data', (data) => {
-      diagnostic = (diagnostic + data).slice(-1200)
-    })
-    const handle = new v.Disposable(() => {
-      proc.kill()
-      session.children.delete(handle)
-      this.forwards.delete(id)
-    })
-    this.forwards.set(id, handle)
-    session.children.add(handle)
-    proc.on('error', (error) => {
-      handle.dispose()
-      void v.window.showErrorMessage(message(error))
-    })
-    proc.once('close', (code) => {
-      if (this.forwards.get(id) !== handle) return
-      handle.dispose()
-      if (code !== 0) void v.window.showErrorMessage(tr('Port forward exited · ') + (diagnostic || rule))
-    })
-    void v.window.showInformationMessage(tr('Forwarding 127.0.0.1:') + rule)
   }
   async services(session: Session) {
     await session.detectCapabilities()

@@ -276,6 +276,7 @@ async function test() {
           },
         }))
         const sample = {
+          tunnels: 2,
           host: hosts[0].host,
           hosts,
           points,
@@ -285,6 +286,10 @@ async function test() {
         }
         const frame = () => send({ type: 'monitor', page: sample })
         await frame()
+        const tunnels = page.getByTitle(label('SSH Tunnels', 'SSH 隧道'))
+        await tunnels.click()
+        assert.equal(await tunnels.innerText(), '2')
+        assert.equal(await page.evaluate(() => window.calls.find((m) => m.type === 'forward').host), 'demo-1')
         await page.getByText(label('Storage', '存储空间'), { exact: true }).waitFor()
         assert.equal(await page.locator('.sections button').count(), 2)
         assert.equal(await page.locator('.sections button').filter({ hasText: 'GPU' }).count(), 0)

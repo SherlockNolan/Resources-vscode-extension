@@ -42,6 +42,11 @@
       ],
       "panel": [
         {
+          "id": "personalResources-tunnelPanel",
+          "title": "%tunnels.title%",
+          "icon": "resources/tunnels.svg"
+        },
+        {
           "id": "personalResources-gitPanel",
           "title": "%gitPanel.title%",
           "icon": "resources/git.svg"
@@ -66,6 +71,13 @@
           "name": "%monitor.name%",
           "type": "webview",
           "icon": "resources/monitor.svg"
+        }
+      ],
+      "personalResources-tunnelPanel": [
+        {
+          "id": "personalResources.tunnels",
+          "name": "%tunnels.title%",
+          "type": "webview"
         }
       ],
       "personalResources-gitPanel": [
@@ -209,6 +221,12 @@
         "title": "%hidden.title%",
         "category": "Resources",
         "icon": "$(eye)"
+      },
+      {
+        "command": "personalResources.addForward",
+        "title": "%addForward.title%",
+        "category": "Resources",
+        "icon": "$(add)"
       },
       {
         "command": "personalResources.forward",
@@ -550,9 +568,14 @@
           "group": "inline@1"
         },
         {
-          "command": "personalResources.disconnect",
+          "command": "personalResources.forward",
           "when": "view == personalResources.files && viewItem == connected",
           "group": "inline@2"
+        },
+        {
+          "command": "personalResources.disconnect",
+          "when": "view == personalResources.files && viewItem == connected",
+          "group": "inline@3"
         },
         {
           "command": "personalResources.monitor",
@@ -575,9 +598,14 @@
           "group": "1_server@3"
         },
         {
-          "command": "personalResources.forward",
+          "command": "personalResources.addForward",
           "when": "view == personalResources.files && viewItem == connected",
           "group": "1_server@4"
+        },
+        {
+          "command": "personalResources.forward",
+          "when": "view == personalResources.files && (viewItem == connected || viewItem == host)",
+          "group": "1_server@4.5"
         },
         {
           "command": "personalResources.services",
@@ -1122,7 +1150,7 @@
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 tests/*.test.cjs",
-    "test:ui": "node tests/webviews.cjs && node tests/git-ui.cjs",
+    "test:ui": "node tests/webviews.cjs && node tests/git-ui.cjs && node tests/tunnels-ui.cjs",
     "package": "pnpm run build && node scripts/package.mjs",
     "test:git-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1"
   },
