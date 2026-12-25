@@ -1,41 +1,51 @@
 import { tr } from '../src/i18n'
 import React, { useState, useMemo, useEffect } from 'react'
-import { Button, icon, persist, saved, send, useMessages } from './common'
+import { Button, icon, persist, saved, send, size, useMessages } from './common'
+import { processEntries, type ProcessView, type ProcessSort as Sort } from '../src/core/processViews'
 import { Overview } from './cards'
 import type { MonitorPage, ProcessRow } from '../src/types'
 
 const pct = (n?: number | null) => (n == null ? '—' : Math.round(n * 10) / 10 + '%')
-type Sort = 'cpu' | 'mem' | 'vram' | 'pid'
 function Processes({ rows, gpu, clear }: { rows: ProcessRow[]; gpu?: number; clear: () => void }) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('vram')
   const [limit, setLimit] = useState(60)
   const [gpuOnly, setGpuOnly] = useState(false)
+  const [mode, setMode] = useState<ProcessView>('list')
+  const [toggled, setToggled] = useState(new Set<string>())
+  const windows = rows.some((r) => r.gpu != null)
   const list = useMemo(
     () =>
-      rows
-        .filter((r) => {
-          if ((gpu != null && !r.gpus.some((g) => g.idx === gpu)) || (gpuOnly && !r.gpus.length)) return false
-          const index = [
-            r.user,
-            r.pid,
-            r.name,
-            r.cmd,
-            r.session?.name,
-            r.driverOnly ? tr('Host') : '',
-            ...r.gpus.map((g) => 'gpu' + g.idx + ' #' + g.idx),
-          ]
-            .join(' ')
-            .toLocaleLowerCase()
-          return query
-            .trim()
-            .toLocaleLowerCase()
-            .split(/\s+/)
-            .every((part) => index.includes(part))
-        })
-        .sort((a, b) => (b[sort] ?? -1) - (a[sort] ?? -1) || (b.cpu || 0) - (a.cpu || 0)),
-    [rows, query, gpu, sort, gpuOnly],
+      rows.filter((r) => {
+        if ((gpu != null && !r.gpus.some((g) => g.idx === gpu)) || (gpuOnly && !r.gpus.length)) return false
+        const index = [
+          r.user,
+          r.pid,
+          r.name,
+          r.path,
+          r.cmd,
+          r.session?.name,
+          r.driverOnly ? tr('Host') : '',
+          ...r.gpus.map((g) => 'gpu' + g.idx + ' #' + g.idx),
+        ]
+          .join(' ')
+          .toLocaleLowerCase()
+        return query
+          .trim()
+          .toLocaleLowerCase()
+          .split(/\s+/)
+          .every((part) => index.includes(part))
+      }),
+    [rows, query, gpu, gpuOnly],
   )
+  const entries = useMemo(() => processEntries(list, mode, sort, toggled), [list, mode, sort, toggled])
+  const toggle = (key: string) =>
+    setToggled((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   return (
     <section className="processes">
       <div className="row sectionTitle">
@@ -58,6 +68,23 @@ function Processes({ rows, gpu, clear }: { rows: ProcessRow[]; gpu?: number; cle
         />
       </div>
       <div className="row filters">
+        {(['apps', 'tree', 'list'] as const).map((view) => (
+          <button
+            key={view}
+            className={view === mode ? 'active' : ''}
+            aria-pressed={view === mode}
+            onClick={() => {
+              setMode(view)
+              setToggled(new Set())
+              setLimit(60)
+            }}
+          >
+            {icon(view === 'apps' ? 'symbol-module' : view === 'tree' ? 'list-tree' : 'list-flat')}
+            {view === 'apps' ? tr('Apps') : view === 'tree' ? tr('Tree') : tr('List')}
+          </button>
+        ))}
+      </div>
+      <div className="row filters">
         <input
           className="grow"
           aria-label={tr('Filter processes')}
@@ -76,14 +103,26 @@ function Processes({ rows, gpu, clear }: { rows: ProcessRow[]; gpu?: number; cle
           <option value="vram">{tr('VRAM ↓')}</option>
           <option value="cpu">CPU ↓</option>
           <option value="mem">{tr('Memory ↓')}</option>
+          {windows && <option value="gpu">GPU ↓</option>}
+          {windows && <option value="read">{tr('Read')} ↓</option>}
+          {windows && <option value="write">{tr('Write')} ↓</option>}
           <option value="pid">PID ↓</option>
         </select>
       </div>
-      {list.slice(0, limit).map((r) => (
-        <article key={r.processKey || 'driver' + r.pid} className="proc">
+      {entries.slice(0, limit).map(({ row: r, depth, key, group, branch }) => (
+        <article key={key} className="proc" style={{ paddingInlineStart: 3 + Math.min(8, depth) * 12 }}>
           <div className="row">
-            <span className="pid">{r.pid}</span>
-            <strong className="grow" title={r.cmd}>
+            {branch && (
+              <button
+                aria-expanded={group ? toggled.has(key) : !toggled.has(key)}
+                title={tr('Expand or collapse')}
+                onClick={() => toggle(key)}
+              >
+                {icon((group ? toggled.has(key) : !toggled.has(key)) ? 'chevron-down' : 'chevron-right')}
+              </button>
+            )}
+            <span className="pid">{group ? '× ' + group : r.pid}</span>
+            <strong className="grow" title={r.path || r.cmd}>
               {r.driverOnly ? tr('Host process') : r.name || r.cmd || '—'}
             </strong>
             <small>{r.user}</small>
@@ -103,15 +142,28 @@ function Processes({ rows, gpu, clear }: { rows: ProcessRow[]; gpu?: number; cle
             )}
           </div>
           <div className="usage">
-            {r.gpus.map((g) => (
-              <span key={g.idx}>
-                GPU {g.idx} · {g.vramStr}
-              </span>
-            ))}
+            {r.gpus
+              .filter((g) => gpu == null || g.idx === gpu)
+              .map((g) => (
+                <span key={g.idx}>
+                  GPU {g.idx} · {g.vramStr} {g.engine && g.engine + ' ' + pct(g.util)}
+                </span>
+              ))}
             {!r.driverOnly && (
               <>
-                CPU {pct(r.cpu)}
-                {tr('Memory')} {r.memStr || '—'}
+                CPU {pct(r.cpu)} · {tr('Memory')} {r.memStr || size(r.mem)}
+                {group && r.vram > 0 && (
+                  <>
+                    {' '}
+                    · {tr('VRAM')} {size(r.vram * 1024 ** 2)}
+                  </>
+                )}
+                {r.read != null && r.write != null && (
+                  <>
+                    {' '}
+                    · ↓ {size(r.read)}/s ↑ {size(r.write)}/s
+                  </>
+                )}
               </>
             )}
           </div>
@@ -123,16 +175,16 @@ function Processes({ rows, gpu, clear }: { rows: ProcessRow[]; gpu?: number; cle
         </article>
       ))}
       {!list.length && <p>{tr('No matching processes')}</p>}
-      {limit < list.length && (
+      {limit < entries.length && (
         <button className="more" onClick={() => setLimit(limit + 100)}>
-          {tr('Show more ({0} left)', list.length - limit)}
+          {tr('Show more ({0} left)', entries.length - limit)}
         </button>
       )}
     </section>
   )
 }
 export function Monitor() {
-  const [page, setPage] = useState<MonitorPage>({ host: '', hosts: [] })
+  const [page, setPage] = useState<MonitorPage>({ hosts: [] })
   const [filter, setFilter] = useState('')
   const [picking, setPicking] = useState(false)
   const [section, setSection] = useState<'all' | 'process'>('all')
@@ -149,6 +201,8 @@ export function Monitor() {
   })
   const { host, model, details: d = {}, hosts } = page
   const current = hosts.find((h) => h.host === host)
+  const local = hosts.find((h) => h.local)
+  const localLabel = tr('Local') + ' · ' + (local?.platform === 'windows' ? 'Windows' : 'Linux')
   const online = current?.status === 'Connected'
   const p = model?.performance
   useEffect(() => {
@@ -177,11 +231,44 @@ export function Monitor() {
       <main className="monitor chooser">
         <header className="row">
           {online && <Button name="arrow-left" click={() => setPicking(false)} title={tr('Back')} />}
-          <strong className="grow">{tr('SSH Servers')}</strong>
+          <strong className="grow">{tr('Monitor')}</strong>
           {tool('batch', 'terminal', tr('Batch Command'))}
           {tool('config', 'gear', tr('Open SSH Configuration'))}
           {tool('full', 'open-preview', tr('Open in Editor'))}
         </header>
+        {local && (
+          <div className="row server">
+            <button
+              className="grow"
+              disabled={local.status === 'Connecting'}
+              title={localLabel}
+              onClick={() => {
+                setPicking(false)
+                send('choose', { host: '' })
+              }}
+            >
+              {icon('device-desktop')}
+              <span className="grow">{localLabel}</span>
+              <small className={local.monitoring && !local.paused ? 'live' : ''}>
+                {local.paused
+                  ? tr('Paused')
+                  : local.status === 'Connecting'
+                    ? tr('Connecting')
+                    : local.monitoring
+                      ? tr('Monitoring')
+                      : tr('Start Monitoring')}
+              </small>
+            </button>
+            {local.status !== 'Not Connected' && (
+              <Button
+                name="debug-stop"
+                title={tr('Stop Monitoring')}
+                click={() => send('disconnect', { host: '' })}
+              />
+            )}
+          </div>
+        )}
+        <h4>{tr('SSH Servers')}</h4>
         <input
           aria-label={tr('Find server')}
           value={filter}
@@ -190,7 +277,7 @@ export function Monitor() {
         />
         <p>{tr('Select a server to connect and start monitoring')}</p>
         {hosts
-          .filter((h) => h.host.toLowerCase().includes(filter.toLowerCase()))
+          .filter((h) => !h.local && h.host.toLowerCase().includes(filter.toLowerCase()))
           .sort((a, b) => Number(b.host === host) - Number(a.host === host))
           .map((h) => (
             <div className="row server" key={h.host}>
@@ -216,7 +303,7 @@ export function Monitor() {
               )}
             </div>
           ))}
-        {!hosts.length && (
+        {!hosts.some((h) => !h.local) && (
           <button className="primary" onClick={() => send('config')}>
             {tr('Open SSH Configuration')}{' '}
           </button>
@@ -234,8 +321,10 @@ export function Monitor() {
           }}
           title={tr('Switch Server')}
         >
-          {icon('server')}
-          <strong className="grow">{host}</strong>
+          {icon(current.local ? 'device-desktop' : 'server')}
+          <strong className="grow">
+            {current.local ? localLabel : host + (current.platform === 'windows' ? ' · Windows' : '')}
+          </strong>
           {icon('chevron-down')}
         </button>
         {tool(
@@ -244,23 +333,31 @@ export function Monitor() {
           current.paused ? tr('Resume Refreshing') : tr('Pause Refreshing'),
         )}
         {tool('full', 'open-preview', tr('Open in Editor'))}
-        {tool('disconnect', 'debug-disconnect', tr('Disconnect'))}
+        {current.local
+          ? tool('disconnect', 'debug-stop', tr('Stop Monitoring'))
+          : tool('disconnect', 'debug-disconnect', tr('Disconnect'))}
       </header>
       <div className="row monitorTools">
-        {tool('files', 'files', tr('Browse Files'))}
-        {tool('terminal', 'terminal', tr('SSH Terminal'))}
-        {tool('forward', 'radio-tower', tr('SSH Tunnels'), page.tunnels ? String(page.tunnels) : undefined)}
-        {tool(
-          'services',
-          'server-process',
-          d.systemd === false ? tr('Services unavailable · systemd is not running') : tr('Services'),
+        {(current.local || current.platform !== 'windows') && tool('files', 'files', tr('Browse Files'))}
+        {tool('terminal', 'terminal', current.local ? tr('Open Terminal') : tr('SSH Terminal'))}
+        {!current.local && tool('forward', 'radio-tower', tr('SSH Tunnels'), page.tunnels ? String(page.tunnels) : undefined)}
+        {!current.local && current.platform !== 'windows' && (
+          <>
+            {tool(
+              'services',
+              'server-process',
+              d.systemd === false ? tr('Services unavailable · systemd is not running') : tr('Services'),
+            )}
+            {tool(
+              'cron',
+              'calendar',
+              d.cron === false
+                ? tr('Scheduled tasks unavailable · crontab is missing')
+                : tr('Scheduled Tasks'),
+            )}
+            {tool('batch', 'run-all', tr('Batch Command'))}
+          </>
         )}
-        {tool(
-          'cron',
-          'calendar',
-          d.cron === false ? tr('Scheduled tasks unavailable · crontab is missing') : tr('Scheduled Tasks'),
-        )}
-        {tool('batch', 'run-all', tr('Batch Command'))}
         <span className="grow" />
         <small className={current.paused ? '' : 'live'}>
           {current.paused ? tr('Paused') : page.interval + ' s'}
@@ -318,7 +415,9 @@ export function Monitor() {
                 setSection('process')
               }}
             >
-              {tr('Processes ·')} {model.processTotalCount ?? model.processes.length}
+              {tr('Processes ·')}{' '}
+              {model.processes.length < model.processTotalCount ? model.processes.length + ' / ' : ''}
+              {model.processTotalCount ?? model.processes.length}
             </button>
           </nav>
           {section === 'all' && (

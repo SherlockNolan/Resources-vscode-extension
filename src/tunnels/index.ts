@@ -24,7 +24,7 @@ export class TunnelPanel implements v.WebviewViewProvider {
     this.tunnels = new Tunnels(
       ctx.globalState,
       sshExe,
-      (host) => sessions.all.get(host),
+      (host) => (host ? sessions.monitor(host) : undefined),
       () => this.changed(),
     )
     this.status.name = tr('SSH Tunnels')
@@ -65,7 +65,7 @@ export class TunnelPanel implements v.WebviewViewProvider {
     const tunnels = this.tunnels.list()
     const hosts = new Set([...this.sessions.aliases, ...tunnels.map((r) => r.host)])
     const servers = Array.from(hosts, (host) => {
-      const session = this.sessions.all.get(host)
+      const session = this.sessions.monitor(host)
       return {
         host,
         online: !!session?.online,
@@ -143,7 +143,8 @@ export class TunnelPanel implements v.WebviewViewProvider {
       case 'stop':
       case 'start':
       case 'restart':
-        if (type !== 'stop') this.sessions.get(this.tunnels.get(id).rule.host)
+        if (type !== 'stop' && !this.sessions.monitor(this.tunnels.get(id).rule.host)?.online)
+          throw Error(tr('Connect to the server first'))
         return this.tunnels.run(id, type)
       case 'copy':
       case 'open': {

@@ -41,6 +41,8 @@ export type Action =
 export type HostStatus = 'Not Connected' | 'Connecting' | 'Connected' | 'Disconnected'
 export interface HostInfo {
   host: string
+  platform?: 'windows' | 'linux'
+  local?: boolean
   status: HostStatus
   home?: string
   message?: string
@@ -69,6 +71,9 @@ export interface FilePage {
 export type Point = { t: number; values: Record<string, number | null> }
 export interface Device {
   idx: number
+  shared?: boolean
+  rpm?: number | null
+  cudaIndex?: number | null
   displayName: string
   name: string
   util: number | null
@@ -82,6 +87,11 @@ export interface Device {
 }
 export interface ProcessRow {
   pid: number
+  ppid?: number
+  path?: string
+  gpu?: number
+  read?: number | null
+  write?: number | null
   name?: string
   cmd?: string
   processKey?: string
@@ -92,7 +102,7 @@ export interface ProcessRow {
   mem?: number
   memStr?: string
   vram: number
-  gpus: { idx: number; vramStr: string }[]
+  gpus: { idx: number; vramStr: string; engine?: string; util?: number }[]
   session?: { type: string; name: string; id: string }
 }
 export interface Model {
@@ -141,6 +151,18 @@ export interface Model {
   processTotalCount: number
 }
 export interface Details {
+  platform?: 'windows' | 'linux'
+  local?: boolean
+  windows?: {
+    name: string
+    threads: number
+    mhz: number | null
+    temp: number | null
+    sensorState: string
+    watts: number | null
+    fans: { channel: number; rpm: number }[]
+    battery?: { percent: number; plugged: boolean }
+  }
   cpuLimit?: number
   memoryLimit?: number
   memoryUsed?: number
@@ -154,7 +176,7 @@ export interface Details {
 }
 export interface MonitorPage {
   tunnels?: number
-  host: string
+  host?: string
   hosts: HostInfo[]
   model?: Model
   points?: Point[]

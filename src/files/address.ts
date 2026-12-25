@@ -9,7 +9,7 @@ type DirectoryItem = Pick<PathChoice, 'name' | 'directory'>
 export function addressTarget(folder: Location, text: string, home: string): Location {
   if (typeof text !== 'string' || text.includes('\0')) throw new Error(tr('Invalid path'))
   const system = paths(folder)
-  const raw = folder.host ? text : text.replaceAll('/', '\\')
+  const raw = system.sep === '/' ? text : text.replaceAll('/', '\\')
   const expanded = raw === '~' || raw.startsWith('~' + system.sep) ? system.join(home, raw.slice(1)) : raw
   const value = !folder.host && /^[a-z]:$/i.test(expanded) ? expanded + '\\' : expanded
   if (!folder.host && /^[a-z]:[^\\]/i.test(value))
@@ -49,7 +49,7 @@ export class AddressBar {
 
   async suggest(folder: Location, text: string, hidden: boolean) {
     const system = paths(folder)
-    const input = folder.host ? text : text.replaceAll('/', '\\')
+    const input = system.sep === '/' ? text : text.replaceAll('/', '\\')
     if (!folder.host && input.startsWith('\\\\') && !folder.path.startsWith('\\\\'))
       throw new Error(tr('Press Enter to open the network share'))
     const target = this.resolve(folder, input)

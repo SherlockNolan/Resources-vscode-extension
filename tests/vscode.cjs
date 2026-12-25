@@ -54,6 +54,25 @@ exports.run = async function () {
     await until(() => [...api.boards].filter((b) => b.ready).length >= 2, 'monitor sidebar handshake')
     assert.equal(api.sessions.all.size, 0)
     await log('Files tree, editor tab, Monitor sidebar and editor loaded offline')
+    assert.equal(api.sessions.monitor(''), undefined)
+    assert.equal(api.sessions.monitorList()[0].local, true)
+    const localMonitor = await api.sessions.chooseMonitor('')
+    assert.equal(localMonitor.monitoring, false)
+    localMonitor.startMonitor(1)
+    await until(
+      () => localMonitor.points.length >= 2 && localMonitor.model?.processes.length,
+      'local monitor samples',
+      30000,
+    )
+    assert.ok(localMonitor.model.performance.cpu.coreCount > 0)
+    assert.equal(api.sessions.online().length, 0)
+    assert.equal(api.sessions.all.size, 0)
+    localMonitor.toggle()
+    assert.equal(localMonitor.paused, true)
+    api.sessions.closeMonitor('')
+    assert.equal(api.sessions.monitor(''), undefined)
+    assert.equal(localMonitor.disposed, true)
+    await log('manual local monitor, live CPU and process data, pause and stop without SSH')
     const tmp = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'resources-pty-'))
     const terminal = v.window.terminals.length
     await cmd('terminal', { kind: 'folder', loc: { host: '', path: tmp } })

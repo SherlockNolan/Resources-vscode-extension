@@ -83,7 +83,10 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       // File icon themes can intentionally hide folders. Keep one icon column at every depth.
       if (item.kind === 'file') row.iconPath = v.ThemeIcon.File
       else if (item.kind === 'root') {
-        const home = item.loc.host ? item.loc.path !== '/' : !/^[A-Za-z]:[\\/]$/.test(item.loc.path)
+        const home =
+          item.loc.host || process.platform === 'linux'
+            ? item.loc.path !== '/'
+            : !/^[A-Za-z]:[\\/]$/.test(item.loc.path)
         row.iconPath = new v.ThemeIcon(home ? 'home' : 'root-folder')
         row.id = 'root/' + keyOf(item.loc)
       } else row.iconPath = new v.ThemeIcon(item.kind === 'pin' ? 'star-full' : 'folder-opened')

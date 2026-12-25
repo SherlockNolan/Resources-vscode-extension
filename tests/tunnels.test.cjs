@@ -11,7 +11,8 @@ const path = require('node:path')
 const output = path.resolve('.test-output/tunnels.cjs')
 buildSync({ entryPoints: ['src/tunnels/manager.ts'], bundle: true, platform: 'node', outfile: output })
 const { Tunnels } = require(output)
-const exe = path.join(process.env.SystemRoot, 'System32/OpenSSH/ssh.exe')
+const exe =
+  process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32/OpenSSH/ssh.exe') : 'ssh'
 const addr = '127.0.0.1'
 function store(data = {}) {
   return {
@@ -123,7 +124,7 @@ test(
         online: true,
         args: (...args) => [
           '-F',
-          'NUL',
+          process.platform === 'win32' ? 'NUL' : '/dev/null',
           '-o',
           'StrictHostKeyChecking=accept-new',
           '-o',

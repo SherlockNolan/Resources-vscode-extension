@@ -12,7 +12,7 @@ interface Result {
 let sequence = 0
 
 export function AddressInput({ folder, close }: { folder: Location; close: () => void }) {
-  const sep = folder.host ? '/' : '\\'
+  const sep = folder.host || folder.path.startsWith('/') ? '/' : '\\'
   const initial = folder.path.endsWith(sep) ? folder.path : folder.path + sep
   const [text, setText] = useState(initial)
   const [result, setResult] = useState<Result>()

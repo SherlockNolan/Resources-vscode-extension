@@ -8,7 +8,7 @@ const { REFRESH_SETTING } = require('../config/default-config');
 const PROCESS_SNAPSHOT_COMMAND = fs.readFileSync(path.join(__dirname, 'process-snapshot.sh'), 'utf8');
 const UNSUPPORTED_PS_STATUS = 65;
 const PROCESS_OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
-const MAX_PROCESS_ROWS = 400;
+const MAX_PROCESS_ROWS = 8192;
 const SESSIONS_MARKER = /(?:^|\n)__SYSMON_SESSIONS__\n/;
 
 const positive = value => Number.isFinite(value) && value > 0;
@@ -48,9 +48,10 @@ class ProcessCollector {
     const { totalMemory, coreCount } = await this.systemTotals();
     const metadata = body.slice(marker.index + marker[0].length);
     const sessions = parseProcessSessions(metadata);
+    const parents = new Map([...metadata.matchAll(/^(\d+)\tparent\t(\d+)$/gm)].map(m => [Number(m[1]), Number(m[2])]));
     const startTicks = new Map([...metadata.matchAll(/^(\d+)\tstart\t(\d+)$/gm)].map(m => [Number(m[1]), m[2]]));
     const rows = parseProcessOutput(body.slice(0, marker.index), totalMemory).map(row => ({ ...row,
-      startTicks: startTicks.get(row.pid), cpuWhole: row.cpuUsagePercent / Math.max(1, coreCount), session: sessions.get(row.pid) || null }));
+      ppid: parents.get(row.pid), startTicks: startTicks.get(row.pid), cpuWhole: row.cpuUsagePercent / Math.max(1, coreCount), session: sessions.get(row.pid) || null }));
     const totalCount = Number(header[1]);
     const uniquePids = new Set(rows.map(row => row.pid)).size === rows.length;
     const countable = Number.isSafeInteger(totalCount) && rows.length <= MAX_PROCESS_ROWS && rows.length <= totalCount;

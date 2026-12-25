@@ -1,20 +1,20 @@
 # Resources
 
-在 Windows 桌面版 VS Code 中管理本机和远程文件、Git 仓库，按服务器查看 Linux 资源。扩展 ID 为 `personal.resources`，运行在本机扩展宿主中，支持与原版 System Monitor 和 SSH Lite 并存。
+在 VS Code 桌面版中管理文件和 Git 仓库，按需监控 Windows、Linux 本机和 SSH 主机。扩展 ID 为 `personal.resources`，运行在本机扩展宿主中，支持与原版 System Monitor 和 SSH Lite 并存。
 
 ## 开始使用
 
 1. 在活动栏打开 **Files**。展开「本机」浏览磁盘，或在「SSH 服务器」下单击要连接的别名。默认读取当前用户的 `~/.ssh/config` 和 Include。修改配置后点刷新。
 2. 右键目录选择「打开全页资源管理器」。也可以从命令面板查找 `Resources`。双击目录进入，按 Ctrl+Enter 在新标签中打开所选目录，拖动标签到另一个编辑器组可并排操作。
-3. 在 **Monitor** 选择一台服务器开始采样。已从 Files 登录时可复用同一会话。点击服务器名切换服务器，点击「查看进程」筛选进程。工具栏提供终端、转发、服务、定时任务和批量命令入口。
+3. 在 **Monitor** 点击 **Local · Windows**、**Local · Linux** 或一个 SSH 别名后开始采样。打开面板、恢复标签页和列出别名都不会启动采集。点击目标名称切换主机。Linux SSH 可复用 Files 的连接。
 4. 在 Files 的服务器行或 Monitor 顶部断开。关闭面板只会转入后台采样。可用暂停按钮保留本次曲线。
 
 ## 连接和权限
 
 - 只读取别名就能列出服务器。启动和恢复标签页时均不发起 SSH。只有本窗口内手动连接成功后意外掉线的会话才会重试。首次登录失败、主动断开和关闭窗口均不会重新连接。原插件独立运行，各自遵循其设置。
-- 使用 Windows 系统 OpenSSH。认证、密钥、ssh-agent、ProxyJump、HostName、User 和 Port 交给系统处理。常规连接使用 BatchMode，扩展不保存密码。新主机需先在交互终端核对主机指纹。仅密码登录可使用「交互式」入口，Files 和 Monitor 需要可非交互登录的配置。
+- 使用系统 OpenSSH。认证、密钥、ssh-agent、ProxyJump、HostName、User 和 Port 交给系统处理。常规连接使用 BatchMode，扩展不保存密码。新主机需先在交互终端核对主机指纹。仅密码登录可使用「交互式」入口，Files 和 Monitor 需要可非交互登录的配置。
 - 每台主机共享逻辑会话。监控按需使用持久命令通道，SFTP、终端和转发使用独立的 ssh.exe 子进程。终端与转发随关联的会话关闭。单独打开的交互登录终端由用户关闭。
-- 面向带 POSIX shell、base64 和 SFTP 子系统的 Linux 主机。操作沿用 SSH 用户权限，不请求 sudo。请仅使用自己信任的 SSH 配置。
+- 远程 Files 和 Git 面向带 POSIX shell、base64 和 SFTP 子系统的 Linux 主机。Windows SSH 支持 Monitor 和交互式终端。操作沿用 SSH 用户权限。请仅使用自己信任的 SSH 配置。
 
 ## Files
 
@@ -69,13 +69,24 @@ Git 界面跟随 VS Code 的显示语言，支持简体中文和英文，其他�
 
 ## Monitor
 
+前台默认每秒采样，后台每 5 秒采样。关闭页签后仍可从 Monitor 恢复本次曲线。点击暂停保留数据，点击本机的停止按钮或远程的断开按钮结束会话。重新加载窗口后需再次手动开启。
+
+### Windows 本机与 SSH
+
+- 随扩展提供 Windows x64 采集器，基于 [Argus 0.9.2](https://github.com/Ray-lea/Argus/tree/44461ebd2980238940e4406cdfa9691e69db6ed2) 的 `argus-core` 和 `argus-service` 客户端。基础采集无需安装 Argus。许可证为 [AGPL-3.0-or-later](https://github.com/Ray-lea/Argus/blob/44461ebd2980238940e4406cdfa9691e69db6ed2/LICENSE)，安装目录包含许可证副本 `licenses/Argus-AGPL-3.0.txt` 及对应源码和构建说明 `dist/resources-monitor-source.tar.gz`。
+- 远程 Windows 需要 OpenSSH、cmd 或 PowerShell 默认 shell，且允许运行 Windows PowerShell 与用户目录中的程序。首次采样在确认后上传到目标用户的 `%LOCALAPPDATA%\Resources\Monitor\<SHA256>.exe`。内容有变化时再次询问，缓存命中仍会校验。断开后程序退出，文件留作下次使用。停止监控后可删除缓存。扩展不安装服务或驱动。
+- CPU 温度和主板风扇依赖**目标电脑**已启用的 Argus 内核传感器、兼容的授权服务（协议 14）、PawnIO 与硬件支持。点击 CPU 信息按钮查看功耗、风扇或缺测原因。GPU 温度和转速按驱动返回值显示。核显以共享内存为主。Windows 的 CUDA 按钮按 NVML 设备编号复制 PowerShell 命令。
+- 进程页提供应用分组、进程树和列表。GPU 卡片按适配器筛选活动或仍占用显存的进程。结束单个进程需要确认，采集器使用当前用户权限再次核对 PID 与创建时间。进程数据可能包含命令行，请仅在可信环境使用。
+
+### Linux 本机与 SSH
+
 - 「总览」依次显示 CPU 和内存、存储空间、服务器网络和本机 SSH、GPU 汇总和逐卡详情。存储空间默认显示根挂载点及占用比例最高的其他挂载点，共最多三项。点击可展开全部。灰色段表示系统预留容量。信息按钮可查看资源配额和读写速率。
 - 卡片背景显示所选时段的趋势。进度条以 0.5 秒平滑过渡，达到 70% 时显示黄色，达到 90% 时显示红色。启用减少动态效果后直接更新。
 - GPU 卡片显示利用率、显存和可核实的用户占用。点击「查看进程」进入「进程」页并按显卡筛选，点击信息图标查看温度和功耗。在汇总区点「复制 CUDA」进入选卡模式，点击卡片本身选中或取消。点「复制（数量）」将 `export CUDA_VISIBLE_DEVICES=…` 复制到剪贴板并退出。Esc 或关闭按钮可取消选卡。
 
 - CPU、内存、系统负载、缓存、交换空间、网络、磁盘和 SSH 通道流量。可识别部分 cgroup v2 配额。最近 30 分钟趋势仅保留在当前会话内，可选 1、5、10、30 分钟。
 - NVIDIA 显卡需要 nvidia-smi。监控利用率、显存、温度和功耗。宿主机驱动报告但无法在当前 PID 命名空间验证的进程单独显示，不能结束。缺少 ss 时仅 SSH 流量和延迟不可用。
-- 进程列表来自按 CPU、内存、显存和会话挑选的候选集，最多 400 个常规进程，另列驱动 PID。支持筛选、排序和附加到可识别的 tmux / screen 会话。结束进程须确认并再次校验启动时间和 /proc 启动计数，只发送 SIGTERM。
+- 进程页支持分组、树形和列表，最多返回 8192 行常规进程，另列驱动 PID。优先保留 CPU、内存、显存和会话相关进程。可附加到可识别的 tmux / screen 会话。结束进程须确认并再次校验启动时间和 /proc 启动计数，只发送 SIGTERM。
 - systemd 服务支持状态、启动、停止和重启。编辑当前用户 crontab 后点状态栏写入，查看差异并确认。缺少依赖时显示原因。批量命令只列出已连接服务器，执行前显示目标和命令。
 
 ### SSH 隧道
@@ -98,11 +109,11 @@ Git 界面跟随 VS Code 的显示语言，支持简体中文和英文，其他�
 
 ## 开发和验证
 
-目标为 Windows x64 和 VS Code 1.100 及以上版本。开发环境使用 Node.js 24 和 pnpm 11。安装 VSIX 后无需开发依赖。
+Monitor 面向 Windows x64、Linux 和 VS Code 桌面版 1.100 及以上版本。开发环境使用 Node.js 24 和 pnpm 11。Windows 构建还需 Rust 1.100.0 MSVC、Visual C++ 构建工具和 Windows SDK。构建脚本只读取同级 Argus 仓库的固定提交，也可以设置 ARGUS_SOURCE 或由脚本获取对应版本。安装 VSIX 后无需开发依赖。
 
 - `start.bat` 安装缺失的项目依赖、构建并启动扩展开发窗口。也可以在构建后按 F5。
 - `start.bat check` 执行类型检查、构建和离线测试。`pnpm run test:ui` 在构建后用本机 Chrome 测试 Webview，可用 CHROME_PATH 指定可执行文件。
-- `start.bat package` 创建 Windows x64 VSIX。
+- `start.bat package` 创建可在 Windows 和 Linux 安装的 VSIX。Linux 开发构建如需包含远程 Windows 采集器，请设置 RESOURCES_NATIVE_DIR 指向 Windows 构建生成的 dist 目录。
 - `tests/vscode.cjs` 是 VS Code 扩展宿主测试入口。默认离线运行。显式设置 RESOURCES_TEST_HOST 时才会连接该别名，在远程 /tmp 创建并清理独立测试目录。`node tests/live.cjs <别名>` 执行独立 SFTP 与监控测试。
 - `tests/git.test.cjs` 使用临时仓库与两个回环 SSH 服务。Git Bash 用来模拟远端 POSIX shell。运行 `pnpm run test:git-host` 在隔离 VS Code 配置中检查 SCM、账号、活动面板与本地裸仓库。
 - `src/git` 与 `webviews/git` 提供 Git 执行、授权和界面。

@@ -21,7 +21,7 @@ const localHome = { host: '', path: homedir() }
 type View = v.WebviewPanel | v.WebviewView
 interface Board {
   target: View
-  host: string
+  host?: string
   ready: boolean
   lastSent?: number
 }
@@ -64,10 +64,10 @@ function validate(loc: Location) {
     typeof loc.host !== 'string' ||
     typeof loc.path !== 'string' ||
     loc.path.includes('\0') ||
-    !(loc.host ? path.posix : path.win32).isAbsolute(loc.path)
+    !(loc.host ? path.posix : path).isAbsolute(loc.path)
   )
     throw new Error(tr('Enter a valid absolute path'))
-  return { host: loc.host, path: (loc.host ? path.posix : path.win32).normalize(loc.path) }
+  return { host: loc.host, path: (loc.host ? path.posix : path).normalize(loc.path) }
 }
 
 export async function activate(ctx: v.ExtensionContext) {
@@ -207,7 +207,7 @@ export async function activate(ctx: v.ExtensionContext) {
               await git.open(tab.folder)
               break
             case 'monitor':
-              if (tab.folder.host) showMonitor(tab.folder.host)
+              showMonitor(tab.folder.host, true)
               break
             case 'suggest': {
               const revision = tab.serial
@@ -321,19 +321,19 @@ export async function activate(ctx: v.ExtensionContext) {
     return fg ? settings().get<number>('interval', 1) : settings().get<number>('backgroundInterval', 5)
   }
   function cadence() {
-    for (const s of sessions.online()) if (s.monitoring) s.setInterval(interval(s))
+    for (const s of sessions.monitored()) s.setInterval(interval(s))
   }
   function send(board: Board) {
     if (!board.ready || !board.target.visible) return
-    const s = sessions.all.get(board.host)
+    const s = sessions.monitor(board.host)
     const history = s?.points || []
     const offset = board.lastSent ? history.findIndex((point) => point.t === board.lastSent) : -1
     const points = offset === -1 ? history : history.slice(offset + 1)
     board.lastSent = history.at(-1)?.t
     const page: MonitorPage = {
       host: board.host,
-      tunnels: tunnelPanel.tunnels.count(board.host),
-      hosts: sessions.list(),
+      tunnels: board.host ? tunnelPanel.tunnels.count(board.host) : 0,
+      hosts: sessions.monitorList(),
       model: s?.model,
       points,
       details: s?.details,
@@ -343,7 +343,7 @@ export async function activate(ctx: v.ExtensionContext) {
     void board.target.webview.postMessage({ type: 'monitor', page, append: offset !== -1 })
   }
   function indicators() {
-    const running = sessions.online().filter((s) => s.monitoring && !s.paused)
+    const running = sessions.monitored().filter((s) => !s.paused)
     if (visibleMonitor && 'onDidChangeVisibility' in visibleMonitor.target)
       visibleMonitor.target.badge = running.length
         ? { value: running.length, tooltip: tr('Monitored servers') }
@@ -361,7 +361,7 @@ export async function activate(ctx: v.ExtensionContext) {
     status.command = { command: id + 'monitor', title: 'Monitor', arguments: [s.host] }
     status.text =
       '$(pulse) ' +
-      s.host +
+      (s.host || tr('Local')) +
       '  CPU ' +
       (perf?.cpu.usagePercent ?? '—') +
       '%  RAM ' +
@@ -373,7 +373,7 @@ export async function activate(ctx: v.ExtensionContext) {
     status.tooltip = tr('Resources · Idle GPUs / total GPUs')
     status.show()
   }
-  function bindBoard(target: View, host = '') {
+  function bindBoard(target: View, host?: string) {
     const board: Board = { target, host, ready: false }
     boards.add(board)
     if ('onDidChangeVisibility' in target) {
@@ -405,11 +405,12 @@ export async function activate(ctx: v.ExtensionContext) {
             return
           }
           if (m.type === 'choose') {
-            const s = sessions.all.get(m.host)?.online ? sessions.get(m.host) : await sessions.connect(m.host)
+            const s = await sessions.chooseMonitor(m.host)
             if (s) {
               board.lastSent = undefined
               board.host = s.host
-              if ('title' in target && 'onDidChangeViewState' in target) target.title = 'Monitor · ' + s.host
+              if ('title' in target && 'onDidChangeViewState' in target)
+                target.title = 'Monitor · ' + (s.host || tr('Local'))
               s.startMonitor(interval(s))
               cadence()
               send(board)
@@ -420,14 +421,16 @@ export async function activate(ctx: v.ExtensionContext) {
           if (m.type === 'config') return v.commands.executeCommand(id + 'config')
           if (m.type === 'full') return showMonitor(board.host)
           if (m.type === 'disconnect') {
-            sessions.close(m.host)
+            sessions.closeMonitor(m.host)
             return
           }
+          const session = sessions.monitor(board.host)
           if (m.type === 'cuda') {
             let ok = false
             try {
-              const gpus = sessions.get(board.host).model?.performance.gpus ?? []
-              await v.env.clipboard.writeText(cudaExportCommand(gpus, m.ids))
+              if (!session?.online) throw Error(tr('The selected GPUs are no longer available'))
+              const gpus = session.model?.performance.gpus ?? []
+              await v.env.clipboard.writeText(cudaExportCommand(gpus, m.ids, session.windows))
               ok = true
               v.window.setStatusBarMessage(tr('Copied CUDA_VISIBLE_DEVICES'), 2500)
             } catch (error) {
@@ -436,10 +439,10 @@ export async function activate(ctx: v.ExtensionContext) {
             await target.webview.postMessage({ type: 'cudaCopyResult', request: m.request, ok })
             return
           }
-          const session = sessions.get(board.host)
+          if (!session?.online) return
           switch (m.type) {
             case 'files':
-              browse({ host: session.host, path: session.home })
+              if (session.mode !== 'windows') browse({ host: session.host, path: session.home })
               break
             case 'pause':
               session.toggle()
@@ -449,10 +452,10 @@ export async function activate(ctx: v.ExtensionContext) {
               break
             case 'services':
             case 'cron':
-              await ops[m.type as 'services' | 'cron'](session)
+              if (session.mode === 'ssh') await ops[m.type as 'services' | 'cron'](session)
               break
             case 'terminal':
-              ops.terminal({ host: session.host, path: session.home })
+              ops.terminal({ host: session.host, path: session.home }, session.mode === 'windows')
               break
             case 'kill':
             case 'attach': {
@@ -469,12 +472,12 @@ export async function activate(ctx: v.ExtensionContext) {
     )
     render(target.webview, ctx.extensionUri, 'monitor')
   }
-  function showMonitor(host?: string) {
-    const name = host || sessions.online()[0]?.host || ''
-    const s = sessions.all.get(name)
-    const target = panel('metrics', name ? 'Monitor · ' + name : 'Monitor')
-    bindBoard(target, name)
-    if (s?.online) s.startMonitor(interval(s))
+  function showMonitor(host?: string, explicit = false) {
+    const target = panel('metrics', host === undefined ? 'Monitor' : 'Monitor · ' + (host || tr('Local')))
+    bindBoard(target, host)
+    const s = sessions.monitor(host)
+    if (explicit && s?.online && !s.monitoring) s.startMonitor(interval(s))
+    cadence()
   }
   ctx.subscriptions.push(
     v.window.registerWebviewViewProvider(
@@ -487,7 +490,7 @@ export async function activate(ctx: v.ExtensionContext) {
         bindTab(p, (state as { folder?: Location })?.folder || localHome),
     }),
     v.window.registerWebviewPanelSerializer(id + 'metrics', {
-      deserializeWebviewPanel: async (p, state) => bindBoard(p, (state as { host?: string })?.host || ''),
+      deserializeWebviewPanel: async (p, state) => bindBoard(p, (state as { host?: string })?.host),
     }),
     v.window.onDidChangeWindowState(() => cadence()),
     v.workspace.onDidChangeConfiguration((e) => {
@@ -541,10 +544,15 @@ export async function activate(ctx: v.ExtensionContext) {
   register('addForward', (arg?: Item | string) => tunnelPanel.show(selectHost(arg), true))
   for (const name of ['cron', 'services', 'pause'] as const)
     register(name, async (arg?: Item) => {
-      const s = await current(arg)
+      const s =
+        name === 'pause' && !arg && visibleMonitor?.host !== undefined
+          ? sessions.monitor(visibleMonitor.host)
+          : await current(arg)
       if (s) return name === 'pause' ? s.toggle() : ops[name](s)
     })
-  register('monitor', (arg?: Item) => showMonitor(selectHost(arg) || visibleMonitor?.host))
+  register('monitor', (arg?: Item | string) =>
+    showMonitor(selectHost(arg) ?? visibleMonitor?.host, selectHost(arg) !== undefined),
+  )
   register(
     'task',
     (task: TransferInfo) =>
@@ -577,9 +585,14 @@ export async function activate(ctx: v.ExtensionContext) {
     register(action, async (arg?: Item, multi?: Item[]) => {
       const item = arg || filesView.selection[0]
       const loc = item?.loc || localHome
-      if (action === 'terminal' && !arg && visibleMonitor?.target.visible && visibleMonitor.host) {
-        const s = sessions.get(visibleMonitor.host)
-        return ops.terminal({ host: s.host, path: s.home })
+      if (
+        action === 'terminal' &&
+        !arg &&
+        visibleMonitor?.target.visible &&
+        visibleMonitor.host !== undefined
+      ) {
+        const s = sessions.monitor(visibleMonitor.host)
+        if (s?.online) return ops.terminal({ host: s.host, path: s.home }, s.mode === 'windows')
       }
       const folder = item?.kind === 'file' ? parent(loc) : loc
       const chosen = multi?.length ? multi : arg ? [arg] : filesView.selection

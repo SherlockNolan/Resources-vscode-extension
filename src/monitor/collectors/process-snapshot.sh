@@ -181,7 +181,7 @@ END {
       ticks = stat_ticks
     }
     usage = (elapsed > 0 && ticks > 0) ? int(ticks / clock_ticks / elapsed * 1000 + 0.5) / 10 : 0
-    if (rss[pid] * 1024 <= 1000000 && usage <= 0) continue
+    if (rss[pid] == 0 && usage <= 0 && !(pid in gpu)) continue
     started_ticks[pid] = stat_start
     cpu[pid] = usage
     total++
@@ -203,10 +203,19 @@ END {
       selected[++selected_count] = pid
     }
   }
+  # Keep the ranked tasks first, then include lightweight parents and other
+  # processes for the tree. Bound the reply on very large machines.
+  for (i = 1; i <= count && selected_count < 8192; i++) {
+    pid = order[i]
+    if (seen[pid] || !(pid in started_ticks)) continue
+    printf "%d %s %.1f %s\n", pid, user[pid], cpu[pid], rest[pid]
+    selected[++selected_count] = pid
+  }
   print "__SYSMON_SESSIONS__"
   for (i = 1; i <= selected_count; i++) {
     pid = selected[i]
     printf "%d\tstart\t%.0f\n", pid, started_ticks[pid]
+    printf "%d\tparent\t%d\n", pid, parent[pid]
     if (pid in sessions) print pid "\t" sessions[pid]
   }
 }'

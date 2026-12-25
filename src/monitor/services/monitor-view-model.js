@@ -94,6 +94,7 @@ function buildProcessRows(processes, acceleratorData) {
     const gpus = (acceleratorData.usagesByPid.get(processInfo.pid) || []).filter(belongsToProcess).map(processGpuUsage);
     return {
       pid: processInfo.pid,
+      ppid: processInfo.ppid,
       processKey: processInfo.processKey,
       startTicks: processInfo.startTicks,
       user: processInfo.userName,
