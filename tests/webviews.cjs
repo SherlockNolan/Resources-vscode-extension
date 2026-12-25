@@ -370,26 +370,56 @@ async function test() {
         await page.getByText('demo (7.4G)').waitFor()
         await page.locator('.gpuFoot button').first().click()
         await page.getByText('44°C　86 / 300 W').waitFor()
+        const openPicker = page.getByRole('button', { name: label('Copy CUDA', '复制 CUDA'), exact: true })
         const copy = page.getByTitle(
           label('Copy CUDA_VISIBLE_DEVICES for selected GPUs', '复制所选 GPU 的 CUDA_VISIBLE_DEVICES'),
         )
-        const gpuCheckbox = (idx) =>
-          page.getByRole('checkbox', { name: label('Select GPU ', '选择 GPU ') + idx, exact: true })
+        const cancelPicker = page.getByRole('button', {
+          name: label('Cancel GPU selection (Esc)', '取消选卡 (Esc)'),
+        })
+        const gpuPick = (idx) =>
+          page.getByRole('button', { name: label('Select GPU ', '选择 GPU ') + idx, exact: true })
+        assert.equal(await page.locator('.gpuCheck, .gpuSelect').count(), 0)
+        await openPicker.click()
+        assert.equal(await page.locator('.gpuCheck, .gpuSelect').count(), 16)
         assert.ok(await copy.isDisabled())
-        await gpuCheckbox(0).check()
-        await gpuCheckbox(6).check()
+        await page.getByRole('article', { name: 'GPU 0', exact: true }).click()
+        assert.equal(await gpuPick(0).getAttribute('aria-pressed'), 'true')
+        await gpuPick(6).press('Space')
         gpus[6].availability = 'unknown'
         await frame()
-        await page.getByText(label('Idle count unknown', '空闲数未知')).waitFor()
-        assert.ok(await gpuCheckbox(6).isChecked())
-        await copy.click()
-        await page.waitForFunction(() =>
-          window.calls.some((m) => m.type === 'cuda' && m.ids.join(',') === '0,6'),
-        )
-        await gpuCheckbox(0).uncheck()
-        await gpuCheckbox(6).uncheck()
+        await page
+          .getByRole('article', { name: 'GPU 6', exact: true })
+          .getByText(label('Unknown', '状态未知'), { exact: true })
+          .waitFor()
+        assert.equal(await gpuPick(6).getAttribute('aria-pressed'), 'true')
+        for (const width of [246, 296, 372]) await checkGrid(width)
+        await snap('gpu-picker')
+        const requestCopy = async () => {
+          await copy.click()
+          await page.waitForFunction(() => window.calls.at(-1)?.type === 'cuda')
+          return page.evaluate(() => window.calls.pop())
+        }
+        const firstRequest = await requestCopy()
+        assert.deepEqual(firstRequest.ids, [0, 6])
+        await send({ type: 'cudaCopyResult', request: firstRequest.request, ok: false })
+        assert.equal(await gpuPick(0).getAttribute('aria-pressed'), 'true')
+        const secondRequest = await requestCopy()
+        assert.deepEqual(secondRequest.ids, [0, 6])
+        await send({ type: 'cudaCopyResult', request: secondRequest.request, ok: true })
+        await openPicker.waitFor()
+        assert.equal(await page.locator('.gpuCheck, .gpuSelect').count(), 0)
+
+        await openPicker.click()
         assert.ok(await copy.isDisabled())
-        await gpuCheckbox(0).check()
+        await gpuPick(0).click()
+        await gpuPick(0).click()
+        assert.ok(await copy.isDisabled())
+        await page.keyboard.press('Escape')
+        await openPicker.waitFor()
+        await openPicker.click()
+        await cancelPicker.click()
+        await openPicker.waitFor()
         await page.getByTitle(label('Filter Processes by GPU', '按 GPU 筛选进程')).first().click()
         await page.getByText(label('Host process', '宿主机进程'), { exact: true }).waitFor()
         assert.equal(await page.locator('.proc').count(), 1)
@@ -398,7 +428,7 @@ async function test() {
         assert.equal(await page.getByTitle(label('End Process…', '结束进程…')).count(), 1)
         await page.getByText(label('Overview', '总览'), { exact: true }).click()
         assert.equal(await page.locator('.gpuCard').count(), 8)
-        assert.ok(await gpuCheckbox(0).isChecked())
+        assert.equal(await page.locator('.gpuSelect').count(), 0)
         performance.cpu.loadAverage.fifteenMinutes = '245.6'
         performance.network.transmitText = '1023.9 M/s'
         performance.network.receiveText = '1023.9 M/s'

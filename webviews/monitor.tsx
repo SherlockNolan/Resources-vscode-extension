@@ -138,7 +138,6 @@ export function Monitor() {
   const [section, setSection] = useState<'all' | 'process'>('all')
   const [minutes, setMinutes] = useState<number>(saved.minutes || 5)
   const [gpu, setGpu] = useState<number>()
-  const [selected, setSelected] = useState<number[]>([])
   useMessages((m) => {
     if (m.type === 'monitor')
       setPage((prev) => {
@@ -157,7 +156,6 @@ export function Monitor() {
   }, [host, minutes])
   useEffect(() => {
     setGpu(undefined)
-    setSelected([])
     setPicking(false)
     setSection('all')
   }, [host])
@@ -330,8 +328,6 @@ export function Monitor() {
               details={d}
               history={history}
               driverOnly={model.processes.some((entry) => entry.driverOnly)}
-              selected={selected}
-              setSelected={setSelected}
               showProcesses={(idx) => {
                 setGpu(idx)
                 setSection('process')
