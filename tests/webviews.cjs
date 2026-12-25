@@ -305,6 +305,14 @@ async function test() {
         assert.equal(await page.locator('.volume').count(), 3)
         await page.getByText(label('Available 105.0G', '可用 105.0G'), { exact: true }).waitFor()
         assert.equal(await page.locator('.overview .gpuCard').count(), 8)
+        const gpuGroup = page.getByRole('region', { name: label('GPUs', '显卡'), exact: true })
+        assert.equal(await gpuGroup.locator('.gpuCard').count(), 8)
+        assert.equal(
+          await gpuGroup
+            .getByRole('button', { name: label('Copy Env Var', '复制环境变量'), exact: true })
+            .count(),
+          1,
+        )
         assert.equal(await page.locator('.gpuCard .meter').count(), 16)
         assert.equal(await page.locator('.traffic').count(), 2)
         assert.equal(await page.locator('.gpuCard.mine').count(), 2)
@@ -349,6 +357,7 @@ async function test() {
         }
         for (const w of [246, 296, 302, 320, 350, 368, 425, 720, 741, 1100, 372]) await checkGrid(w)
         await snap('sidebar')
+        await gpuGroup.screenshot({ path: path.join(target, english ? 'gpu-group-en.png' : 'gpu-group.png') })
         await page.getByText(label('Show all 4 mount points', '显示全部 4 个挂载点')).click()
         assert.equal(await page.locator('.volume').count(), 4)
         await page.getByText(label('Show Less', '收起'), { exact: true }).click()
@@ -387,7 +396,10 @@ async function test() {
         await page.getByText('demo (7.4G)').waitFor()
         await page.locator('.gpuFoot button').first().click()
         await page.getByText('44°C　86 / 300 W').waitFor()
-        const openPicker = page.getByRole('button', { name: label('Copy CUDA', '复制 CUDA'), exact: true })
+        const openPicker = page.getByRole('button', {
+          name: label('Copy Env Var', '复制环境变量'),
+          exact: true,
+        })
         const copy = page.getByTitle(
           label('Copy CUDA_VISIBLE_DEVICES for selected GPUs', '复制所选 GPU 的 CUDA_VISIBLE_DEVICES'),
         )
