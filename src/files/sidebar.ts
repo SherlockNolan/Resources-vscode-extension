@@ -24,6 +24,7 @@ const fieldLabels = { name: 'Name', mtime: 'Date Modified', type: 'Type', size: 
 export class FilesSidebar {
   private layouts: ReturnType<FilesSidebar['createViews']>[]
   private selected?: v.TreeView<Item>
+  private revealing = 0
   private timer?: NodeJS.Timeout
   private serial = 0
   private get profiles() {
@@ -150,6 +151,17 @@ export class FilesSidebar {
         view,
         view.onDidChangeSelection((e) => {
           if (e.selection.length) this.selected = view
+          const [item] = e.selection
+          if (
+            !this.revealing &&
+            e.selection.length === 1 &&
+            item.loc &&
+            this.tree.online(item.loc) &&
+            ['root', 'project', 'folder', 'pin'].includes(item.kind) &&
+            (!this.profiles.recent[0] || locationId(this.profiles.recent[0]) !== locationId(item.loc))
+          ) {
+            safely(this.tree.visited(item.loc))
+          }
         }),
         view.onDidChangeVisibility((e) => {
           if (e.visible) this.schedule()
@@ -197,6 +209,14 @@ export class FilesSidebar {
       if (n === this.serial) safely(this.reveal(this.active(), false))
     }, 140)
   }
+  private async show(view: v.TreeView<Item>, node: Item, expand: boolean) {
+    this.revealing++
+    try {
+      await view.reveal(node, { select: true, focus: false, expand })
+    } finally {
+      this.revealing--
+    }
+  }
   private async reveal(focus: Focus | undefined, explicit: boolean) {
     const n = ++this.serial
     if (!focus || !this.tree.online(focus.loc)) return
@@ -216,7 +236,7 @@ export class FilesSidebar {
     const node = await this.tree.target(loc, file, inProfile)
     if (!node || (!explicit && (n !== this.serial || !view.visible || !this.follow))) return
     try {
-      await view.reveal(node, { select: true, focus: false, expand: !file })
+      await this.show(view, node, !file)
     } catch (e) {
       // A refresh, rename or tab switch may invalidate a passive reveal.
       if (explicit) throw e
@@ -232,7 +252,7 @@ export class FilesSidebar {
     this.tree.refresh()
     // Adding a root is explicit, so show the result even when Explorer initially collapsed the view.
     const node = await this.tree.target(folders[0], false, true)
-    if (node) await this.workspace.reveal(node, { focus: false, select: true, expand: false })
+    if (node) await this.show(this.workspace, node, false)
     v.window.setStatusBarMessage(tr('Added to workspace · {0}', this.profiles.title()), 3000)
   }
   private async addProject(arg?: v.Uri | Item, multi?: (v.Uri | Item)[]) {

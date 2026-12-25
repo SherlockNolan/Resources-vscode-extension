@@ -29,6 +29,7 @@ interface Board {
 interface Tab {
   panel: v.WebviewPanel
   folder: Location
+  firstVisit: boolean
   serial: number
   address: AddressBar
   abort?: AbortController
@@ -119,7 +120,7 @@ export async function activate(ctx: v.ExtensionContext) {
     sessions,
     storage,
     transfers,
-    () => [...tabs].find((tab) => tab.panel.active && tab.ready)?.folder,
+    () => [...tabs].find((tab) => tab.panel.active && tab.ready && !tab.firstVisit)?.folder,
     register,
   )
   const selectHost = (arg?: Item | string) => (typeof arg === 'string' ? arg : arg?.host || arg?.loc?.host)
@@ -141,7 +142,7 @@ export async function activate(ctx: v.ExtensionContext) {
     for (const tab of tabs) if (tab.ready && tab.panel.visible) safely(loadTab(tab, 'refresh'))
   }
   let drives: ReturnType<Storage['roots']> | undefined
-  async function loadTab(tab: Tab, reason: string, next?: Location, query?: Tab['search'], remember = true) {
+  async function loadTab(tab: Tab, reason: string, next?: Location, query?: Tab['search']) {
     const loc = validate(next || tab.folder)
     const serial = ++tab.serial
     tab.address.clear()
@@ -175,10 +176,13 @@ export async function activate(ctx: v.ExtensionContext) {
         tasks: transfers.items.slice(0, 30),
       }
       await web.postMessage({ type: 'files', page, reason })
-      if (serial === tab.serial && tab.panel.active) {
-        if (remember && reason !== 'refresh' && reason !== 'search') safely(sidebar.visit(loc))
-        else sidebar.schedule()
-      }
+      // A visibility refresh can supersede the initial request. Record the first successful
+      // listing once, without counting restored tabs or subsequent refreshes as visits.
+      if (serial !== tab.serial || !tabs.has(tab)) return
+      if (tab.firstVisit || ['push', 'back', 'forward'].includes(reason)) {
+        tab.firstVisit = false
+        safely(sidebar.visit(loc))
+      } else if (tab.panel.active) sidebar.schedule()
     } catch (error) {
       if (serial === tab.serial)
         void web.postMessage({
@@ -189,7 +193,7 @@ export async function activate(ctx: v.ExtensionContext) {
   }
   function bindTab(panel: v.WebviewPanel, folder: Location, search = false, restored = false) {
     const address = new AddressBar(storage)
-    const tab: Tab = { panel, folder, serial: 0, ready: false, address }
+    const tab: Tab = { panel, folder, serial: 0, ready: false, address, firstVisit: !restored }
     tabs.add(tab)
     panel.iconPath = v.Uri.joinPath(ctx.extensionUri, 'resources', 'files.svg')
     panel.onDidDispose(() => {
@@ -207,7 +211,7 @@ export async function activate(ctx: v.ExtensionContext) {
           switch (m.type) {
             case 'ready':
               tab.ready = true
-              await loadTab(tab, 'initial', undefined, undefined, !restored)
+              await loadTab(tab, 'initial')
               if (search) void web.postMessage({ type: 'focusSearch' })
               break
             case 'git':
@@ -276,6 +280,7 @@ export async function activate(ctx: v.ExtensionContext) {
               break
             case 'switchHost':
             case 'connect': {
+              const revision = tab.serial
               const s = m.host
                 ? m.type === 'connect'
                   ? await sessions.connect(m.host)
@@ -289,7 +294,7 @@ export async function activate(ctx: v.ExtensionContext) {
                 const last = tree.profiles.last(host)
                 if (last && (await storage.stat(last, true).catch(() => undefined))?.directory) target = last
               }
-              await loadTab(tab, 'push', target)
+              if (tabs.has(tab) && tab.serial === revision) await loadTab(tab, 'push', target)
               break
             }
             case 'preview': {

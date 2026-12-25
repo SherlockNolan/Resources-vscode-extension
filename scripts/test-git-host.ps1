@@ -24,5 +24,14 @@ Get-Content -LiteralPath (Join-Path $target "$Suite-host-results.json")
 if ($process.ExitCode -ne 0) { throw "VS Code test failure, logs in $run" }
 $resolved = (Resolve-Path -LiteralPath $run).Path
 if ((Split-Path -Parent $resolved) -eq $target -and (Split-Path -Leaf $resolved) -match '^host-[a-f0-9]{32}$') {
-    Remove-Item -LiteralPath $resolved -Recurse -Force
+    # Electron helpers can briefly retain the test profile after the main window exits.
+    for ($attempt = 0; $attempt -lt 8; $attempt++) {
+        try {
+            Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction Stop
+            break
+        } catch [System.IO.IOException] {
+            if ($attempt -eq 7) { throw }
+            Start-Sleep -Milliseconds 450
+        }
+    }
 }

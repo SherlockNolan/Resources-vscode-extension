@@ -46,12 +46,13 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   readonly onDidChangeTreeData = this.changed.event
   readonly dragMimeTypes = [fileMime, 'text/uri-list', 'application/vnd.resources.project']
   readonly dropMimeTypes = this.dragMimeTypes
-  readonly groups: Item[] = [
-    { label: tr('Favorites'), kind: 'stars' },
-    { label: tr('Local'), kind: 'local' },
-    { label: tr('SSH Servers'), kind: 'ssh' },
-    { label: tr('Recent'), kind: 'recent' },
-  ]
+  readonly groups: Record<'favorites' | 'recent' | 'local' | 'ssh', Item> = {
+    favorites: { label: tr('Favorites'), kind: 'stars' },
+    recent: { label: tr('Recent'), kind: 'recent' },
+    local: { label: tr('Local'), kind: 'local' },
+    ssh: { label: tr('SSH Servers'), kind: 'ssh' },
+  }
+  private localRoots?: Promise<Entry[]>
   constructor(
     private sessions: Connections,
     private files: Storage,
@@ -127,13 +128,14 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       node = this.projectItems(group).find((i) => i.loc && locationId(i.loc) === locationId(folder))
     } else {
       const pin = closestRoot(this.pins, loc)
-      if (pin) node = { label: basename(pin), loc: pin, kind: 'pin', parent: this.groups[0] }
+      if (pin) node = { label: basename(pin), loc: pin, kind: 'pin', parent: this.groups.favorites }
       else {
         const parent = loc.host
-          ? (await this.getChildren(this.groups[2])).find((i) => i.host === loc.host)
-          : this.groups[1]
+          ? (await this.getChildren(this.groups.ssh)).find((i) => i.host === loc.host)
+          : this.groups.local
         if (!parent) return
-        const roots = await this.getChildren(parent)
+        // A changing last-folder shortcut must not become the anchor of a reveal.
+        const roots = (await this.getChildren(parent)).filter((i) => i.kind === 'root')
         const folder = closestRoot(
           roots.flatMap((i) => (i.loc ? [i.loc] : [])),
           loc,
@@ -156,7 +158,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   }
   async visited(folder: Location) {
     await this.profiles.visit(folder)
-    this.changed.fire(this.groups[3])
+    this.changed.fire(this.groups.recent)
     if (['recent', 'frequent'].includes(this.profiles.active.order)) this.projectsChanged.fire()
   }
   get hidden() {
@@ -176,6 +178,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     this.refresh()
   }
   refresh() {
+    this.localRoots = undefined
     this.changed.fire(undefined)
     this.projectsChanged.fire()
   }
@@ -183,7 +186,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     return item.parent
   }
   getTreeItem(item: Item) {
-    const group = this.groups.includes(item)
+    const group = Object.values(this.groups).includes(item)
     const type =
       group && !this.integrated && (item.kind === 'local' || item.kind === 'ssh')
         ? v.TreeItemCollapsibleState.Expanded
@@ -249,7 +252,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     return row
   }
   async getChildren(parent?: Item): Promise<Item[]> {
-    if (!parent) return [this.groups[0], this.groups[3], this.groups[1], this.groups[2]]
+    if (!parent) return Object.values(this.groups)
     if (parent.kind === 'recent')
       return this.profiles.recent.map((loc) => ({ label: basename(loc), kind: 'visit', loc, parent }))
     if (parent.kind === 'ssh')
@@ -266,23 +269,38 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     if (parent.kind === 'stars')
       return this.pins.map((loc) => ({ label: basename(loc), kind: 'pin', loc, parent }))
     if (parent.kind === 'local')
-      return (await this.files.roots()).map((loc) => ({ label: loc.name, kind: 'root', loc, parent }))
+      return (await (this.localRoots ??= this.files.roots())).map((loc) => ({
+        label: loc.name,
+        kind: 'root',
+        loc,
+        parent,
+      }))
     if (!parent.loc) return []
     if (parent.kind === 'connected') {
       const { host, path } = parent.loc
       const last = this.profiles.last(host)?.path
-      return [...new Set([path, '/', ...(last ? [last] : [])])].map((dir) => ({
-        label: dir === last && dir !== path && dir !== '/' ? tr('Last folder · {0}', dir) : dir,
+      const roots: Item[] = [...new Set([path, '/'])].map((dir) => ({
+        label: dir,
         loc: { host, path: dir },
         parent,
         kind: 'root',
       }))
+      if (last && last !== path && last !== '/')
+        roots.unshift({
+          label: tr('Last folder · {0}', last),
+          kind: 'visit',
+          parent,
+          loc: { host, path: last },
+          branch: 'last/' + host,
+        })
+      return roots
     }
     if (!this.online(parent.loc)) return []
     try {
-      return orderEntries(await this.files.list(parent.loc, this.hidden), this.profiles.active).map((entry) =>
-        this.descendant(parent, entry, !entry.directory, entry),
-      )
+      const entries = await this.files.list(parent.loc, this.hidden)
+      const profile = this.profiles.active
+      if (profile.field !== 'name' || profile.descending) orderEntries(entries, profile)
+      return entries.map((entry) => this.descendant(parent, entry, !entry.directory, entry))
     } catch (e) {
       report(e)
       return []

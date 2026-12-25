@@ -40,6 +40,16 @@ exports.run = async () => {
     await command('addProject', v.Uri.file(nested))
     await command('addProject', v.Uri.file(nested))
     assert.equal(profiles.active.roots.length, 2)
+    const initial = await tree.projects.getChildren()
+    const transfer = new v.DataTransfer()
+    tree.handleDrag([initial[0]], transfer)
+    await tree.handleDrop(initial[1], transfer)
+    assert.deepEqual(
+      profiles.active.roots.map((r) => r.path),
+      [nested, root],
+    )
+    assert.equal(await fs.readFile(file, 'utf8'), '# test')
+    await report('Drag reorders workspace shortcuts without moving files')
     await v.window.showTextDocument(v.Uri.file(file), { preview: false })
     const selection = () => sidebar.workspace.selection[0]
     await waitFor(() => selection()?.loc?.path === file, 'reveal nested file')
@@ -59,7 +69,7 @@ exports.run = async () => {
     await command('toggleFollow')
     await command('explore', { kind: 'folder', loc: loc(leaf) })
     await waitFor(() => selection()?.loc?.path === leaf, 'file browser reveal')
-    assert.equal(profiles.recent[0].path, leaf)
+    await waitFor(() => profiles.recent[0]?.path === leaf, 'first successful listing recorded')
     await report('Paused sync, manual locate, browser reveal, recent folder')
     const first = profiles.active.id
     await profiles.update({ order: 'name', prefix: true })
@@ -116,6 +126,14 @@ exports.run = async () => {
     await command('removeProject', { kind: 'project', loc: loc(nested) })
     assert.equal(profiles.active.roots.length, 1)
     assert.equal(await fs.readFile(file, 'utf8'), '# test')
+    await tree.pin(loc(nested), true)
+    await command('removeProject', { kind: 'project', loc: loc(root) })
+    await command('files.focus')
+    await command('locateFile', v.Uri.file(file))
+    await waitFor(() => sidebar.files.selection[0]?.loc?.path === file, 'reveal via favorite in Locations')
+    assert.equal(sidebar.files.selection[0].branch.startsWith('pin/'), true)
+    await report('Locations fallback prefers matching favorite')
+    await command('addProject', v.Uri.file(root))
     await conf.update('integrateInExplorer', true, v.ConfigurationTarget.Global)
     await waitFor(() => tree.integrated, 'integrate again')
     await command('explorerWorkspace.focus')

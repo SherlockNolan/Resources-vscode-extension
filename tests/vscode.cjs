@@ -29,16 +29,16 @@ exports.run = async function () {
     assert.equal(api.sessions.all.size, 0)
     await log('activated offline, aliases ' + api.sessions.aliases.length)
     await cmd('explorerFiles.focus')
-    const local = await api.tree.getChildren(api.tree.groups[1])
-    const aliases = await api.tree.getChildren(api.tree.groups[2])
+    const local = await api.tree.getChildren(api.tree.groups.local)
+    const aliases = await api.tree.getChildren(api.tree.groups.ssh)
     assert.ok(local.length)
     assert.equal(aliases.length, api.sessions.aliases.length)
-    assert.equal(api.tree.getTreeItem(api.tree.groups[2]).iconPath, undefined)
+    assert.equal(api.tree.getTreeItem(api.tree.groups.ssh).iconPath, undefined)
     const parent = {
       kind: 'connected',
       host: 'demo',
       loc: { host: 'demo', path: '/home/demo' },
-      parent: api.tree.groups[2],
+      parent: api.tree.groups.ssh,
     }
     const roots = await api.tree.getChildren(parent)
     assert.deepEqual(
