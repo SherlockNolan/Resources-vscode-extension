@@ -77,13 +77,21 @@ git tag -a "v$version" -m "Resources $version"
 git push origin "refs/tags/v$version"
 ```
 
-The tag push starts the Windows build, checks the manifests and release notes, runs the tests, and verifies a fresh VSIX installation. Only the publish job has write access. It creates a GitHub Release with the matching changelog section, the main VSIX, and `SHA256SUMS`. An existing release is never overwritten. After a transient failure, rerun the failed jobs for the original tag.
+The tag push starts the Windows build, checks the manifests and release notes, runs the tests, and verifies a fresh VSIX installation. Only the publish job can write repository contents. It creates a GitHub Release with the matching changelog section, the main VSIX, and `SHA256SUMS`. An existing release is never overwritten. After a transient failure, rerun the failed jobs for the original tag.
 
 For a local packaging check on Windows, run `./scripts/verify-release.ps1` in PowerShell 7 after `pnpm run package`. It writes the verified main package and checksum to `.test-output/release/`.
 
-**Visual Studio Marketplace.** Before pushing a release tag, add a repository Actions secret named `VSCE_PAT` under **Settings → Secrets and variables → Actions**. Use an Azure DevOps personal access token for the `SherlockNolan` publisher with **All accessible organizations** and **Marketplace → Manage**. See the [VS Code publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#get-a-personal-access-token). Keep the token out of source control and rotate it before expiry.
+**Visual Studio Marketplace.** Before pushing the first release tag, open [publisher management](https://marketplace.visualstudio.com/manage/publishers/), select `SherlockNolan`, then choose **Trusted Publishing → Create**. Use the following [Trusted Publishing policy](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
 
-After the GitHub Release succeeds, the Marketplace job checks the same VSIX against `SHA256SUMS` and publishes [SherlockNolan.resources](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources). The main package includes the Remote Helper. A version already on Marketplace is skipped. If the token is missing or expired, update the secret and rerun only the failed job. The GitHub Release remains available.
+| Field | Value |
+| --- | --- |
+| Policy name | Resources release |
+| Repository owner | `SherlockNolan` |
+| Repository | `Resources-vscode-extension` |
+| Workflow | `release.yml` |
+| Environment | Leave blank |
+
+After the GitHub Release succeeds, the Marketplace job checks the same VSIX against `SHA256SUMS` and publishes [SherlockNolan.resources](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources) using `vsce publish --oidc`. Only this job has `id-token: write` permission. No PAT or local login is required. The main package includes the Remote Helper. A version already on Marketplace is skipped. If authentication fails, check the policy against the workflow filename and repository, then rerun only the failed job. The GitHub Release remains available.
 
 ## Source layout
 
