@@ -131,11 +131,60 @@ footer {
   padding: 6px 12px;
   overflow-wrap: anywhere;
 }
-/* Chromium ignores VS Code's injected ::-webkit-scrollbar rules when either
-   scrollbar-color or scrollbar-width is non-auto on a scroll container. */
-body[data-view='files'],
-body[data-view='git'] {
-  scrollbar-color: auto;
+/* Chromium doesn't transition the scrollbar pseudo-element itself. Animate its
+   color on the scroll container without propagating each frame to the rows. */
+@property --resources-thumb {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@media (hover: hover) and (forced-colors: none) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not(:has(body.vscode-reduce-motion)) {
+      --resources-fade: --resources-thumb 300ms ease-out 100ms;
+    }
+  }
+  :where(
+    html,
+    body,
+    .listing,
+    .quickItems,
+    .folderTree,
+    .preview,
+    footer,
+    .suggestions [role='listbox'],
+    .gscroll,
+    .gerror,
+    .gactivityEmpty,
+    .gpad,
+    .goutput,
+    .gaccounts,
+    .gdetailTabs,
+    .tn-scroll,
+    .resourcesMenu
+  ) {
+    /* Keep the host's scrollbar dimensions even when the thumb is invisible. */
+    scrollbar-color: auto;
+    transition: var(--resources-fade, none);
+    &:is(:hover, [data-resources-scrolling]) {
+      --resources-thumb: var(--vscode-scrollbarSlider-background, #80808080);
+      transition: none;
+    }
+    &::-webkit-scrollbar,
+    &::-webkit-scrollbar-corner {
+      background-color: transparent;
+    }
+    &::-webkit-scrollbar-thumb {
+      --resources-thumb: inherit;
+      background-color: var(--resources-thumb);
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background-color: var(--vscode-scrollbarSlider-hoverBackground, #808080b3);
+    }
+    &::-webkit-scrollbar-thumb:active {
+      background-color: var(--vscode-scrollbarSlider-activeBackground, #808080cc);
+    }
+  }
 }
 .browser,
 .git {

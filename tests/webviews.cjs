@@ -361,7 +361,7 @@ async function test() {
         const cancel = page.getByRole('button', { name: label('Cancel loading', '取消加载'), exact: true })
         await send({ type: 'directoryPage', items: big, directory: { more: true, loading: false } })
         await more.waitFor()
-        await checkScrollbars(page, '.quickItems, .folderTree, .listing')
+        await checkScrollbars(page, '.quickItems, .folderTree, .listing', '.listing')
         const listing = page.locator('.listing')
         assert.equal(await listing.evaluate((el) => el.scrollWidth - el.clientWidth), 0)
         await page.setViewportSize({ width: 620, height: 690 })

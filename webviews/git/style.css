@@ -42,10 +42,6 @@ body[data-view^='git'] #root {
   min-height: 0;
   flex: 1;
 }
-body[data-view='gitActivity'] .gscroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--vscode-scrollbarSlider-background, #6668) transparent;
-}
 .gsplit {
   display: flex;
   flex: 1 1 0;

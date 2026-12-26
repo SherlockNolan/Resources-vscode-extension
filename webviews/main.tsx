@@ -10,6 +10,17 @@ import { Workbench } from './git/workbench'
 import { Activities } from './git/parts'
 import { AccountsPage } from './git/accounts'
 const kind = document.body.dataset.view
+// Keyboard scrolling can start in a pane that isn't under the pointer.
+for (const type of ['scroll', 'scrollend']) {
+  document.addEventListener(
+    type,
+    (event) => {
+      const pane = event.target === document ? document.scrollingElement : event.target
+      if (pane instanceof HTMLElement) pane.toggleAttribute('data-resources-scrolling', type === 'scroll')
+    },
+    true,
+  )
+}
 createRoot(document.getElementById('root')!).render(
   kind === 'quickStart' ? (
     <QuickStart />

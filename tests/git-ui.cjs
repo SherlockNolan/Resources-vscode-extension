@@ -902,7 +902,7 @@ async function main() {
             ),
           )
           await snap('git-history')
-          await checkScrollbars(page, '.gscroll, .growHead')
+          await checkScrollbars(page, '.gscroll, .growHead', '.gtimeline > .gscroll')
           await checkNavigation(page, send, ui)
           const light = await page.addStyleTag({
             content:
