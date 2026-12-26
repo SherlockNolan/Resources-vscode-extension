@@ -50,6 +50,7 @@ export function AddressInput({ folder, close }: { folder: Location; close: () =>
     pendingTab.current = false
   }, false)
 
+  useLayoutEffect(() => () => send('closeSuggestions'), [])
   useLayoutEffect(() => {
     const id = ++sequence
     request.current = id
@@ -89,7 +90,7 @@ export function AddressInput({ folder, close }: { folder: Location; close: () =>
         }
         break
       case 'Enter':
-        open(!dismissed && active >= 0 ? choices[active].path : text)
+        open(!dismissed && active >= 0 && (!result?.partial || index >= 0) ? choices[active].path : text)
         break
       default:
         if (event.ctrlKey && event.key.toLowerCase() === 'l') input.current?.select()

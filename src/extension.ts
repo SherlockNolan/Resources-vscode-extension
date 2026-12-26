@@ -300,6 +300,9 @@ export async function activate(ctx: v.ExtensionContext) {
               }
               break
             }
+            case 'closeSuggestions':
+              address.clear()
+              break
             case 'addressOpen': {
               const revision = tab.serial
               try {

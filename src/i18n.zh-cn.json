@@ -249,6 +249,7 @@
   "Load more": "加载更多",
   "Retry loading": "重试加载",
   "No matches in loaded entries": "已加载的项目中没有匹配项",
+  "No visible items loaded": "已加载的项目中没有可见项",
   "Suggestions use loaded entries": "路径提示来自已加载的项目",
   "Reconnect": "重新连接",
   "Refresh (F5)": "刷新 (F5)",

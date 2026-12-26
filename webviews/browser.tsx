@@ -660,8 +660,16 @@ export function Browser() {
               )
             })}
           </div>
-          {!items.length && !busy && (
-            <div className="center">{page.query ? tr('No results') : tr('This folder is empty')}</div>
+          {!items.length && !busy && !error && (
+            <div className="center">
+              {tr(
+                page.query
+                  ? 'No results'
+                  : page.directory?.more
+                    ? 'No visible items loaded'
+                    : 'This folder is empty',
+              )}
+            </div>
           )}
         </section>
         {showPreview && (
