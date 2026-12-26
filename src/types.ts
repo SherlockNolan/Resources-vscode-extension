@@ -63,6 +63,21 @@ export interface SearchOptions {
   wholeWord: boolean
   regex: boolean
 }
+export interface FolderRow {
+  loc: Location
+  label: string
+  depth: number
+  expanded?: boolean
+  selected?: boolean
+  action?: 'more' | 'retry' | 'loading'
+  detail?: string
+}
+export interface QuickAccess {
+  profile: string
+  projects: Location[]
+  recent: Location[]
+  favorites: Location[]
+}
 export interface FilePage {
   folder: Location
   items: Entry[]

@@ -101,6 +101,72 @@ async function test() {
         }
         await send({ type: 'files', page: body, reason: 'initial' })
         await page.locator('.item').first().waitFor()
+        const nav = page.locator('.fileNav')
+        const tree = nav.getByRole('tree')
+        const favorite = { host: 'demo-2', path: '/data/saved' }
+        const recent = { host: 'demo-1', path: '/tmp/recent' }
+        const project = { host: 'demo-1', path: '/home/demo/training' }
+        await send({
+          type: 'quickAccess',
+          quick: { profile: 'Training', projects: [project], favorites: [favorite], recent: [recent] },
+        })
+        await send({
+          type: 'folderRows',
+          reveal: 1,
+          rows: [
+            { loc: { host: 'demo-1', path: '/' }, depth: 0, expanded: true, label: 'demo-1 · /' },
+            { loc: { host: 'demo-1', path: '/home' }, depth: 1, expanded: true, label: 'home' },
+            { loc: { host: 'demo-1', path: '/home/demo' }, depth: 2, expanded: true, label: 'demo' },
+            { loc: folder, depth: 3, expanded: true, label: 'projects', selected: true },
+            {
+              loc: { host: 'demo-1', path: folder.path + '/archive' },
+              depth: 4,
+              expanded: false,
+              label: 'archive',
+            },
+          ],
+        })
+        const selected = tree.locator('[aria-selected=true]')
+        await selected.waitFor()
+        assert.equal(await selected.getAttribute('aria-level'), '4')
+        await selected.locator('.twist').click()
+        assert.ok(
+          await page.evaluate(() =>
+            window.calls.some((m) => m.type === 'folderTree' && m.action === 'toggle'),
+          ),
+        )
+        await nav.getByTitle(label('Locate Current Folder', '定位当前目录')).click()
+        assert.ok(
+          await page.evaluate(() =>
+            window.calls.some((m) => m.type === 'folderTree' && m.action === 'locate'),
+          ),
+        )
+        const recentGroup = nav.getByRole('button', { name: label('Recent', '最近访问'), exact: true })
+        await recentGroup.click()
+        for (const loc of [project, favorite, recent]) {
+          await nav.getByTitle(loc.host + ' · ' + loc.path).click()
+          assert.ok(
+            await page.evaluate(
+              (loc) =>
+                window.calls.some(
+                  (m) => m.type === 'go' && m.folder.host === loc.host && m.folder.path === loc.path,
+                ),
+              loc,
+            ),
+          )
+        }
+        await recentGroup.click()
+        await tree.getByText('archive').click()
+        assert.ok(
+          await page.evaluate(() =>
+            window.calls.some((m) => m.type === 'go' && m.folder.path.endsWith('/archive')),
+          ),
+        )
+        const toggleNav = page.getByTitle(label('Toggle File Navigation', '切换文件导航栏'))
+        await toggleNav.click()
+        assert.equal(await nav.count(), 0)
+        await toggleNav.click()
+        await selected.waitFor()
         const root = page.getByRole('button', { name: '/', exact: true })
         const rootLayout = await root.evaluate((button) => {
           const slash = button.firstElementChild

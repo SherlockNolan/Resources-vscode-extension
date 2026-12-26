@@ -6,13 +6,14 @@ import path from 'node:path'
 import { Connections, report, safely, settings } from './core/connections'
 import { configPath, message, Session } from './core/ssh'
 import { cudaExportCommand } from './core/cuda'
-import { Storage, basename, parent } from './files/storage'
+import { Storage, basename, contains, parent } from './files/storage'
 import { Tree, Item } from './files/tree'
 import { FilesSidebar } from './files/sidebar'
 import { RemoteFiles, scheme } from './files/provider'
 import { Transfers } from './files/transfers'
 import { FileActions } from './files/actions'
 import { AddressBar } from './files/address'
+import { BrowserTree } from './files/browserTree'
 import {
   DirectoryListings,
   directoryPageSetting,
@@ -21,7 +22,15 @@ import {
 } from './files/directories'
 import { locationId } from './files/profiles'
 import { Operations } from './operations'
-import type { Action, Location, TransferInfo, MonitorPage, FilePage, SearchOptions } from './types'
+import type {
+  Action,
+  Location,
+  TransferInfo,
+  MonitorPage,
+  FilePage,
+  SearchOptions,
+  QuickAccess,
+} from './types'
 import { Git } from './git'
 import { TunnelPanel } from './tunnels'
 const id = 'personalResources.'
@@ -39,6 +48,9 @@ interface Tab {
   firstVisit: boolean
   serial: number
   address: AddressBar
+  navigation: BrowserTree
+  navHidden?: boolean
+  roots?: Location[]
   abort?: AbortController
   directory?: DirectoryLease
   directoryShown?: boolean
@@ -142,7 +154,43 @@ export async function activate(ctx: v.ExtensionContext) {
     storage,
     transfers,
     () => [...tabs].find((tab) => tab.panel.active && tab.ready && !tab.firstVisit)?.folder,
+    (folder) => {
+      const visible = [...tabs].filter((tab) => tab.panel.visible)
+      const candidates = visible.filter((tab) => !tab.navHidden && tab.roots)
+      const match =
+        candidates.find((tab) => tab.panel.active) ??
+        candidates
+          .filter((tab) => contains(tab.folder, folder))
+          .sort((a, b) => b.folder.path.length - a.folder.path.length)[0] ??
+        candidates.find((tab) => tab.folder.host === folder.host) ??
+        candidates[0]
+      match?.navigation.focus(folder)
+      return visible.length > 0
+    },
     register,
+  )
+  function updateNavigation(tab: Tab) {
+    if (!tab.ready || !tab.panel.visible || !tab.roots || !tree.online(tab.folder)) return
+    const quick: QuickAccess = {
+      profile: tree.profiles.title(),
+      projects: tree.profiles.ordered(),
+      recent: tree.profiles.recent,
+      favorites: tree.pins,
+    }
+    void tab.panel.webview.postMessage({ type: 'quickAccess', quick })
+    if (tab.navHidden) return
+    const roots = [...tab.roots, ...sessions.online().map((s) => ({ host: s.host, path: '/' }))]
+    tab.navigation.show(
+      tab.folder,
+      roots,
+      v.workspace.getConfiguration('personalResources.files').get('autoReveal', true),
+      tree.hidden,
+    )
+  }
+  ctx.subscriptions.push(
+    tree.onDidChangeTreeData((item) => {
+      if (!item || item.kind === 'recent') for (const tab of tabs) updateNavigation(tab)
+    }),
   )
   const selectHost = (arg?: Item | string) => (typeof arg === 'string' ? arg : arg?.host || arg?.loc?.host)
   const current = async (arg?: Item | string) => {
@@ -196,6 +244,8 @@ export async function activate(ctx: v.ExtensionContext) {
     try {
       if (loc.host && !sessions.all.get(loc.host)?.online) {
         releaseDirectory(tab)
+        tab.navigation.dispose()
+        tab.roots = undefined
         tab.folder = loc
         tab.panel.title = basename(loc) + ' · ' + loc.host
         void web.postMessage({ type: 'offline', host: loc.host, hosts: sessions.list(), folder: loc })
@@ -213,6 +263,7 @@ export async function activate(ctx: v.ExtensionContext) {
       const roots = await (drives ??= storage.roots())
       if (serial !== tab.serial) return
       tab.folder = loc
+      tab.roots = roots
       tab.search = query
       tab.panel.title = basename(loc) + ' · ' + (loc.host || tr('Local'))
       const page: FilePage = {
@@ -231,6 +282,7 @@ export async function activate(ctx: v.ExtensionContext) {
       // A visibility refresh can supersede the initial request. Record the first successful
       // listing once, without counting restored tabs or subsequent refreshes as visits.
       if (serial !== tab.serial || !tabs.has(tab)) return
+      updateNavigation(tab)
       if (tab.firstVisit || ['push', 'back', 'forward'].includes(reason)) {
         tab.firstVisit = false
         safely(sidebar.visit(loc))
@@ -245,23 +297,34 @@ export async function activate(ctx: v.ExtensionContext) {
   }
   function bindTab(panel: v.WebviewPanel, folder: Location, search = false, restored = false) {
     const address = new AddressBar(storage, directories)
-    const tab: Tab = { panel, folder, serial: 0, ready: false, address, firstVisit: !restored }
+    const navigation = new BrowserTree(
+      directories,
+      (loc) => tree.online(loc),
+      (rows, reveal) => {
+        if (panel.visible) void panel.webview.postMessage({ type: 'folderRows', rows, reveal })
+      },
+    )
+    const tab: Tab = { panel, folder, serial: 0, ready: false, address, firstVisit: !restored, navigation }
     tabs.add(tab)
     panel.iconPath = v.Uri.joinPath(ctx.extensionUri, 'resources', 'files.svg')
     panel.onDidDispose(() => {
       tab.abort?.abort()
       address.clear()
       releaseDirectory(tab)
+      navigation.dispose()
       tabs.delete(tab)
+      sidebar.schedule()
     })
     panel.onDidChangeViewState(() => {
-      if (panel.active && tab.ready) sidebar.schedule()
+      sidebar.schedule()
       if (panel.visible && tab.ready) safely(loadTab(tab, 'refresh'))
       else if (!panel.visible) {
         tab.serial++
         tab.abort?.abort()
         address.clear()
         releaseDirectory(tab)
+        navigation.dispose()
+        tab.roots = undefined
       }
     })
     const web = panel.webview
@@ -274,11 +337,20 @@ export async function activate(ctx: v.ExtensionContext) {
               await loadTab(tab, 'initial')
               if (search) void web.postMessage({ type: 'focusSearch' })
               break
+            case 'navigation':
+              tab.navHidden = m.hidden === true
+              if (tab.navHidden) navigation.dispose()
+              else updateNavigation(tab)
+              break
+            case 'folderTree':
+              if (panel.visible && !tab.navHidden && tab.roots)
+                navigation.action(m.action, validate(m.folder))
+              break
             case 'git':
               await git.open(tab.folder)
               break
             case 'addProject':
-              await sidebar.add([tab.folder])
+              await sidebar.add([tab.folder], false)
               break
             case 'monitor':
               showMonitor(tab.folder.host, true)

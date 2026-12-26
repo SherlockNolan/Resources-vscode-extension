@@ -53,6 +53,7 @@ export class FilesSidebar {
     private storage: Storage,
     transfers: Transfers,
     private browser: () => Location | undefined,
+    private followInBrowser: (folder: Location) => boolean,
     register: Register,
   ) {
     const tasks = new TaskTree(transfers)
@@ -225,6 +226,7 @@ export class FilesSidebar {
     const n = ++this.serial
     if (!focus || !this.tree.online(focus.loc)) return
     const { loc, file } = focus
+    if (!explicit && this.followInBrowser(file ? parent(loc) : loc)) return
     const inProfile = !!closestRoot(this.profiles.active.roots, loc)
     // Let native Explorer reveal files in the user's actual VS Code workspace.
     if (
@@ -250,13 +252,15 @@ export class FilesSidebar {
     await this.tree.visited(folder)
     this.schedule()
   }
-  async add(folders: Location[]) {
+  async add(folders: Location[], reveal = true) {
     if (!folders.length) return
     await this.profiles.add(folders)
     this.tree.refresh()
     // Adding a root is explicit, so show the result even when Explorer initially collapsed the view.
-    const node = await this.tree.target(folders[0], false, true)
-    if (node) await this.show(this.workspace, node, false)
+    if (reveal) {
+      const node = await this.tree.target(folders[0], false, true)
+      if (node) await this.show(this.workspace, node, false)
+    }
     v.window.setStatusBarMessage(tr('Added to workspace · {0}', this.profiles.title()), 3000)
   }
   private async addProject(arg?: v.Uri | Item, multi?: (v.Uri | Item)[]) {

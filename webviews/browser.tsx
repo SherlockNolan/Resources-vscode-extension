@@ -1,6 +1,7 @@
 import { tr, displayLanguage } from '../src/i18n'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AddressInput } from './address'
+import { FileNavigation } from './fileNavigation'
 import { Button, icon, persist, saved, send, size, useMessages } from './common'
 import {
   keyOf,
@@ -8,6 +9,8 @@ import {
   type Entry,
   type Action,
   type FilePage,
+  type FolderRow,
+  type QuickAccess,
   type HostInfo,
   type SearchOptions,
 } from '../src/types'
@@ -81,6 +84,10 @@ function invalidPattern(text: string, regex: boolean) {
 const headings: Record<Sort, string> = { name: 'Name', mtime: 'Date Modified', type: 'Type', size: 'Size' }
 export function Browser() {
   const [page, setPage] = useState<FilePage>()
+  const [quick, setQuick] = useState<QuickAccess>()
+  const [navigation, setNavigation] = useState<{ rows: FolderRow[]; reveal: number }>({ rows: [], reveal: 0 })
+  const [navWidth, setNavWidth] = useState<number>(saved.navWidth || 226)
+  const [navHidden, setNavHidden] = useState(false)
   const [hosts, setHosts] = useState<HostInfo[]>([])
   const [offline, setOffline] = useState<Location>()
   const [history, setHistory] = useState<Location[]>(saved.history || [])
@@ -147,6 +154,12 @@ export function Browser() {
   const activeTasks = page?.tasks.filter((t) => t.status === 'Queued' || t.status === 'In Progress') || []
   useMessages((m) => {
     switch (m.type) {
+      case 'quickAccess':
+        setQuick(m.quick)
+        break
+      case 'folderRows':
+        setNavigation({ rows: m.rows, reveal: m.reveal })
+        break
       case 'addressDone':
         setEditing(false)
         break
@@ -213,8 +226,18 @@ export function Browser() {
   })
   useEffect(() => {
     if (folder)
-      persist({ folder, history, index, grid, preview: showPreview, sort: sorting, asc: ascending, widths })
-  }, [folder, index, history, grid, showPreview, sorting, ascending, widths])
+      persist({
+        folder,
+        history,
+        index,
+        grid,
+        preview: showPreview,
+        sort: sorting,
+        asc: ascending,
+        widths,
+        navWidth,
+      })
+  }, [folder, index, history, grid, showPreview, sorting, ascending, widths, navWidth])
   useEffect(() => {
     if (page && focusSearch.current) {
       search.current?.focus()
@@ -271,6 +294,7 @@ export function Browser() {
       if (!page || offline || !online) return
       if ((e.target as HTMLElement).matches('input,select,textarea')) return
       const k = e.key.toLowerCase()
+      if ((e.target as HTMLElement).closest('.fileNav') && !e.altKey && !['l', 'f', 'f5'].includes(k)) return
       if (e.altKey && k === 'arrowleft') go(history[index - 1], 'back')
       else if (e.altKey && k === 'arrowright') go(history[index + 1], 'forward')
       else if (e.altKey && k === 'arrowup') up()
@@ -369,7 +393,9 @@ export function Browser() {
   const from = fromRow * gridColumns
   const to = toRow * gridColumns
   const rowSpace = { paddingTop: fromRow * rowHeight, paddingBottom: (rows - toRow) * rowHeight }
-  const togglePin = page.favorites.some((p) => keyOf(p) === keyOf(folder)) ? 'unpin' : 'pin'
+  const access = quick ?? { profile: '', projects: [], favorites: page.favorites, recent: [] }
+  const togglePin = access.favorites.some((p) => keyOf(p) === keyOf(folder)) ? 'unpin' : 'pin'
+  const remoteHome = hosts.find((h) => h.host === folder.host)?.home
   return (
     <main className="browser" onClick={() => setMenu(undefined)}>
       <header className="row nav">
@@ -481,6 +507,15 @@ export function Browser() {
         </div>
       </header>
       <section className="row toolbar">
+        <Button
+          name="layout-sidebar-left"
+          title={tr('Toggle File Navigation')}
+          active={!navHidden}
+          click={() => {
+            setNavHidden(!navHidden)
+            send('navigation', { hidden: !navHidden })
+          }}
+        />
         {tool('explore')}
         {tool('newFile')}
         {tool('newFolder')}
@@ -549,17 +584,18 @@ export function Browser() {
         </button>
       )}
       <div className="split">
-        <aside>
-          {[...page.roots, ...page.favorites].map((r, i) => (
-            <button key={i} title={r.path} onClick={() => go(r)}>
-              {icon(i < page.roots.length ? 'device-desktop' : 'star-empty')}
-              <span>
-                {r.host && r.host + ' · '}
-                {r.path}
-              </span>
-            </button>
-          ))}
-        </aside>
+        {!navHidden && (
+          <FileNavigation
+            folder={folder}
+            roots={page.roots}
+            remoteHome={remoteHome ? { host: folder.host, path: remoteHome } : undefined}
+            quick={access}
+            {...navigation}
+            go={go}
+            width={navWidth}
+            resize={setNavWidth}
+          />
+        )}
         <section
           className="listing"
           role="listbox"
