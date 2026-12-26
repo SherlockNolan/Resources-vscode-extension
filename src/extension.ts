@@ -14,7 +14,7 @@ import { Transfers } from './files/transfers'
 import { FileActions } from './files/actions'
 import { AddressBar } from './files/address'
 import { Operations } from './operations'
-import type { Action, Location, TransferInfo, MonitorPage, FilePage } from './types'
+import type { Action, Location, TransferInfo, MonitorPage, FilePage, SearchOptions } from './types'
 import { Git } from './git'
 import { TunnelPanel } from './tunnels'
 const id = 'personalResources.'
@@ -33,7 +33,7 @@ interface Tab {
   serial: number
   address: AddressBar
   abort?: AbortController
-  search?: { text: string; content: boolean }
+  search?: { text: string; content: boolean; options: SearchOptions }
   ready: boolean
 }
 function render(web: v.Webview, root: v.Uri, kind: string) {
@@ -167,7 +167,7 @@ export async function activate(ctx: v.ExtensionContext) {
       }
       if (reason === 'refresh') query = tab.search
       const items = query
-        ? await storage.search(loc, query.text, query.content, request.signal)
+        ? await storage.search(loc, query.text, query.content, request.signal, query.options)
         : await storage.list(loc, tree.hidden)
       const roots = await (drives ??= storage.roots())
       if (serial !== tab.serial) return
@@ -276,14 +276,21 @@ export async function activate(ctx: v.ExtensionContext) {
                 m.folder,
               )
               break
-            case 'search':
+            case 'search': {
+              const options = {
+                caseSensitive: m.caseSensitive === true,
+                wholeWord: m.wholeWord === true,
+                regex: m.regex === true,
+              }
+              const text = typeof m.text === 'string' ? m.text : ''
               await loadTab(
                 tab,
                 'search',
                 tab.folder,
-                m.text ? { text: m.text, content: m.content } : undefined,
+                text ? { text, content: m.content === true, options } : undefined,
               )
               break
+            }
             case 'abort':
               tab.abort?.abort()
               break

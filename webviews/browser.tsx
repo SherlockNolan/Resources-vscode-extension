@@ -2,7 +2,15 @@ import { tr, displayLanguage } from '../src/i18n'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AddressInput } from './address'
 import { Button, icon, persist, saved, send, size, useMessages } from './common'
-import { keyOf, type Location, type Entry, type Action, type FilePage, type HostInfo } from '../src/types'
+import {
+  keyOf,
+  type Location,
+  type Entry,
+  type Action,
+  type FilePage,
+  type HostInfo,
+  type SearchOptions,
+} from '../src/types'
 
 const buttons: Partial<Record<Action, [string, string]>> = {
   newFile: ['new-file', 'New File'],
@@ -56,6 +64,20 @@ function crumbs(folder: Location) {
   return list
 }
 type Sort = 'name' | 'size' | 'mtime' | 'type'
+const searchToggles = [
+  ['caseSensitive', 'case-sensitive', 'Match Case', 'c'],
+  ['wholeWord', 'whole-word', 'Match Whole Word', 'w'],
+  ['regex', 'regex', 'Use Regular Expression', 'r'],
+] as const
+function invalidPattern(text: string, regex: boolean) {
+  if (!regex) return false
+  try {
+    new RegExp(text, 'u')
+    return false
+  } catch {
+    return true
+  }
+}
 const headings: Record<Sort, string> = { name: 'Name', mtime: 'Date Modified', type: 'Type', size: 'Size' }
 export function Browser() {
   const [page, setPage] = useState<FilePage>()
@@ -73,7 +95,13 @@ export function Browser() {
   const [tasks, setTasks] = useState(false)
   const [editing, setEditing] = useState(false)
   const [query, setQuery] = useState('')
-  const [content, setContent] = useState(false)
+  const [options, setOptions] = useState<SearchOptions & { content: boolean }>({
+    content: false,
+    caseSensitive: false,
+    wholeWord: false,
+    regex: false,
+  })
+  const invalid = useMemo(() => invalidPattern(query, options.regex), [query, options.regex])
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [scroll, setScroll] = useState(0)
@@ -176,6 +204,15 @@ export function Browser() {
   }, [showPreview, first])
   const go = (dest?: Location, reason = 'push') => {
     if (dest) send('go', { folder: dest, reason })
+  }
+  const submitSearch = (next = options) => {
+    if (!invalidPattern(query, next.regex)) send('search', { text: query, ...next })
+  }
+  const toggleSearch = (option: keyof typeof options) => {
+    const next = { ...options, [option]: !options[option] }
+    setOptions(next)
+    search.current?.focus()
+    if (page?.query && query) submitSearch(next)
   }
   const up = () => {
     const prev = pathList.at(-2)
@@ -355,34 +392,64 @@ export function Browser() {
           )}
         </section>
         <Button name="edit" title={tr('Edit Path (Ctrl+L)')} click={() => setEditing(true)} />
-        <div className="query row">
-          <input
-            aria-label={tr('Search')}
-            ref={search}
-            value={query}
-            placeholder={content ? tr('Search contents…') : tr('Search file names…')}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') send('search', { text: query, content })
-              if (e.key === 'Escape') go(folder)
-            }}
-          />
-          <Button
-            name="whole-word"
+        <div className="fileSearch row" role="search">
+          <button
+            className={options.content ? 'tool active' : 'tool'}
+            aria-pressed={options.content}
             title={tr('Search by Content')}
-            active={content}
-            click={() => {
-              setContent(!content)
-              search.current?.focus()
-            }}
-          />
+            aria-label={tr('Search by Content')}
+            onClick={() => toggleSearch('content')}
+          >
+            {icon('file-text')}
+          </button>
+          <div className="query row">
+            <input
+              aria-label={tr('Search')}
+              aria-invalid={invalid}
+              aria-describedby={invalid ? 'search-error' : undefined}
+              ref={search}
+              value={query}
+              placeholder={options.content ? tr('Search contents…') : tr('Search file names…')}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                if (e.key === 'Enter') submitSearch()
+                if (e.key === 'Escape') go(folder)
+                if (e.altKey && !e.ctrlKey && !e.metaKey) {
+                  const toggle = searchToggles.find(([, , , key]) => key === e.key.toLowerCase())
+                  if (toggle) {
+                    e.preventDefault()
+                    toggleSearch(toggle[0])
+                  }
+                }
+              }}
+            />
+            {searchToggles.map(([key, glyph, label, shortcut]) => (
+              <button
+                key={key}
+                className={options[key] ? 'tool active' : 'tool'}
+                aria-pressed={options[key]}
+                aria-label={tr(label)}
+                title={tr(label) + ' (Alt+' + shortcut.toUpperCase() + ')'}
+                onClick={() => toggleSearch(key)}
+              >
+                {icon(glyph)}
+              </button>
+            ))}
+            {invalid && (
+              <div id="search-error" role="alert">
+                {tr('Invalid regular expression')}
+              </div>
+            )}
+          </div>
           {page.query ? (
             <Button name="close" title={tr('Exit Search')} click={() => go(folder)} />
           ) : (
             <Button
               name="search"
               title={tr('Start Search')}
-              click={() => send('search', { text: query, content })}
+              disabled={invalid}
+              click={() => submitSearch()}
             />
           )}
         </div>
