@@ -25,7 +25,7 @@ type Props = {
   repo: string
   refs: Ref[]
   compare: string
-  clear: () => void
+  setCompare: (hash: string) => void
   right: boolean
   expanded: boolean
   maximize: () => void
@@ -40,7 +40,7 @@ export function Inspector({
   repo,
   refs,
   compare,
-  clear,
+  setCompare,
   right,
   expanded,
   maximize,
@@ -101,7 +101,9 @@ export function Inspector({
     select(file)
     setTab('File Tree')
   }
-  const activeRange = tab === 'Changes' && !same && !!base && !!compare
+  const activeRange = tab === 'Changes' && !same && !!compare
+  const clearComparison = () => setCompare('')
+  const clearLabel = tr('Clear Comparison · {0}', compare.slice(0, 8))
   const loading = <div className="resourcesEmptyState">{failed || tr('Loading…')}</div>
   const parentPicker = detail && detail.parents.length > 1 && !compare && tab === 'Changes' && (
     <select value={base} aria-label={tr('Parent commit')} onChange={(e) => setParent(e.target.value)}>
@@ -131,9 +133,29 @@ export function Inspector({
           ))}
         </div>
         <span className="grow" />
+        {compare ? (
+          <button
+            className="tool gbaseActive"
+            title={clearLabel}
+            aria-label={clearLabel}
+            onClick={clearComparison}
+          >
+            {icon('git-compare')}
+            <span>{tr('Base')}</span>
+            {!same && <code>{compare.slice(0, 8)}</code>}
+            {icon('close')}
+          </button>
+        ) : (
+          <Button
+            name="git-compare"
+            title={tr('Set Comparison Base')}
+            label={tr('Set Comparison Base')}
+            click={() => setCompare(hash)}
+          />
+        )}
         <span className="gdetailId">
           <code>
-            {activeRange && <span>{base.slice(0, 8)} → </span>}
+            {activeRange && <span>→ </span>}
             {hash.slice(0, 8)}
           </code>
         </span>
@@ -217,7 +239,7 @@ export function Inspector({
         <div className="resourcesEmptyState gchooseTarget">
           {icon('git-compare')}
           {tr('Select another commit to compare with {0}', hash.slice(0, 8))}
-          <button onClick={clear}>{tr('Clear Comparison Base')}</button>
+          <button onClick={clearComparison}>{tr('Clear Comparison Base')}</button>
         </div>
       ) : !files ? (
         loading
