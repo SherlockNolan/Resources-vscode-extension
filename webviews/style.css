@@ -214,9 +214,14 @@ footer {
 .address button {
   padding: 0 4px;
 }
+.fileSearch {
+  width: clamp(252px, 30%, 333px);
+  max-width: 100%;
+}
 .query {
-  width: min(24%, 275px);
-  min-width: 128px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
   gap: 1px;
   padding-right: 2px;
 }
@@ -230,6 +235,22 @@ footer {
   min-width: 20px;
   min-height: 20px;
   padding: 1px;
+}
+.query:has([aria-invalid='true']) {
+  outline: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+  outline-offset: -1px;
+}
+#search-error {
+  position: absolute;
+  z-index: 11;
+  inset: 100% -1px auto;
+  padding: 4px 6px;
+  color: var(--vscode-inputValidation-errorForeground, var(--vscode-foreground));
+  background: var(--vscode-inputValidation-errorBackground, var(--surface));
+  border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+.query:not(:focus-within) #search-error {
+  display: none;
 }
 .query input,
 .address input {
@@ -949,7 +970,7 @@ details summary {
   aside {
     display: none;
   }
-  .browser .nav .query {
+  .browser .nav .fileSearch {
     width: 100%;
   }
   .host {
@@ -967,7 +988,7 @@ details summary {
   .nav > .tool:has(.codicon-edit) {
     order: 3;
   }
-  .browser .nav .query {
+  .browser .nav .fileSearch {
     order: 4;
   }
   .toolbar {

@@ -3,9 +3,9 @@ import * as fs from 'node:fs/promises'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import { keyOf, type Location, type Entry } from '../types'
+import { keyOf, type Location, type Entry, type SearchOptions } from '../types'
 import { SftpChannelError, type Session } from '../core/ssh'
-import { buildContentSearchCommand, buildFilenameSearchCommand, LEGACY_TOOLS } from './searchCommandBuilder'
+import { compileSearch, localMatcher, remoteSearchArgs, searchLimit } from './search'
 
 export function paths(loc: Location) {
   return loc.host ? path.posix : path
@@ -325,30 +325,29 @@ export class Storage {
       if (!committed) await this.remove(temp).catch(() => {})
     }
   }
-  async search(loc: Location, query: string, content: boolean, signal: AbortSignal) {
-    const limit = 300
+  async search(
+    loc: Location,
+    query: string,
+    content: boolean,
+    signal: AbortSignal,
+    options: SearchOptions = { caseSensitive: false, wholeWord: false, regex: false },
+  ) {
+    signal.throwIfAborted()
+    const pattern = compileSearch(query, options)
     const matches: Entry[] = []
     if (loc.host) {
-      const opts = {
-        pattern: query,
-        searchPaths: [loc.path],
-        caseSensitive: false,
-        excludePattern: '.git,node_modules',
-        maxResults: limit,
-      }
-      const built = content
-        ? buildContentSearchCommand(
-            { ...opts, regex: false, wholeWord: false, filePattern: '*' },
-            LEGACY_TOOLS,
-            true,
-          )
-        : buildFilenameSearchCommand({ ...opts, findType: 'both' }, LEGACY_TOOLS, true)
-      const { stdout } = await this.get(loc.host).exec('sh', ['-c', built.command], {
-        signal,
-        timeoutMilliseconds: 60000,
-        maxBufferBytes: 4 * 1024 * 1024,
-      })
-      const lines = stdout.trimEnd().split('\n').slice(0, limit)
+      const args = remoteSearchArgs(loc.path, query, content, options)
+      const { stdout } = await this.get(loc.host)
+        .exec('sh', args, {
+          signal,
+          timeoutMilliseconds: 60000,
+          maxBufferBytes: 4 * 1024 * 1024,
+        })
+        .catch((error) => {
+          if (error.exitCode === 65) throw new Error(tr('The server cannot use this regular expression.'))
+          throw error
+        })
+      const lines = stdout.split('\n').filter(Boolean).slice(0, searchLimit)
       for (let i = 0; i < lines.length; i += 16) {
         signal.throwIfAborted()
         await Promise.all(
@@ -367,12 +366,14 @@ export class Storage {
         )
       }
     } else {
-      const term = query.toLowerCase()
+      const matcher = localMatcher(pattern, options.regex)
       const visit = async (dir: Location) => {
-        for (const item of await this.list(dir)) {
+        const entries = await this.list(dir)
+        const names = !content && matcher.names(entries.map((item) => item.name))
+        for (const [index, item] of entries.entries()) {
           signal.throwIfAborted()
-          if (matches.length >= limit) return
-          if (!content && item.name.toLowerCase().includes(term)) matches.push(item)
+          if (matches.length >= searchLimit) return
+          if (names && names[index]) matches.push(item)
           if (item.link) continue
           if (item.directory) {
             if (!['.git', 'node_modules'].includes(item.name))
@@ -383,7 +384,7 @@ export class Storage {
             const text = await fs.readFile(item.path, 'utf8').catch(() => '')
             if (text.includes('\0')) continue
             const lines = text.split(/\r?\n/)
-            const idx = lines.findIndex((s) => s.toLowerCase().includes(term))
+            const idx = matcher.line(lines)
             if (idx !== -1) matches.push({ ...item, line: idx + 1, excerpt: lines[idx].slice(0, 180) })
           }
         }
