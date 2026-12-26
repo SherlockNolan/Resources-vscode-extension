@@ -14,15 +14,6 @@
 .gdetailBar .gbaseActive code {
   font-size: inherit;
 }
-.gposition > div {
-  padding: 5px 10px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.gposition button:last-child {
-  border-top: 1px solid var(--gitline);
-  margin-top: 4px;
-}
 .git .gcounts .gadd {
   color: var(--vscode-gitDecoration-addedResourceForeground, #3d9960);
 }

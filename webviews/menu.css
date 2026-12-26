@@ -1,0 +1,71 @@
+.tool[aria-haspopup='menu'][aria-expanded='true'] {
+  background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground, var(--hover)));
+}
+.resourcesMenu {
+  position: fixed;
+  z-index: 100;
+  width: max-content;
+  min-width: min(160px, 100vw - 8px);
+  max-width: calc(100vw - 8px);
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: 4px;
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  background: var(--vscode-menu-background, var(--vscode-editorWidget-background, var(--surface)));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-contrastBorder, var(--border)));
+  border-radius: var(--vscode-cornerRadius-large, 8px);
+  box-shadow: var(--vscode-shadow-lg, 0 2px 8px var(--vscode-widget-shadow, #0003));
+  outline: none;
+  user-select: none;
+}
+.resourcesMenu > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-inline: 4px;
+  width: calc(100% - 8px);
+  height: max(24px, 1.5em);
+  min-height: 0;
+  border: none;
+  border-radius: var(--vscode-cornerRadius-medium, 4px);
+  padding: 0 2em;
+  line-height: 1;
+  gap: 2em;
+  cursor: default;
+}
+.resourcesMenu > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.resourcesMenu .codicon-check {
+  position: absolute;
+  left: 4px;
+}
+.resourcesMenu kbd {
+  font: inherit;
+  margin-left: auto;
+  opacity: 0.75;
+}
+.resourcesMenu > button:disabled {
+  color: var(--vscode-disabledForeground, var(--muted));
+  opacity: 1;
+}
+.resourcesMenu > button:hover:not(:disabled) {
+  background: transparent;
+}
+.resourcesMenu > button:focus:not(:disabled) {
+  background: var(
+    --vscode-menu-selectionBackground,
+    var(--vscode-list-activeSelectionBackground, var(--accent))
+  );
+  color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground, #fff));
+  outline: 1px solid var(--vscode-menu-selectionBorder, var(--vscode-contrastActiveBorder, transparent));
+  outline-offset: -1px;
+}
+.resourcesMenu > hr {
+  margin: 5px 0;
+  border: none;
+  border-top: 1px solid var(--vscode-menu-separatorBackground, var(--border));
+}

@@ -243,30 +243,6 @@
 .tn-row:not(:hover, :focus-within) :is(.tn-address .tool, .tool:has(.codicon-link-external)) {
   opacity: 0;
 }
-.tn-menu:not([hidden]) {
-  display: grid;
-  position: fixed;
-  z-index: 10;
-  padding: 4px;
-  border: 1px solid var(--vscode-menu-border, var(--border));
-  background: var(--vscode-menu-background, var(--vscode-editorWidget-background, var(--surface)));
-  color: var(--vscode-menu-foreground, var(--vscode-foreground));
-  box-shadow: 0 2px 8px var(--vscode-widget-shadow, #0005);
-  border-radius: 5px;
-  min-width: 175px;
-  max-height: calc(100vh - 8px);
-  overflow: auto;
-}
-.tn-menu button {
-  justify-content: flex-start;
-  padding: 2px 12px;
-  gap: 10px;
-}
-.tn-menu button:hover:not(:disabled),
-.tn-menu button:focus-visible {
-  background: var(--vscode-menu-selectionBackground, var(--highlight));
-  color: var(--vscode-menu-selectionForeground, var(--vscode-foreground));
-}
 @media (max-width: 760px) {
   .tn-table {
     min-width: 0;

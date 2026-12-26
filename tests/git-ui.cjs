@@ -138,7 +138,10 @@ async function checkSelection(page, language) {
   assert.equal(await color(all), native)
   await branch.hover()
   assert.equal(await color(branch), 'rgb(242, 242, 242)')
+  const previousRow = await selected.elementHandle()
   await branch.click()
+  // Filtering replaces the history rows asynchronously, even for the same commit IDs.
+  await page.waitForFunction((row) => !row.isConnected, previousRow)
   assert.equal(await color(branch), native)
   const badge = selected.locator('.gsubject em').first()
   const badgeColor = await textColor(badge)
@@ -386,6 +389,52 @@ async function checkNavigation(page, send, ui) {
   await first.locator('[data-ref="/home/lab/worktree-2"]').waitFor({ state: 'detached' })
   await page.locator('.gdiffEditor .monaco-diff-editor').waitFor()
   await page.locator('.gsearch input').focus()
+}
+async function checkMenus(page, ui, snap) {
+  const trigger = page.locator('.gtop [aria-haspopup="menu"]')
+  const menu = page.getByRole('menu')
+  const style = await page.addStyleTag({
+    content:
+      'body{--vscode-menu-background:#fff;--vscode-menu-selectionBackground:#0060c0;--vscode-menu-selectionForeground:#fff;--vscode-menu-border:#ccc;--vscode-menu-separatorBackground:#ddd}',
+  })
+  await trigger.click()
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
+  const anchor = await trigger.boundingBox()
+  const box = await menu.boundingBox()
+  assert.equal(box.x + box.width, anchor.x + anchor.width)
+  assert.equal(box.y, anchor.y + anchor.height)
+  assert.equal(await menu.locator('.codicon').count(), 1)
+  const checked = menu.getByRole('menuitemradio', { checked: true })
+  assert.equal(await checked.innerText(), ui('Commit Details at Bottom', '在底部显示提交详情'))
+  assert.equal((await checked.boundingBox()).height, 24)
+  assert.ok(
+    (await checked.locator('.codicon-check').boundingBox()).x <
+      (await checked.locator('span').boundingBox()).x,
+  )
+  assert.ok((await menu.getByRole('separator').boundingBox()).width >= box.width - 2)
+  assert.equal(await menu.evaluate((el) => getComputedStyle(el).borderRadius), '8px')
+  await snap('git-menu')
+  await checked.hover()
+  assert.equal(await checked.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(0, 96, 192)')
+  await page.keyboard.press('Escape')
+  assert.ok(await trigger.evaluate((el) => document.activeElement === el))
+  await trigger.press('ArrowDown')
+  assert.ok(await checked.evaluate((el) => document.activeElement === el))
+  await page.keyboard.press('ArrowUp')
+  assert.ok(await menu.getByRole('menuitem').evaluate((el) => document.activeElement === el))
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
+  assert.ok(
+    await menu.getByRole('menuitemradio', { checked: false }).evaluate((el) => document.activeElement === el),
+  )
+  await trigger.click()
+  await menu.waitFor({ state: 'hidden' })
+  const actions = page.locator('.gdetailBar [aria-haspopup="menu"]')
+  await actions.click()
+  assert.ok(await menu.getByText(ui('Copy Commit ID', '复制提交 ID')).isVisible())
+  await page.locator('.gsearch input').click()
+  await menu.waitFor({ state: 'hidden' })
+  await style.evaluate((el) => el.remove())
 }
 async function checkInspector(page, ui, snap) {
   const tab = (i) => page.locator('.gdetailTabs button').nth(i).click()
@@ -770,6 +819,7 @@ async function main() {
             assert.ok(added ? green > Math.max(red, blue) : red > Math.max(green, blue))
           const fetch = page.getByRole('button', { name: ui('Fetch', '提取'), exact: true })
           const project = page.locator('.gtop > .gproject:first-child')
+          assert.ok(await project.locator('.codicon-repo:first-child').isVisible())
           assert.equal(await project.innerText(), 'training')
           assert.equal(await project.getAttribute('aria-label'), ui('Switch Repository', '切换仓库'))
           assert.ok((await project.getAttribute('title')).endsWith('Lab-GPU · /home/lab/training'))
@@ -799,6 +849,7 @@ async function main() {
               'body{background:white;--vscode-editor-background:white;--vscode-sideBar-background:#f8f8f8;--vscode-foreground:#333;--vscode-panel-border:#ddd;--vscode-input-background:white;--vscode-input-border:#ccc;--vscode-dropdown-background:white}',
           })
           await checkHistoryLayout(page, 1290)
+          await checkMenus(page, ui, snap)
           await checkSelection(page, language)
           assert.equal(
             await page.locator('.gnav').evaluate((el) => getComputedStyle(el).backgroundColor),

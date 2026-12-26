@@ -3,9 +3,9 @@ import { tr } from '../src/i18n'
 import { localAddress, targetAddress, type Server, type Snapshot, type Tunnel } from '../src/tunnels/types'
 import { Button, icon, persist, saved, send, useMessages } from './common'
 import { TunnelForm, type Editor } from './tunnelForm'
+import { atPointer, Menu, MenuItem, MoreMenu, type MenuTarget } from './menu'
 import './tunnels.css'
 
-type Popup = { id: string; x: number; y: number }
 const defaults = [142, 202, 155]
 const minimum = [98, 132, 80]
 function Columns({ widths, change }: { widths: number[]; change: (w: number[]) => void }) {
@@ -46,15 +46,11 @@ function TunnelRow({
   online,
   edit,
   inspect,
-  popup,
-  menu,
 }: {
   r: Tunnel
   online: boolean
   edit: () => void
   inspect: () => void
-  popup?: Popup
-  menu: (m?: Popup) => void
 }) {
   const [rename, setRename] = useState(false)
   const running = r.phase === 'Running'
@@ -63,15 +59,7 @@ function TunnelRow({
   const command = (type: string) => send(type, { id: r.id })
   const toggle = () => command(active ? 'stop' : 'start')
   const toggleLabel = active ? tr('Stop') : r.phase === 'Failed' ? tr('Retry') : tr('Start')
-  const show = (x: number, y: number) => menu({ id: r.id, x, y })
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!popup || !ref.current) return
-    const el = ref.current
-    el.style.left = Math.max(2, Math.min(popup.x, window.innerWidth - el.offsetWidth - 4)) + 'px'
-    el.style.top = Math.max(2, Math.min(popup.y, window.innerHeight - el.offsetHeight - 4)) + 'px'
-    el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
-  }, [popup])
+  const [popup, menu] = useState<MenuTarget>()
   const statusIcon = running
     ? 'circle-filled'
     : r.phase === 'Failed'
@@ -79,25 +67,26 @@ function TunnelRow({
       : active
         ? 'loading codicon-modifier-spin'
         : 'circle-outline'
-  const actions: [string, string, () => void, boolean?][] = [
-    [active ? 'debug-stop' : 'play', toggleLabel, toggle, !active && !online],
-    ['debug-restart', tr('Restart'), () => command('restart'), !online || !running],
-    ['link-external', tr('Open in Browser'), () => command('open'), !running],
-    ['copy', tr('Copy Address'), () => command('copy'), !running],
-    ['edit', tr('Edit Rule'), edit],
-    ['pencil', tr('Rename'), () => setRename(true)],
-    ...(r.error ? [['warning', tr('View Error'), inspect] as [string, string, () => void]] : []),
-    ['trash', tr('Delete Rule'), () => command('delete')],
-  ]
+  const actions = (
+    <>
+      <MenuItem label={toggleLabel} run={toggle} disabled={!active && !online} />
+      <MenuItem label={tr('Restart')} run={() => command('restart')} disabled={!online || !running} />
+      <hr />
+      <MenuItem label={tr('Open in Browser')} run={() => command('open')} disabled={!running} />
+      <MenuItem label={tr('Copy Address')} run={() => command('copy')} disabled={!running} />
+      <hr />
+      <MenuItem label={tr('Edit Rule')} run={edit} shortcut="Enter" />
+      <MenuItem label={tr('Rename')} run={() => setRename(true)} shortcut="F2" />
+      {r.error && <MenuItem label={tr('View Error')} run={inspect} />}
+      <MenuItem label={tr('Delete Rule')} run={() => command('delete')} shortcut="Delete" />
+    </>
+  )
   return (
     <div
       className="tn-grid tn-row"
       tabIndex={0}
       data-phase={r.phase}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        show(e.clientX, e.clientY)
-      }}
+      onContextMenu={(e) => menu(atPointer(e))}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
         if (e.key === 'F2') setRename(true)
@@ -165,49 +154,12 @@ function TunnelRow({
           disabled={!active && !online}
           click={toggle}
         />
-        <Button
-          name="ellipsis"
-          title={tr('Tunnel Actions')}
-          click={() => {
-            const rect = ref.current?.parentElement?.getBoundingClientRect()
-            if (rect) show(rect.right - 2, rect.bottom)
-          }}
-        />
-        <div
-          ref={ref}
-          className="tn-menu"
-          role="menu"
-          hidden={!popup}
-          onKeyDown={(e) => {
-            if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return
-            e.preventDefault()
-            const options = Array.from(
-              e.currentTarget.querySelectorAll('button:not(:disabled)'),
-            ) as HTMLButtonElement[]
-            options[
-              (options.indexOf(document.activeElement as HTMLButtonElement) +
-                (e.key === 'ArrowDown' ? 1 : -1) +
-                options.length) %
-                options.length
-            ]?.focus()
-          }}
-        >
-          {popup &&
-            actions.map(([glyph, title, click, disabled]) => (
-              <button
-                key={title}
-                role="menuitem"
-                disabled={disabled}
-                onClick={() => {
-                  menu()
-                  click()
-                }}
-              >
-                {icon(glyph)}
-                {title}
-              </button>
-            ))}
-        </div>
+        <MoreMenu title={tr('Tunnel Actions')}>{actions}</MoreMenu>
+        {popup && (
+          <Menu target={popup} close={() => menu(undefined)}>
+            {actions}
+          </Menu>
+        )}
       </div>
     </div>
   )
@@ -220,7 +172,6 @@ export function TunnelsPage() {
   const [query, search] = useState('')
   const [closed, fold] = useState<string[]>(saved.closed || [])
   const [widths, resize] = useState<number[]>(saved.widths || defaults)
-  const [popup, menu] = useState<Popup>()
   const [editor, edit] = useState<Editor>()
   const [error, fail] = useState('')
   const [inspect, detail] = useState<string>()
@@ -234,7 +185,6 @@ export function TunnelsPage() {
     select(host)
     search('')
     fold((list) => list.filter((x) => x !== host))
-    menu(undefined)
     edit(undefined)
     fail('')
     detail(undefined)
@@ -257,25 +207,15 @@ export function TunnelsPage() {
     persist({ closed, widths, filter })
   }, [closed, widths, filter])
   useEffect(() => {
-    const dismiss = (e: PointerEvent) => {
-      if (!(e.target as Element).closest('.tn-menu')) menu(undefined)
-    }
     const keys = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        menu(undefined)
-        detail(undefined)
-      }
+      if (e.key === 'Escape') detail(undefined)
       if (e.ctrlKey && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         searchBox.current?.focus()
       }
     }
-    window.addEventListener('pointerdown', dismiss)
     window.addEventListener('keydown', keys)
-    return () => {
-      window.removeEventListener('pointerdown', dismiss)
-      window.removeEventListener('keydown', keys)
-    }
+    return () => window.removeEventListener('keydown', keys)
   }, [])
   const connected = servers.filter((s) => s.online)
   const add = (host = filter || connected[0]?.host || servers.find((s) => s.configured)?.host || '') => {
@@ -352,7 +292,7 @@ export function TunnelsPage() {
           click={() => fold(collapsed ? [] : groups.map((g) => g.server.host))}
         />
       </header>
-      <div ref={scroll} className="tn-scroll" onScroll={() => menu(undefined)}>
+      <div ref={scroll} className="tn-scroll">
         {editor && (
           <TunnelForm
             key={editor.original?.id || editor.host}
@@ -453,8 +393,6 @@ export function TunnelsPage() {
                         key={r.id}
                         r={r}
                         online={s.online}
-                        menu={menu}
-                        popup={popup?.id === r.id ? popup : undefined}
                         inspect={() => {
                           fail('')
                           detail(r.id)

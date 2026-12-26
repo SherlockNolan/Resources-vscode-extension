@@ -2,6 +2,7 @@ import { tr, displayLanguage } from '../src/i18n'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AddressInput } from './address'
 import { FileNavigation } from './fileNavigation'
+import { atPointer, Menu, MenuItem, type MenuTarget } from './menu'
 import { Button, icon, persist, saved, send, size, useMessages } from './common'
 import {
   keyOf,
@@ -32,6 +33,24 @@ const buttons: Partial<Record<Action, [string, string]>> = {
   terminal: ['terminal', 'Open Terminal Here'],
   properties: ['info', 'Properties and Permissions'],
   open: ['go-to-file', 'Open'],
+}
+const fileActions: Action[][] = [
+  ['open', 'explore'],
+  ['newFile', 'newFolder'],
+  ['copy', 'cut', 'paste', 'rename', 'copyPath'],
+  ['upload', 'download'],
+  ['pin', 'terminal', 'properties'],
+  ['delete'],
+]
+const shortcuts: Partial<Record<Action, string>> = {
+  open: 'Enter',
+  explore: 'Ctrl+Enter',
+  newFolder: 'Ctrl+Shift+N',
+  copy: 'Ctrl+C',
+  cut: 'Ctrl+X',
+  paste: 'Ctrl+V',
+  rename: 'F2',
+  delete: 'Delete',
 }
 const iconName = (item: Entry) =>
   item.link
@@ -95,7 +114,7 @@ export function Browser() {
   const [sorting, setSort] = useState<Sort>(saved.sort || 'name')
   const [ascending, setAscending] = useState<boolean>(saved.asc ?? true)
   const [selection, setSelection] = useState<Set<string>>(new Set())
-  const [menu, setMenu] = useState<{ x: number; y: number }>()
+  const [menu, setMenu] = useState<MenuTarget>()
   const [grid, setGrid] = useState(!!saved.grid)
   const [showPreview, setShowPreview] = useState(!!saved.preview)
   const [preview, setPreview] = useState<{ key: string; text: string; img?: string }>()
@@ -398,7 +417,7 @@ export function Browser() {
   const togglePin = access.favorites.some((p) => keyOf(p) === keyOf(folder)) ? 'unpin' : 'pin'
   const remoteHome = hosts.find((h) => h.host === folder.host)?.home
   return (
-    <main className="browser" onClick={() => setMenu(undefined)}>
+    <main className="browser">
       <header className="row nav">
         <Button
           name="arrow-left"
@@ -600,6 +619,7 @@ export function Browser() {
         <section
           className="listing"
           role="listbox"
+          tabIndex={-1}
           aria-multiselectable="true"
           ref={bindListing}
           onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
@@ -607,9 +627,8 @@ export function Browser() {
             if (!(e.target as HTMLElement).closest('.item, .head')) setSelection(new Set())
           }}
           onContextMenu={(e) => {
-            e.preventDefault()
             if (!(e.target as HTMLElement).closest('.item')) setSelection(new Set())
-            setMenu({ x: e.clientX, y: e.clientY })
+            setMenu(atPointer(e))
           }}
         >
           {!grid && (
@@ -772,40 +791,24 @@ export function Browser() {
         {activeTasks.length > 0 && activeTasks[0].name}
       </footer>
       {menu && (
-        <div
-          className="menu"
-          style={{
-            left: Math.max(0, Math.min(menu.x, innerWidth - 210)),
-            top: Math.max(0, Math.min(menu.y, innerHeight - 454)),
-          }}
-        >
-          {(
-            [
-              'open',
-              'explore',
-              'newFile',
-              'newFolder',
-              'copy',
-              'cut',
-              'paste',
-              'rename',
-              'copyPath',
-              'upload',
-              'download',
-              'pin',
-              'terminal',
-              'properties',
-              'delete',
-            ] as Action[]
-          )
-            .filter(visible)
-            .map((action) => (
-              <button key={action} onClick={() => run(action, true)}>
-                {icon(buttons[action]![0])}
-                {tr(buttons[action]![1])}
-              </button>
+        <Menu target={menu} close={() => setMenu(undefined)}>
+          {fileActions
+            .map((group) => group.filter(visible))
+            .filter((group) => group.length)
+            .map((group, i) => (
+              <React.Fragment key={group[0]}>
+                {i > 0 && <hr />}
+                {group.map((action) => (
+                  <MenuItem
+                    key={action}
+                    label={tr(buttons[action]![1])}
+                    shortcut={shortcuts[action]}
+                    run={() => run(action, true)}
+                  />
+                ))}
+              </React.Fragment>
             ))}
-        </div>
+        </Menu>
       )}
     </main>
   )

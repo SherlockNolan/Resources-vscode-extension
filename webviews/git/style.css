@@ -140,9 +140,8 @@ body[data-view='gitActivity'] .gscroll {
   color: var(--vscode-dropdown-foreground, inherit);
 }
 .gtop .gproject {
-  min-width: 76px;
+  min-width: 80px;
   max-width: 132px;
-  padding-left: 7px;
 }
 .gtop .gbranch {
   min-width: 115px;
@@ -385,22 +384,8 @@ body:not(.vscode-high-contrast, .vscode-high-contrast-light) .gsectionBody butto
 .gsectionBody .gsel small {
   color: inherit;
 }
-.git .gnavMenu {
-  max-height: 100vh;
-  overflow-y: auto;
-  color: var(--vscode-menu-foreground, var(--vscode-foreground));
-  background: var(--vscode-menu-background, var(--surface));
-}
-.gnavMenu button span {
-  width: 16px;
-}
-.gnavMenu hr {
-  margin: 4px;
-  border: 0;
-  border-top: 1px solid var(--vscode-menu-separatorBackground, var(--pane-border));
-}
 @media (hover: hover) {
-  .grefGroup:not(:hover, :focus-within) .tool {
+  .grefGroup:not(:hover, :focus-within, :has([aria-haspopup='menu'][aria-expanded='true'])) .tool {
     opacity: 0;
     pointer-events: none;
   }
@@ -640,27 +625,10 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
 .git .gpick {
   box-shadow: inset 3px 0 var(--accent);
 }
-.gmenu,
 .gmodal {
   background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #292929));
   border: 1px solid var(--vscode-contrastBorder, var(--gitline));
   box-shadow: 0 5px 16px #0006;
-}
-.gmenu {
-  position: fixed;
-  z-index: 22;
-  min-width: 192px;
-  padding: 4px;
-}
-.gmenu button {
-  width: 100%;
-  display: flex;
-  justify-content: start;
-  padding: 4px 10px;
-}
-.gmenu button:hover {
-  background: var(--gitactive) !important;
-  color: var(--vscode-list-activeSelectionForeground, #fff);
 }
 .gshade {
   display: grid;
@@ -829,6 +797,7 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
   .gtop .gbranch {
     min-width: 57px;
   }
+  .gtop .gproject .codicon-chevron-down,
   .gtop .gbranch .codicon-git-branch {
     display: none;
   }

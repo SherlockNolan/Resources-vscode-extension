@@ -14,6 +14,7 @@ import { act, request, Workspace } from './diff'
 import { navigationLayout } from '../../src/git/navigation'
 import { Inspector, type DetailTab } from './inspector'
 import { GitNavigation } from './navigation'
+import { atPointer, Menu, MenuItem, MoreMenu, type MenuTarget } from '../menu'
 const actions: Record<string, string[][]> = {
   branch: [
     ['switch', 'Switch'],
@@ -62,7 +63,21 @@ const palette = [
 ]
 type Scope = { filter: string; query: string; file: string; label?: string; kind?: Ref['type'] }
 const empty: Scope = { filter: '', query: '', file: '' }
-type Menu = { x: number; y: number; kind: string; ref?: string; hash: string }
+function GitActions({ item, compare }: { item: Ref; compare: (hash: string) => void }) {
+  const { name: ref, oid: hash, type } = item
+  const commands = actions[type === 'log' ? 'commit' : type] || []
+  return (
+    <>
+      {hash && <MenuItem label={tr('Set Comparison Base')} run={() => compare(hash)} />}
+      {hash && commands.length > 0 && <hr />}
+      {commands.map(([id, label]) => (
+        <MenuItem key={id} label={tr(label)} run={() => act(id, { ref, hash })} />
+      ))}
+      {hash && <hr />}
+      {hash && <MenuItem label={tr('Copy Commit ID')} run={() => send('copyHash', { hash })} />}
+    </>
+  )
+}
 // One overlay across the visible rows keeps curves continuous across row
 // boundaries. The list still owns selection, scrolling and hit testing.
 function CommitGraph({
@@ -367,7 +382,7 @@ function History({
           expanded={expanded}
           maximize={maximize}
           right={right && !expanded}
-          actions={(e) => context(e, { type: 'log', name: '', oid: selection })}
+          actions={<GitActions item={{ type: 'log', name: '', oid: selection }} compare={setCompare} />}
         />
       )}
     </Split>
@@ -446,7 +461,7 @@ function RepositoryView() {
     [work, working] = useState(false),
     [scope, filter] = useState<Scope>(empty),
     [query, search] = useState('')
-  const [menu, popup] = useState<Menu>(),
+  const [menu, popup] = useState<{ target: MenuTarget; item: Ref }>(),
     [compare, pin] = useState(''),
     [selection, select] = useState(''),
     [tab, setTab] = useState<DetailTab>('Changes'),
@@ -484,11 +499,6 @@ function RepositoryView() {
     if (m.type === 'rebase') rebase(m)
     if (m.type === 'rebased') rebase(undefined)
   })
-  useEffect(() => {
-    const hide = () => popup(undefined)
-    window.addEventListener('click', hide)
-    return () => window.removeEventListener('click', hide)
-  }, [])
   const errorBar = <ErrorBar error={err} clear={() => error('')} />
   if (offline || !state)
     return (
@@ -507,24 +517,9 @@ function RepositoryView() {
         )}
       </div>
     )
-  const context = (e: React.MouseEvent, x: Ref) => {
-    e.preventDefault()
-    e.stopPropagation()
-    popup({
-      kind: x.type === 'log' ? 'commit' : x.type,
-      ref: x.name,
-      hash: x.oid,
-      x: Math.max(0, Math.min(e.clientX, window.innerWidth - 210)),
-      y: Math.max(0, Math.min(e.clientY, window.innerHeight - 265)),
-    })
-  }
+  const context = (e: React.MouseEvent, item: Ref) => popup({ target: atPointer(e), item })
   return (
-    <div
-      className={'git gcol' + (expanded && !work && selection ? ' gexpanded' : '')}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') popup(undefined)
-      }}
-    >
+    <div className={'git gcol' + (expanded && !work && selection ? ' gexpanded' : '')}>
       <div className="gbar gtop">
         <button
           className="gproject"
@@ -532,6 +527,7 @@ function RepositoryView() {
           title={[tr('Switch Repository'), state.host || tr('Local'), state.path].join(' · ')}
           onClick={() => send('switchRepository')}
         >
+          {icon('repo')}
           <span className="grow">{state.path.split(/[\\/]/).pop() || state.path}</span>
           {icon('chevron-down')}
         </button>
@@ -575,21 +571,19 @@ function RepositoryView() {
         <Button name="refresh" title={tr('Refresh')} click={() => send('refresh')} />
         <Button name="terminal" title={tr('Open Terminal')} click={() => act('terminal')} />
         <Button name="pulse" title={tr('Git Activity')} click={() => act('activities')} />
-        <button
-          className="tool"
-          title={tr('More Git Actions')}
-          aria-expanded={menu?.kind === 'layout'}
-          onClick={(e) => {
-            e.stopPropagation()
-            popup(
-              menu?.kind === 'layout'
-                ? undefined
-                : { kind: 'layout', hash: '', x: 0, y: e.currentTarget.getBoundingClientRect().bottom + 3 },
-            )
-          }}
-        >
-          {icon('ellipsis')}
-        </button>
+        <MoreMenu title={tr('More Git Actions')} className="gposition">
+          {(['bottom', 'right'] as const).map((p) => (
+            <MenuItem
+              key={p}
+              label={p === 'bottom' ? tr('Commit Details at Bottom') : tr('Commit Details on Right')}
+              checked={p === position}
+              radio
+              run={() => send('commitDetailsPosition', { position: p })}
+            />
+          ))}
+          <hr />
+          <MenuItem label={tr('More Git Actions') + '…'} run={() => act('menu')} />
+        </MoreMenu>
       </div>
       {errorBar}
       {state.operation && (
@@ -651,48 +645,16 @@ function RepositoryView() {
           </>
         )}
       </Split>
-      {menu?.kind === 'layout' ? (
-        <div className="gmenu gposition" style={{ top: menu.y, right: 8 }}>
-          <div>{tr('Commit Details Position')}</div>
-          {(['bottom', 'right'] as const).map((p) => (
-            <button
-              key={p}
-              aria-pressed={p === position}
-              onClick={() => send('commitDetailsPosition', { position: p })}
-            >
-              {icon(p === 'bottom' ? 'layout-panel' : 'layout-sidebar-right')}
-              <span className="grow">{p === 'bottom' ? tr('Bottom') : tr('Right')}</span>
-              {p === position && icon('check')}
-            </button>
-          ))}
-          <button onClick={() => act('menu')}>
-            {icon('ellipsis')}
-            {tr('More Git Actions')}
-          </button>
-        </div>
-      ) : (
-        menu && (
-          <div className="gmenu" style={{ top: menu.y, left: menu.x }}>
-            {menu.hash && (
-              <button
-                onClick={() => {
-                  working(false)
-                  setCompare(menu.hash)
-                }}
-              >
-                {tr('Set Comparison Base')}
-              </button>
-            )}
-            {(actions[menu.kind] || []).map(([id, label]) => (
-              <button key={id} onClick={() => act(id, { ref: menu.ref, hash: menu.hash })}>
-                {tr(label)}
-              </button>
-            ))}
-            {menu.hash && (
-              <button onClick={() => send('copyHash', { hash: menu.hash })}>{tr('Copy Commit ID')}</button>
-            )}
-          </div>
-        )
+      {menu && (
+        <Menu target={menu.target} close={() => popup(undefined)} className="gmenu">
+          <GitActions
+            item={menu.item}
+            compare={(hash) => {
+              working(false)
+              setCompare(hash)
+            }}
+          />
+        </Menu>
       )}
       {plan && <Rebase {...plan} close={() => rebase(undefined)} />}
     </div>
