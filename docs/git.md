@@ -4,6 +4,12 @@
 
 Git commands run on the computer that holds the working tree. Use a trusted VS Code workspace. For a remote repository, connect to its Linux host first and make sure `git` works in that account's shell.
 
+![The training checkout on lab-gpu with feature/amp selected, a merge in the graph and an inline diff for train.py.](images/git.png)
+
+**Read the selected revision.** The graph places `HEAD` at `c38b228a` on `feature/amp`. The **Changes** tab below the graph lists three files in that commit. The diff for `train.py` shows the forward pass and loss calculation moving inside `torch.autocast`.
+
+The **Changes** count at the top of the left sidebar refers to the current working tree. In this example it contains one uncommitted file. Selecting a different historical commit leaves that edit in place.
+
 ## Open a repository
 
 In a Remote-SSH window with the [helper](getting-started.md#work-in-an-existing-remote-ssh-window), Resources discovers the current working trees and shares commit drafts with the built-in Git provider. If VS Code manages automatic fetch for the repository, Resources skips its own scheduled fetch. Commands started by the built-in Git extension use its own authorization and output.
@@ -24,15 +30,17 @@ Drag a divider to resize a pane. Drag it to either edge to collapse that side. P
 
 Open **Navigation Options** next to **Working Tree Changes** to show hidden sections, switch between a branch tree and a flat list, sort names, or reset the navigation layout. Resources remembers these choices for each repository on each host.
 
-![Git history, branch colors, changed files, and an inline diff for train.py](images/git.png)
-
 ## Compare revisions
 
 1. Choose **All Commits** or click a branch to filter the history. Double-clicking a local branch switches branches.
-2. Search by commit message, abbreviated SHA, or author, such as `author:Lin`.
+2. Search by commit message, abbreviated SHA, or author, such as `author:Maya`.
 3. Select a commit. **Commit** shows its message, author, parents, references and files. **Changes** opens the read-only diff. Choose **Inline** or **Side by Side** and use the arrows to visit changes. The pencil opens the working file in an editor.
 4. To compare two commits, select the starting commit and click **Set Comparison Base** in the commit details header, just before the commit ID. In a narrow pane, look for the compare icon. You can also `Ctrl+click` the starting commit. Select the other commit. **Changes** shows the range from the marked base to the selected revision. Click **×** on the base button to return to the parent diff. For a merge, the diff starts with the first parent. Click the left commit ID below the diff to choose another parent.
 5. **File Tree** shows the selected revision, including unchanged files. Expand folders on demand and select a file to preview it without checking it out. **View in File Tree** and **View Changes** follow the same file across tabs when available. The comparison base only affects **Changes**.
+
+![File Tree at c38b228a shows the complete read-only train.py with the mixed precision block and a View Changes action.](images/git-file-tree.png)
+
+To check whether `loss.backward()` also runs inside the new block, follow **View in File Tree** from the diff. The read-only snapshot shows it one indentation level outside the block. Use **View Changes** to return to the patch.
 
 The inspector opens below history. Choose **… → Commit Details on Right** for a vertical history list with details beside it. This updates `personalResources.git.commitDetailsPosition` in VS Code Settings. Narrow groups temporarily place details below history. Each layout remembers its divider positions. Use the expand icon on the tab strip to focus on details and the restore icon to return.
 

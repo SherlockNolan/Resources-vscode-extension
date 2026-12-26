@@ -4,6 +4,13 @@
 
 Resources runs in the local extension host. You can browse a local folder, open a remote repository, and monitor another machine in the same VS Code window.
 
+| Where are you starting? | First step |
+| --- | --- |
+| A new installation | [Open a local folder](#install-and-try-a-local-folder) or [try the offline tour](#take-the-quick-start-tour) |
+| A local window with SSH aliases | [Verify a Linux connection](#connect-a-linux-server) and add the folders you use to a [Resources profile](files.md#workspace-profiles) |
+| A folder already open through Remote-SSH | [Use the existing connection](#work-in-an-existing-remote-ssh-window) |
+| A Windows SSH server | [Start Monitor and approve the collector](monitor.md#windows-collector-and-sensors) |
+
 ## Take the Quick Start tour
 
 Quick Start opens once per VS Code profile. Choose **Next** or **Back**, use the left and right arrow keys, or jump to a topic in the navigation list. To reopen the tour, press `Ctrl+Shift+P` and run **Resources: Quick Start**.
@@ -62,12 +69,20 @@ Host lab-gpu
     Port 22
     IdentityFile ~/.ssh/id_ed25519
     ProxyJump lab-gateway
+
+Host lab-cpu
+    HostName cpu.internal.example.org
+    User demo
+    IdentityFile ~/.ssh/id_ed25519
+    ProxyJump lab-gateway
 ```
 
 1. From a local terminal, try `ssh lab-gpu`. On first use, verify the host fingerprint with the server administrator before accepting it. Exit the session.
 2. If the key has a passphrase, load it into the SSH agent available to VS Code. Run `ssh -o BatchMode=yes lab-gpu hostname`. A successful test prints the server's name without asking for input.
 3. In VS Code, run **Resources: Refresh**. Expand **Explorer → Resources Locations → SSH Servers**. Click the alias to connect, or expand its arrow and choose **Connect**.
 4. Open your home directory or `/`. Right-click the project folder and choose **Open File Browser**. Use **Open Terminal Here** to start a shell in that directory.
+
+Repeat the connection steps for `lab-cpu` when you need it. Adding aliases to the file leaves them offline. With both connected, try the [two-server workflow](README.md#example-workflow).
 
 For a separate SSH config, set [`personalResources.sshConfig`](settings.md#connection-and-monitoring) and use the same file with `ssh -F` in your tests. Resources delegates keys, usernames, ports, and jump hosts to OpenSSH.
 

@@ -4,6 +4,12 @@
 
 Open **Monitor** in the Activity Bar. Choose **Local · Windows**, **Local · Linux**, or an SSH alias to start sampling. To keep the monitor beside your code, choose **Open in Editor** and move the tab to another editor group.
 
+![Overview on lab-gpu with GPU selection active. GPUs 2 and 3 are idle, and the data volume is 91 percent full.](images/monitor.png)
+
+**Read the host before you launch.** The average GPU utilization here is 33%, but two cards are already in use. Cards 2 and 3 each have 48 GB free. The more immediate limit may be disk space. If checkpoints go to `/data`, compare their expected size with the **98.0G available** on that mount.
+
+The example shows [GPU selection](#select-gpus-for-a-job). Press `Esc` to return to the normal cards and their process controls.
+
 ## Switch machines or pause sampling
 
 In a trusted Remote-SSH folder, the [helper](getting-started.md#work-in-an-existing-remote-ssh-window) starts monitoring the current host by default. Disable `personalResources.remote.autoMonitor` to start manually. Stopping collection on a host marked **VS Code** keeps the window and its SSH connection open.
@@ -35,6 +41,10 @@ Usage bars switch to the warning color at 70% and the danger color at 90%. They 
 2. Use **Apps** to group related processes, **Tree** to follow parent and child processes, or **List** to compare individual PIDs. Search by PID, user, command, or GPU. Sort by CPU, memory, or VRAM.
 3. For a recognized `tmux` or `screen` session, use the terminal icon to attach. Process command lines may contain sensitive arguments. Check them before sharing screenshots.
 
+![GPU 0 filter above a process list with one match, python train.py under the demo account using 7.4 GiB of VRAM.](images/gpu-processes.png)
+
+Here **1 / 24** means one process matches the **GPU 0** filter. The command `python train.py` belongs to `demo`. Its **7.4 GiB** on GPU 0 and **9.1 GiB** of system memory are separate allocations.
+
 **End Process…** requires confirmation. Resources checks the process identity again before acting with your account's permissions. Linux checks the PID and start time against `/proc` and sends `SIGTERM`. Windows checks the PID and creation time.
 
 On Linux, the process view includes up to 8,192 regular process rows, with priority given to resource-intensive jobs and session processes. The GPU driver can report additional PIDs.
@@ -45,9 +55,7 @@ In a container, a driver-reported PID may belong to the host's process namespace
 
 1. In **Overview**, select **Copy Env Var**.
 2. Click each GPU you want to include. Click a selected card again to remove it. Press `Esc` to cancel.
-3. Select **Copy (2)** for the two devices shown below. Paste the command into the shell where you will launch the job.
-
-![GPU cards 2 and 3 selected for copying](images/gpu-selection.png)
+3. Select **Copy (2)** for the two devices in the [overview example](#monitor). Open a terminal on the same host and run the copied command before starting the job in that shell.
 
 For CUDA indices 2 and 3, the Linux command is
 

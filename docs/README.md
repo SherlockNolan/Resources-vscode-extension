@@ -2,7 +2,9 @@
 
 [Installation and SSH setup](getting-started.md) · [Settings](settings.md) · [Troubleshooting](troubleshooting.md)
 
-Use the Command Palette (`Ctrl+Shift+P`) to search for **Resources** or **Resources Git**. This guide uses the English command names. Screenshots show the extension with sample hosts and data.
+Resources brings local folders, remote compute, forwarded services, and Git repositories into one VS Code window. Start with [a local folder](getting-started.md#install-and-try-a-local-folder), [a Linux server](getting-started.md#connect-a-linux-server), or [your current Remote-SSH window](getting-started.md#work-in-an-existing-remote-ssh-window).
+
+Use the Command Palette (`Ctrl+Shift+P`) to search for **Resources** or **Resources Git**. The guide uses English command names. The four illustrated walkthroughs use VS Code Light Modern and sample data.
 
 ## Where to start
 
@@ -22,16 +24,20 @@ Use the Command Palette (`Ctrl+Shift+P`) to search for **Resources** or **Resour
 
 ## Example workflow
 
-Suppose your code is under `~/training` on `lab-gpu`, and you want to review results on `lab-cpu`.
+You train a model on one Linux server and analyze its metrics on another. Your local VS Code window stays open throughout. Substitute your own aliases and directories for the examples below.
 
-![The Training workspace combines two servers in Files, with Monitor on the left and SSH Tunnels below](images/overview.png)
+| Location | What lives there | How you reach it |
+| --- | --- | --- |
+| Local computer | Reports and the browser you use for Jupyter | **Explorer → Resources Locations → Local** |
+| `lab-gpu` | `~/training`, the Git checkout, four GPUs and a training notebook | **Resources Workspace → lab-gpu → training** |
+| `lab-cpu` | `~/results`, the analysis notebook and copied metrics | **Resources Workspace → lab-cpu → results** |
 
-1. [Connect both aliases](getting-started.md#connect-a-linux-server). Open the source and destination folders in separate Files tabs and drag one tab to the side of the editor.
-2. In the source tab, choose **Open Git Repository**. Select **Working Tree Changes** to check the script before you run it.
-3. Select **Monitor This Server** in Files. In **Overview**, check available storage, then select GPUs and copy the environment command.
-4. Use **Open Terminal Here** in the project folder. Paste the command into the terminal where you will start the job.
-5. If a service such as TensorBoard is running on the server, [forward its port](ssh-tools.md#forward-a-port). Copy the results to the second tab and check **Resources Transfers** before disconnecting.
+1. **[Put both folders in Explorer](files.md#workspace-profiles).** Connect the two hosts and create the `Training` profile. Group the roots by host so you can always tell which machine will receive a save.
+2. **[Check the training code](git.md#compare-revisions).** Open Git from the training folder. Review the commit that enables mixed precision, then check for uncommitted changes before launching the job.
+3. **[Choose the devices](monitor.md#select-gpus-for-a-job).** Check the output volume and free VRAM on `lab-gpu`. Copy the GPU selection, choose **Open Terminal Here** on `training`, and paste the command into the shell that will run your script.
+4. **[Transfer the results](files.md#transfer-files).** Open both folders in separate Files tabs. Copy `metrics.json` from `training` to `results` and confirm completion in **Resources Transfers**.
+5. **[Open both notebooks](ssh-tools.md#forward-a-port).** Forward each server's Jupyter port. Use the address in the `lab-cpu` row to inspect the copied metrics. Stop the listeners when you finish.
 
-For a local-only workflow, start under **Local** and select the local machine in Monitor. SSH configuration is optional.
+To explore the interface without connecting a server, run **Resources: Quick Start**. Its examples are self-contained.
 
 [Build and test Resources](development.md)

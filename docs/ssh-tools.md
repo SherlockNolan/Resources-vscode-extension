@@ -10,14 +10,24 @@ For a password prompt or a Windows SSH shell, run **Resources: Connect Interacti
 
 ## Forward a port
 
-Suppose Jupyter is already listening on `127.0.0.1:8888` on `lab-gpu`.
+Suppose Jupyter listens on `127.0.0.1:8888` on each of two servers. You can open both notebooks in a local browser without changing either server's port.
+
+![SSH Tunnels groups four running rules by server. Jupyter on lab-gpu uses local port 8888 and Jupyter on lab-cpu uses 8889.](images/ssh-tunnels.png)
+
+Read each row from **Remote Port** to **Forwarded Address**. The server heading identifies the machine running the application. The forwarded address is the one to use on your computer.
 
 1. Run **Resources: Manage SSH Tunnels** or open the **SSH Tunnels** panel. Choose **Forward a Port**.
 2. Select `lab-gpu`. If it is offline, choose **Connect**. For a Windows target, first establish its session from [Monitor](monitor.md#windows-collector-and-sensors).
 3. Set **Remote Port** to `8888`. Leave **Local Port** on **Auto** and optionally name the rule `Jupyter`. For a destination reachable from the SSH host at a different address, use **Advanced → Remote Host**.
 4. Choose **Forward Port**. Read **Forwarded Address** in the panel. Click the address to open it over HTTP or choose **Copy Address** for another client.
+5. Repeat for `lab-cpu` with the same remote port. Select **All Servers** and filter by `Jupyter` to see both paths together.
 
-Local listeners bind to `127.0.0.1`. **Auto** tries the remote port number first. If two servers both expose port 8888, the second tunnel can use another free local port. When you specify a busy port yourself, review the suggested alternative.
+| Open on your computer in this example | SSH host | Service on that host |
+| --- | --- | --- |
+| `http://127.0.0.1:8888` | `lab-gpu` | Jupyter on port `8888` |
+| `http://127.0.0.1:8889` | `lab-cpu` | Jupyter on port `8888` |
+
+Local listeners bind to `127.0.0.1`. **Auto** tries the remote port number first and can pick another free local port if it is busy. **8889 is an example.** Check the panel after a restart before reusing a bookmark. When you specify a busy port yourself, review the suggested alternative.
 
 **Running** means the local listener is ready. Start the application separately on the remote host. For HTTPS or a service that requires a path or token, use the forwarded address with the application's own URL details.
 

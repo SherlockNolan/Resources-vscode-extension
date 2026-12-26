@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- README 和用户指南新增 Light Modern 实例图，演示跨服务器文件管理、GPU 进程与选卡、同端口转发和 Git 历史对比。
+
 ## 0.15.0
 
 - Git 和 SSH 隧道的更多菜单、Files 和 Git 的右键菜单统一使用 VS Code 主题的勾选、分隔线与高亮色，支持键盘选择和自动避开窗口边缘。

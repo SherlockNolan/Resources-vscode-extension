@@ -1,8 +1,8 @@
 # <img src="resources/icon.png" width="48" height="48" align="absmiddle" alt=""> Resources
 
-**Files, Git, and system monitoring for local and SSH hosts in one VS Code window.**
+**Manage files, compute, SSH tunnels, and Git across machines in one VS Code window.**
 
-Keep a local project open while you edit a training script on one server, copy a checkpoint to another, and check which GPUs are free. Resources uses your system OpenSSH configuration. **You choose which hosts to connect to.** In a Remote-SSH folder, Files uses the current VS Code connection. Install the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) in that window for Monitor and Git. Other hosts stay offline until you connect.
+Keep your project open locally while you edit `train.py` on `lab-gpu`, check which GPUs are free, and open a notebook on `lab-cpu`. Resources uses your system OpenSSH configuration. **You choose which servers to connect to.**
 
 <!-- repository-preview -->
 [Getting started](docs/getting-started.md) · [User guide](docs/README.md) · [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)
@@ -12,23 +12,49 @@ Keep a local project open while you edit a training script on one server, copy a
 *Monitor, Files, and SSH Tunnels with sample data. Both servers run Jupyter on port 8888. Each gets its own local address.*
 <!-- /repository-preview -->
 
-## Highlights
-
-- **Work across machines.** Put local and remote folders in a [workspace profile](docs/files.md#workspace-profiles). Open folders in separate tabs, split them side by side, and copy files between hosts. Type a path and press `Tab` to complete it.
-- **Find the job using a GPU.** Open [Monitor](docs/monitor.md), pick a card, and jump to its processes. Check CPU, memory, storage, and network trends alongside GPU utilization and VRAM. Select devices to copy a `CUDA_VISIBLE_DEVICES` command.
-- **Review Git history in place.** Follow branches in the [commit graph](docs/git.md), compare revisions, and switch between inline and side-by-side diffs next to the file list. Stage individual lines or whole files.
-- **Reach a remote service.** [Forward a port](docs/ssh-tools.md#forward-a-port) to localhost, open a terminal in the project folder, or run a command on selected connected servers. Linux hosts can also expose systemd services and the current user's crontab.
-
 ## Quick start
 
-On first launch, **Resources Quick Start** follows a sample training project through six short feature pages. Watch a file transfer, trace GPU memory to a process, and review a commit without connecting to a server. On the final **Quick Setup** page, choose where Files appears, how often Monitor refreshes, and when Git fetches. Select **Apply and Finish** to save changes, or **Skip** to discard them. Reopen the tour anytime from the Command Palette with **Resources: Quick Start**.
+1. In **VS Code desktop 1.100+**, open **Extensions → … → Install from VSIX…** and select the `personal.resources` package.
+2. Open **Explorer → Resources Locations**. Try **Local**, or select a Linux host under **SSH Servers** from your `~/.ssh/config`.
+3. Right-click a folder and choose **Open File Browser**. Double-click a file to edit it, or choose **Open Terminal Here** to work in that directory.
 
-1. In **VS Code desktop 1.100 or later**, open Extensions, choose **… → Install from VSIX…**, and select the Resources package. The extension ID is `personal.resources`.
-2. Open **Explorer → Resources Locations**. Expand **Local** to try it immediately. For a Linux server, expand **SSH Servers** and select an alias from `~/.ssh/config`.
-3. Right-click a folder and choose **Open File Browser**. Double-click a file to edit it in VS Code.
-4. Open **Monitor** in the Activity Bar and select a machine to start sampling. For Windows SSH hosts, start here.
+**Try it offline.** Run **Resources: Quick Start** from the Command Palette for six interactive examples. The tour uses sample data and leaves your hosts disconnected. The interface follows the VS Code display language and supports English and Simplified Chinese.
 
-The interface follows VS Code's display language and supports English and Simplified Chinese. To build from source, see [`docs/development.md`](docs/development.md).
+Already in a Remote-SSH window? Files uses the current connection. Install the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) there for Monitor and Git. For a Windows SSH target, [start in Monitor](docs/monitor.md#windows-collector-and-sensors).
+
+## Files and Explorer
+
+![Explorer groups the training and results folders by server. The full-page browser shows the contents of training on lab-gpu.](docs/images/files-explorer.png)
+
+Add `lab-gpu:~/training`, `lab-cpu:~/results`, and a local reports folder to one [Resources Workspace profile](docs/files.md#workspace-profiles). Your VS Code workspace stays unchanged. Open each folder in its own tab, split the editor, and copy `metrics.json` between servers with `Ctrl+C` and `Ctrl+V`.
+
+The full-page folder tree follows the active editor. Hide the browser and Explorer takes over. Use [path completion](docs/files.md#navigate-by-path) to jump deeper into a project and [Resources Transfers](docs/files.md#transfer-files) to check the copy.
+
+## Remote Monitor
+
+![Monitor on lab-gpu shows CPU, memory, storage and network trends. GPUs 2 and 3 are idle and selected.](docs/images/monitor.png)
+
+Check the machine before starting a run. GPUs **2** and **3** are idle, but `/data` is **91% full**. Check where the job will save its checkpoints. Choose **Copy Env Var**, select the two cards, and click **Copy (2)**.
+
+If a card looks idle but still holds memory, use **View Procs** to [find the process](docs/monitor.md#find-a-process). Run the [copied command](docs/monitor.md#select-gpus-for-a-job) in the same shell as your job. It controls which GPUs the job can see without reserving them.
+
+## SSH tunnels across servers
+
+![Two Jupyter servers both listen on port 8888. Local ports 8888 and 8889 reach lab-gpu and lab-cpu respectively.](docs/images/ssh-tunnels.png)
+
+Open **SSH Tunnels** and filter by `Jupyter`. Both servers can keep port `8888`. In this example, **127.0.0.1:8888** opens the training notebook and **127.0.0.1:8889** opens the results notebook. With **Auto**, the free local port can change. Use the **Forwarded Address** shown for each host.
+
+[Forward a port](docs/ssh-tools.md#forward-a-port) once and [reuse its saved rule](docs/ssh-tools.md#manage-saved-rules) next time. On Linux you can also [manage services and cron jobs](docs/ssh-tools.md#manage-a-service) or [run a command on selected hosts](docs/ssh-tools.md#run-a-batch-command).
+
+## Git where the code lives
+
+![The feature/amp branch, commit graph and inline diff show where train.py started using mixed precision.](docs/images/git.png)
+
+Which revision changed the training loop? Right-click the repository in **Source Control → Repositories** and choose **Open Full-Page Git in Resources**. Pick a commit in the graph and select **Changes → train.py** to see the patch. Switch to **File Tree** to read the whole file at that revision without changing your checkout.
+
+Git runs on the machine that holds each repository. Keep checkouts from different hosts in separate tabs, [compare revisions](docs/git.md#compare-revisions), [stage individual lines](docs/git.md#stage-and-commit), and [follow a fetch or push](docs/git.md#follow-a-git-task) in Git Activity.
+
+The [illustrated workflow](docs/README.md#example-workflow) uses sample data and the VS Code Light Modern theme. For a source checkout, see [Build and test Resources](docs/development.md).
 
 ## Platform support
 

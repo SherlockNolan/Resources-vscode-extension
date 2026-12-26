@@ -2,7 +2,11 @@
 
 [User guide](README.md) · [SSH setup](getting-started.md#connect-a-linux-server) · [Files settings](settings.md#files)
 
-Use the Explorer tree when you know where to go. For two folders side by side, right-click each folder and choose **Open File Browser**, then drag one tab into another editor group. Each tab has its own history.
+The **Resources Workspace** tree in Explorer keeps project folders from different machines together. A Files tab gives you a full listing, path completion, search, and transfer controls for one of those folders.
+
+![Explorer shows two servers in the Training profile. The Files tab lists the contents of lab-gpu's training folder.](images/files-explorer.png)
+
+In this example, selecting `train.py` in Explorer opens it on `lab-gpu`. To browse both machines side by side, right-click `training` and `results` in turn and choose **Open File Browser**. Drag one tab to a second editor group. Each tab has its own path and navigation history.
 
 ## Workspace profiles
 
@@ -25,9 +29,13 @@ A profile can group folders from several machines without changing your VS Code 
 
 **Favorites** are shared across profiles. **Recent** keeps up to 30 folders. Switching hosts in the browser tries the last folder for that host, then falls back to its home directory.
 
+For the example above, add `~/training` from `lab-gpu` and `~/results` from `lab-cpu`. Choose grouping by host to give each server its own heading. Add a local reports folder to the same profile to see all three destinations under **Quick Access**.
+
 ## Navigate with the folder tree
 
 Use **Toggle File Navigation**, the first button on the Files toolbar, to show or hide the left pane. Drag its right edge to resize it.
+
+![Quick Access lists training on lab-gpu, results on lab-cpu, and a local reports folder. Folders follows the training directory.](images/file-browser.png)
 
 - **Quick Access** lists home folders, local drives, the current profile's projects, favorites, and recent folders.
 - **Folders** shows the local machine and connected SSH hosts. Click an arrow to expand a folder or click its name to open it in the current tab. **Locate Current Folder** brings the current directory back into view.
@@ -41,6 +49,8 @@ Toggle **Follow Active Editor and Files Tab** on the sidebar toolbar to pause th
 Click a breadcrumb to jump to an ancestor. Click empty space in the address bar, select the pencil, or press `Ctrl+L` to type. Enter a local path such as `D:\Projects`, a remote absolute path, a relative path such as `../runs`, or `~` for the current machine's home directory.
 
 ![Typing co in the path bar offers the configs folder and config.yaml](images/path-completion.png)
+
+In `~/training`, press `Ctrl+L` and type `/home/demo/training/co`. With **configs/** highlighted, `Tab` inserts the directory and offers its children. To open the configuration file instead, select **config.yaml** and press `Enter`.
 
 Use `↑` and `↓` to choose a suggestion. Press `Tab` to complete it and continue into a directory. Press `Enter` to open the folder or file, or `Esc` to cancel. Type a leading dot to suggest hidden names. The list shows up to 120 matches.
 
@@ -76,6 +86,8 @@ Double-click a file to open it in VS Code. Remote editors use the `resources-ssh
 - Use **Properties and Permissions → Change Permissions** on a remote file or folder to enter a three-digit octal mode. This action uses your SSH account's permissions.
 
 ## Transfer files
+
+To send a finished run to the analysis machine, select `metrics.json` in the `lab-gpu` tab and press `Ctrl+C`. Focus the `results` listing on `lab-cpu` and press `Ctrl+V`. Check the destination host in the location selector before pasting.
 
 | Task | Steps |
 | --- | --- |
