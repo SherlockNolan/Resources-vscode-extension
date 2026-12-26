@@ -101,6 +101,81 @@ async function checkFoldedDiff(viewer) {
   )
   return first
 }
+async function checkNavigation(page) {
+  const nav = page.locator('.gnav')
+  assert.ok((await nav.boundingBox()).width >= 280)
+  assert.equal(
+    await nav
+      .locator('.gref')
+      .first()
+      .evaluate((el) => getComputedStyle(el).fontSize),
+    '14px',
+  )
+  const rows = await nav
+    .locator(':scope > button, .grefGroup, .gref')
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))
+  assert.ok(rows.length > 9)
+  assert.ok(rows.every((row, i) => row.height === 23 && row.y === rows[0].y + i * 23))
+  assert.ok(rows.every((row) => row.x === rows[0].x && row.width === rows[0].width))
+  const group = nav.locator('.grefGroup').first()
+  const toggle = group.locator('[aria-expanded]')
+  const add = group.locator('.tool')
+  const opacity = () => add.evaluate((el) => getComputedStyle(el).opacity)
+  assert.equal(await opacity(), '0')
+  const original = await toggle.boundingBox()
+  await group.hover()
+  assert.equal(await opacity(), '1')
+  assert.deepEqual(await toggle.boundingBox(), original)
+  await page.mouse.move(0, 0)
+  assert.equal(await opacity(), '0')
+  await toggle.focus()
+  assert.equal(await opacity(), '1')
+  await page.keyboard.press('Tab')
+  assert.ok(await add.evaluate((el) => el === document.activeElement))
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.calls.some((m) => m.type === 'action' && m.id === 'create'))
+  await toggle.click()
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+  await toggle.click()
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+  await page.locator('.gsearch input').focus()
+}
+async function checkHistoryLayout(page, width) {
+  await page.setViewportSize({ width, height: 790 })
+  const layout = await page.evaluate(() => {
+    const bar = document.querySelector('.gtop')
+    const head = document.querySelector('.growHead')
+    const row = document.querySelector('.gcommitRow')
+    const rect = (el) => el.getBoundingClientRect()
+    const columns = (el) => [...el.children].filter((c) => c.offsetWidth).map((c) => rect(c).left)
+    return {
+      height: bar.offsetHeight,
+      navigation: document.querySelector('.gnav').offsetWidth,
+      buttons: [...bar.querySelectorAll(':scope > button')]
+        .map(rect)
+        .map((r) => [r.left, r.right, r.top, r.height]),
+      labels: [...bar.querySelectorAll('.tool span')].filter((el) => el.offsetWidth).length,
+      search: rect(bar.querySelector('.gsearch input')).toJSON(),
+      head: columns(head),
+      row: columns(row),
+      heights: [head.offsetHeight, row.offsetHeight],
+      colors: [bar, head, document.body].map((el) => getComputedStyle(el).backgroundColor),
+    }
+  })
+  const narrow = width <= 560
+  assert.equal(layout.buttons.length, 10)
+  assert.ok(layout.navigation >= Math.min(210, Math.floor(width * 0.35)))
+  for (const [left, right, top, h] of layout.buttons) {
+    assert.ok(left >= 10 && right <= width - 10 && top < 10 && h >= 25 && h <= 27, 'Toolbar at ' + width)
+  }
+  assert.equal(layout.labels, width > 900 ? 5 : 0)
+  assert.equal(layout.height, narrow ? 73 : 42)
+  assert.equal(layout.search.y > 30, narrow)
+  assert.ok(layout.search.width >= 90)
+  assert.deepEqual(layout.heights, [31, 27])
+  assert.deepEqual(layout.head, layout.row)
+  assert.equal(new Set(layout.colors).size, 1)
+}
 async function checkSnap(page, id) {
   const area = page.locator('[data-split="' + id + '"]')
   const handle = area.locator(':scope > .gdivider')
@@ -301,12 +376,37 @@ async function main() {
             ),
           )
           await snap('git-history')
-          await page.setViewportSize({ width: 610, height: 790 })
+          await checkNavigation(page)
+          const light = await page.addStyleTag({
+            content:
+              'body{background:white;--vscode-editor-background:white;--vscode-sideBar-background:#f8f8f8;--vscode-foreground:#333;--vscode-panel-border:#ddd;--vscode-input-background:white;--vscode-input-border:#ccc;--vscode-dropdown-background:white}',
+          })
+          await checkHistoryLayout(page, 1290)
+          assert.equal(
+            await page.locator('.gnav').evaluate((el) => getComputedStyle(el).backgroundColor),
+            'rgb(248, 248, 248)',
+          )
+          await light.evaluate((el) => el.remove())
+          const contrast = await page.addStyleTag({
+            content: 'body{--vscode-font-size:15px;--vscode-contrastBorder:#fff}',
+          })
+          await checkHistoryLayout(page, 810)
+          assert.equal(
+            await page.locator('.growHead').evaluate((el) => getComputedStyle(el).borderBottomColor),
+            'rgb(255, 255, 255)',
+          )
+          assert.equal(await page.locator('.gnav').evaluate((el) => getComputedStyle(el).fontSize), '15px')
+          await contrast.evaluate((el) => el.remove())
+          const longBranch = 'feature/a-long-branch-name-in-a-split-editor'
+          await send({ type: 'state', state: { ...state, branch: longBranch, ahead: '+1 -0' } })
+          await page.locator('.gbranch').getByText(longBranch).waitFor()
+          for (const width of [1290, 901, 810, 730, 561, 480, 610]) await checkHistoryLayout(page, width)
           await page.mouse.move(0, 0)
           await fetch.hover()
           assert.equal(await fetch.evaluate((el) => el.title), ui('Fetch', '提取'))
           assert.ok((await page.locator('.gtop').boundingBox()).height < 50)
           await snap('git-beside')
+          await send({ type: 'state', state })
           await page.setViewportSize({ width: 1290, height: 790 })
           const split = await page.locator('.gdivider').first().boundingBox()
           await page.mouse.move(split.x + 2, split.y + 42)

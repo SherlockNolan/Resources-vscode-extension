@@ -115,25 +115,44 @@ body[data-view^='git'] #root {
   flex-wrap: wrap;
 }
 .git .gtop {
-  background: var(--gitsoft);
-  padding: 7px 10px;
-  gap: 7px;
+  background: var(--surface);
+  border-color: var(--pane-border);
+  padding: 7px var(--toolbar-inset);
+  gap: var(--toolbar-gap);
 }
-.git .gtop button:not(.gsearch button) {
-  padding: 3px 8px;
-  border-color: var(--vscode-button-border, var(--gitline));
+.gtop .tool:hover:not(:disabled),
+.grefGroup .tool:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--hover));
+}
+.gtop .tool:hover:not(:focus-visible),
+.grefGroup .tool:hover:not(:focus-visible) {
+  outline: 1px solid var(--vscode-toolbar-hoverOutline, var(--vscode-contrastActiveBorder, transparent));
+  outline-offset: -1px;
 }
 .gtop .gbranch {
   min-width: 115px;
   max-width: 220px;
+  gap: 4px;
+  padding-inline: 4px;
+  height: var(--toolbar-field-height);
+  border-color: var(--vscode-dropdown-border, var(--vscode-input-border, var(--pane-border)));
+  background: var(--vscode-dropdown-background, var(--surface));
+  color: var(--vscode-dropdown-foreground, inherit);
 }
-.gsearch {
-  background: var(--vscode-input-background);
-  min-width: 120px;
-  flex: 0 1 240px;
+.gtop .gahead {
+  flex: none;
+  max-width: 46%;
+  color: var(--muted);
+}
+.gtop .gsearch {
+  gap: var(--toolbar-gap);
+  min-width: 124px;
+  flex: 0 1 268px;
 }
 .gsearch input {
   flex: 1;
+  height: var(--toolbar-field-height);
+  text-overflow: ellipsis;
 }
 .gbranch span,
 .gmeta,
@@ -156,41 +175,59 @@ body[data-view^='git'] #root {
   color: inherit;
 }
 .gnav {
-  padding: 4px 2px;
-  background: var(--gitsoft);
+  padding: 2px 0 5px;
+  background: var(--nav-background);
+  color: var(--nav-foreground);
+  font-size: max(14px, var(--vscode-font-size, 13px));
   container-type: inline-size;
+  overscroll-behavior: contain;
+}
+.gnav .gsel:not(:focus-visible) {
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+[data-split='navigation'] > .gdivider {
+  background: linear-gradient(to right, var(--nav-background) 50%, var(--surface) 50%);
 }
 .gworkShort {
   display: none;
 }
-@container (max-width: 202px) {
+@container (max-width: 220px) {
   .gworkLong {
     display: none;
   }
   .gworkShort {
     display: block;
   }
-  .gnav .growLine button.grow {
-    gap: 3px;
-    padding-inline: 3px;
-  }
 }
-.gnav button,
 .growLine button.grow {
   justify-content: flex-start;
   gap: 7px;
 }
-.gnav button:not(.tool) {
-  width: 100%;
-  padding: 4px 8px;
-  border-radius: 0;
+.grefGroup {
+  display: flex;
+  align-items: center;
+  padding-right: 3px;
 }
-.gnav .growLine {
-  margin-top: 5px;
+.grefGroup button.grow {
+  padding-right: 0;
 }
-.gnav button.gref {
-  padding-left: 22px;
-  min-height: 26px;
+.grefGroup:hover {
+  background: var(--hover);
+}
+.grefGroup button.grow:hover {
+  background: transparent;
+}
+.grefGroup .tool {
+  min-width: var(--nav-row-height);
+  min-height: var(--nav-row-height);
+  padding: 2px;
+}
+@media (hover: hover) {
+  .grefGroup:not(:hover, :focus-within) .tool {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 .gnav .codicon-check,
 .git [data-state='Succeeded'] {
@@ -220,29 +257,41 @@ body[data-view^='git'] #root {
 .git .gcommitRow {
   display: grid;
   align-items: center;
-  height: 27px;
   gap: 0;
   min-width: 0;
   text-align: left;
   width: 100%;
   padding: 0;
-  border: 0;
   border-radius: 0;
   overflow: hidden;
 }
+.gtimeline > .gscroll,
+.growHead {
+  /* Reserve the same width for classic scrollbars on the header and virtual rows. */
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
 .growHead {
   flex-shrink: 0;
-  color: var(--muted);
-  background: var(--gitsoft);
-  border-bottom: 1px solid var(--gitline);
 }
 .growHead span {
-  padding-left: 8px;
-  border-left: 1px solid var(--gitline);
+  position: relative;
+  padding-left: 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.growHead span + span::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-left: 1px solid var(--pane-border);
 }
 .git .gcommitRow {
   position: absolute;
   left: 0;
+  border: 0;
+  height: 27px;
 }
 .ggraph {
   position: absolute;
@@ -540,23 +589,48 @@ body[data-view^='git'] #root {
 .git select {
   max-width: 42%;
 }
-@media (max-width: 730px) {
-  .gsearch {
-    flex: 1 1 140px;
-  }
-  .git .gtop button.tool span {
+@media (max-width: 900px) {
+  .gtop .tool span {
     display: none;
   }
-  .git .gtop {
-    gap: 4px;
+}
+@media (max-width: 560px) {
+  .gtop {
+    flex-wrap: wrap;
   }
-  .git .gtop button.tool:not(.gsearch button) {
-    padding: 3px;
+  .gtop .gbranch {
+    flex: 1 1 115px;
   }
-  .git .gtop .gsearch {
-    flex-basis: 120px;
-    min-width: 92px;
+  .gtop .gsearch {
+    order: 1;
+    flex: 1 0 100%;
   }
+}
+@media (max-width: 440px) {
+  .gtop {
+    --toolbar-gap: 2px;
+  }
+  .gtop .toolSeparator,
+  .gtop > .grow {
+    display: none;
+  }
+  .gtop .gbranch {
+    flex-basis: 75px;
+    min-width: 75px;
+    gap: 2px;
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 350px) {
+  .gtop {
+    --toolbar-gap: 0px;
+  }
+  .gtop > .tool {
+    min-width: 21px;
+    padding-inline: 1px;
+  }
+}
+@media (max-width: 730px) {
   .gjob {
     padding: 7px;
     gap: 6px;

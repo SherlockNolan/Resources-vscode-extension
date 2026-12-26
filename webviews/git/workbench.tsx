@@ -513,14 +513,14 @@ export function Workbench() {
         if (e.key === 'Escape') popup(undefined)
       }}
     >
-      <div className="gbar gtop gflow">
+      <div className="gbar gtop">
         <button className="gbranch" title={tr('Switch Branch')} onClick={() => act('switch')}>
           {icon('git-branch')}
-          <span className="grow">
-            {state.branch} {state.ahead}
-          </span>
+          <span className="grow">{state.branch}</span>
+          {state.ahead && <span className="gahead">{state.ahead}</span>}
           {icon('chevron-down')}
         </button>
+        <span className="toolSeparator" aria-hidden="true" />
         {['Fetch', 'Pull', 'Push', 'Stash'].map((s, i) => (
           <Button
             name={['cloud-download', 'arrow-down', 'arrow-up', 'archive'][i]}
@@ -537,7 +537,7 @@ export function Workbench() {
           label={tr('Account')}
           click={() => act('accounts')}
         />
-        <div className="row gsearch">
+        <div className="row gsearch" role="search">
           <input
             aria-label={tr('Search Commits')}
             placeholder={tr('Message, SHA, author:name')}
@@ -550,6 +550,7 @@ export function Workbench() {
           />
           <Button name="search" title={tr('Search')} click={() => go({ ...scope, query })} />
         </div>
+        <span className="toolSeparator" aria-hidden="true" />
         <Button name="refresh" title={tr('Refresh')} click={() => send('refresh')} />
         <Button name="terminal" title={tr('Open Terminal')} click={() => act('terminal')} />
         <Button name="pulse" title={tr('Git Activity')} click={() => act('activities')} />
@@ -574,7 +575,7 @@ export function Workbench() {
           </button>
         </div>
       )}
-      <Split id="navigation" start={0.175} min={145}>
+      <Split id="navigation" start={0.22} min={210}>
         <div className="gscroll gnav">
           <button
             className={work ? 'gsel' : ''}
@@ -595,13 +596,16 @@ export function Workbench() {
             const items = extra[kind] || state.refs.filter((x) => x.type === kind)
             return (
               <div key={kind}>
-                <div className="growLine">
+                <div className="grefGroup">
                   <button
                     className="grow"
+                    aria-expanded={!collapsed}
                     onClick={() => fold(collapsed ? closed.filter((x) => x !== kind) : [...closed, kind])}
                   >
                     {icon(collapsed ? 'chevron-right' : 'chevron-down')}
-                    <b>{tr(title)}</b>
+                    <span className="grow" onMouseEnter={(e) => clippedTitle(e.currentTarget, tr(title))}>
+                      {tr(title)}
+                    </span>
                   </button>
                   {kind !== 'log' && (
                     <Button

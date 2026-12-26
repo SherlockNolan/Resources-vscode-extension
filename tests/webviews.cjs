@@ -265,6 +265,9 @@ async function test() {
         })
         const selected = tree.locator('[aria-selected=true]')
         await selected.waitFor()
+        assert.equal((await selected.boundingBox()).height, 23)
+        assert.equal((await nav.locator('.shortcut').first().boundingBox()).height, 23)
+        assert.equal((await page.locator('.head.fileRow').boundingBox()).height, 31)
         assert.equal(await selected.getAttribute('aria-level'), '4')
         await selected.locator('.twist').click()
         assert.ok(
