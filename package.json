@@ -713,42 +713,32 @@
       ],
       "view/item/context": [
         {
-          "command": "personalResources.connect",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
-          "group": "inline"
-        },
-        {
-          "command": "personalResources.interactive",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
-          "group": "1_ssh"
-        },
-        {
-          "command": "personalResources.monitor",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
+          "command": "personalResources.explore",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
           "group": "inline@0"
         },
         {
-          "command": "personalResources.terminal",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
+          "command": "personalResources.connect",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
           "group": "inline@1"
-        },
-        {
-          "command": "personalResources.forward",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "inline@2"
         },
         {
           "command": "personalResources.disconnect",
           "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "inline@3"
-        },
-        {
-          "command": "personalResources.monitor",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "1_server@0"
+          "group": "inline@1"
         },
         {
           "command": "personalResources.explore",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
+          "group": "1_server@0"
+        },
+        {
+          "command": "personalResources.interactive",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
+          "group": "1_server@1"
+        },
+        {
+          "command": "personalResources.monitor",
           "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@1"
         },
@@ -758,19 +748,14 @@
           "group": "1_server@2"
         },
         {
-          "command": "personalResources.disconnect",
+          "command": "personalResources.addForward",
           "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@3"
         },
         {
-          "command": "personalResources.addForward",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "1_server@4"
-        },
-        {
           "command": "personalResources.forward",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == connected || viewItem == host)",
-          "group": "1_server@4.5"
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
+          "group": "1_server@4"
         },
         {
           "command": "personalResources.services",
@@ -781,6 +766,16 @@
           "command": "personalResources.cron",
           "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@6"
+        },
+        {
+          "command": "personalResources.connect",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
+          "group": "9_connection"
+        },
+        {
+          "command": "personalResources.disconnect",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
+          "group": "9_connection"
         },
         {
           "command": "personalResources.explore",

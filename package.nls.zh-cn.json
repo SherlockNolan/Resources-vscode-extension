@@ -10,7 +10,7 @@
   "connect.title": "连接服务器",
   "disconnect.title": "断开连接",
   "refresh.title": "刷新",
-  "explore.title": "打开全页资源管理器",
+  "explore.title": "打开文件浏览器",
   "monitor.title": "打开资源监控",
   "terminal.title": "在此处打开终端",
   "newFile.title": "新建文件",
