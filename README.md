@@ -1,17 +1,27 @@
-# <img src="resources/icon.png" width="48" height="48" align="absmiddle" alt=""> Resources
+<div align="center">
+
+
+<h1 align="center">
+    <img src="resources/icon.png" width="60" height="60" align="absmiddle" alt=""> Resources
+</h1>
 
 **Manage files, compute, SSH tunnels, and Git across machines in one VS Code window.**
 
-Keep your project open locally while you edit `train.py` on `lab-gpu`, check which GPUs are free, and open a notebook on `lab-cpu`. Resources uses your system OpenSSH configuration. **You choose which servers to connect to.**
+[![Project version](https://img.shields.io/badge/version-v0.15.0-2f80ed)](CHANGELOG.md#0150)
+[![Install from VSIX](https://img.shields.io/badge/install-VSIX-2ea44f)](docs/getting-started.md#install-and-try-a-local-folder)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20Linux-0078D4)](#platform-support)
+[![Resources Noncommercial License](https://img.shields.io/badge/license-Resources%20Noncommercial-A42E2B)](LICENSE)
 
 <!-- repository-preview -->
-[Getting started](docs/getting-started.md) · [User guide](docs/README.md) · [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)
+[Releases](https://github.com/SherlockNolan/Resources-vscode-extension/releases) · [Getting started](docs/getting-started.md) · [User guide](docs/README.md) · [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)
 
 <div align="center">
 <img src="docs/images/overview.png" width="75%" alt="Work locally. Run remotely. Resources for VS Code shows the training folder, GPU usage, and Git history on lab-gpu.">
 </div>
 
-<!-- /repository-preview -->
+</div>
+
+Keep your project open locally while you edit `train.py` on `lab-gpu`, check which GPUs are free, and open a notebook on `lab-cpu`. Resources uses your system OpenSSH configuration. **You choose which servers to connect to.**
 
 ## Quick start
 
@@ -78,8 +88,10 @@ Files uses SFTP on Linux SSH hosts. Git runs on the machine that holds the repos
 
 ## License
 
-© 2026 [SherlockNolan](https://github.com/SherlockNolan). The original Resources code and documentation are **source-available** under the [Resources Noncommercial License with No Claude Exclusion](LICENSE). Noncommercial use is free. **Commercial use, including internal business use, paid services, and commercial distribution, requires a [paid written license](COMMERCIAL-LICENSE.md) in advance.**
+The original Resources code and documentation are **source-available** under the [Resources Noncommercial License with No Claude Exclusion](LICENSE). Noncommercial use is free. **Commercial use, including internal business use, paid services, and commercial distribution, requires a [paid written license](COMMERCIAL-LICENSE.md) in advance.**
 
 Section 4 excludes Anthropic, its affiliates, and parties and systems acting for their benefit. Independent users retain their choice of tools for permitted purposes. That choice grants Anthropic no rights to retain or exploit the work. The installed extension includes `LICENSE.txt` and `COMMERCIAL-LICENSE.md`.
 
 The separate Windows collector, including the Argus modifications, uses **AGPL-3.0-or-later**. Its executable exports its source with `--source collector.tar.gz`. The VSIX also includes a complete offline build archive. See [collector instructions](docs/monitor.md#windows-collector-and-sensors) and [third-party notices](THIRD-PARTY-NOTICES.md) for the scope of each license. The Resources payment and No Claude conditions apply only to the original Resources material.
+
+© 2026 [SherlockNolan](https://github.com/SherlockNolan). 
