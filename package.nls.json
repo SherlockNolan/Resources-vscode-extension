@@ -10,7 +10,7 @@
   "connect.title": "Connect to Server",
   "disconnect.title": "Disconnect",
   "refresh.title": "Refresh",
-  "explore.title": "Open Full-Page File Browser",
+  "explore.title": "Open File Browser",
   "monitor.title": "Open Resource Monitor",
   "terminal.title": "Open Terminal Here",
   "newFile.title": "New File",

@@ -197,6 +197,7 @@ export async function activate(ctx: v.ExtensionContext) {
       if (loc.host && !sessions.all.get(loc.host)?.online) {
         releaseDirectory(tab)
         tab.folder = loc
+        tab.panel.title = basename(loc) + ' · ' + loc.host
         void web.postMessage({ type: 'offline', host: loc.host, hosts: sessions.list(), folder: loc })
         return
       }
@@ -681,6 +682,9 @@ export async function activate(ctx: v.ExtensionContext) {
     register(action, async (arg?: Item | { filesPane: 'workspace' | 'files' }, multi?: Item[]) => {
       const selection = arg && 'filesPane' in arg ? sidebar[arg.filesPane].selection : sidebar.selection
       const clicked = arg && 'kind' in arg ? arg : undefined
+      if (action === 'explore' && clicked?.kind === 'host' && clicked.host) {
+        return browse(tree.profiles.last(clicked.host) ?? { host: clicked.host, path: '/' })
+      }
       const item = clicked || selection[0]
       if (arg && 'filesPane' in arg && !item?.loc) return
       const loc = item?.loc || localHome
