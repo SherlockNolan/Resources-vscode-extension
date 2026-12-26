@@ -7,7 +7,8 @@ import { Monitor } from './monitor'
 import { TunnelsPage } from './tunnels'
 import { QuickStart } from './quickStart'
 import { Workbench } from './git/workbench'
-import { Activities, AccountsPage } from './git/parts'
+import { Activities } from './git/parts'
+import { AccountsPage } from './git/accounts'
 const kind = document.body.dataset.view
 createRoot(document.getElementById('root')!).render(
   kind === 'quickStart' ? (

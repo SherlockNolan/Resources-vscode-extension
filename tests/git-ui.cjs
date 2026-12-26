@@ -326,42 +326,94 @@ async function main() {
           await page.getByText(ui('Background', '后台'), { exact: false }).first().click()
           assert.equal(await page.locator('.gjob').count(), 3)
         } else {
-          await send({
-            type: 'accounts',
-            data: {
-              sources: [
-                { type: 'gcm', name: 'Git Credential Manager' },
-                { type: 'agent', name: ui('Local SSH Agent', '本机 SSH Agent') },
-                { type: 'token', id: 'account-example', name: 'lab' },
-              ],
-              defaults: { global: 'auto', hosts: { 'Lab-GPU': 'server' }, repos: { repo: '' } },
-              repos: [
-                {
-                  ...state,
-                  key: 'repo',
-                  workspace: true,
-                  nativeFetch: true,
-                  access: { origin: { fetch: 'lab', push: 'server' } },
-                },
-              ],
-              bindings: [
-                {
-                  ...loc,
-                  url: 'https://example.invalid/lab/training.git',
-                  source: { name: 'lab' },
-                  remote: 'origin',
-                  scope: 'demo',
-                },
-              ],
-            },
+          const data = {
+            sources: [
+              { type: 'gcm', name: 'Git Credential Manager' },
+              { type: 'agent', name: ui('Local SSH Agent', '本机 SSH Agent') },
+              { type: 'server', name: 'server' },
+              { type: 'token', id: 'account-example', name: 'lab' },
+            ],
+            defaults: { global: 'auto', hosts: { local: '', 'Lab-GPU': 'server' }, repos: { repo: '' } },
+            repos: [
+              {
+                ...state,
+                key: 'repo',
+                workspace: true,
+                nativeFetch: true,
+                access: { origin: { fetch: 'lab', push: 'Git Credential Manager' } },
+              },
+            ],
+            bindings: [
+              {
+                ...loc,
+                url: 'https://example.invalid/lab/training.git',
+                source: { name: 'lab' },
+                remote: 'origin',
+                scope: 'demo',
+              },
+            ],
+          }
+          const show = (payload) => send({ type: 'accounts', data: payload })
+          const tabs = page.getByRole('tab')
+          const server = page.getByRole('combobox', { name: ui('Server', '服务器'), exact: true })
+          const fits = async (width) => {
+            await page.setViewportSize({ width, height: 728 })
+            const overflow = await page
+              .locator('.gaccounts')
+              .evaluate((el) =>
+                [
+                  el,
+                  ...el.querySelectorAll(
+                    'button, .access-location, .access-source, .access-remote, .access-grant',
+                  ),
+                ]
+                  .filter((x) => x.scrollWidth > x.clientWidth + 1)
+                  .map((x) => x.className || x.textContent),
+              )
+            assert.deepEqual(overflow, [], 'horizontal overflow at ' + width + 'px ' + overflow)
+          }
+          await page.addStyleTag({
+            content:
+              'body{--vscode-font-family:"Segoe UI","Microsoft YaHei",sans-serif;--vscode-font-size:13px}',
           })
-          await page.getByText(ui('Revoke Access', '撤销授权')).waitFor()
+          await show({ ...data, sources: data.sources.slice(0, 3), repos: [], bindings: [] })
+          await page.getByText(ui('No open repositories', '尚未打开仓库')).waitFor()
+          await fits(956)
+          const light = await page.addStyleTag({
+            content:
+              'body{--vscode-foreground:#3b3b3b;--vscode-editor-background:white;background:white;--vscode-panel-border:#ddd;--vscode-dropdown-background:white;--vscode-dropdown-foreground:#3b3b3b;--vscode-sideBar-background:#eee;--vscode-editorWarning-foreground:#be8900;--vscode-button-background:#005fb8;--vscode-textLink-foreground:#005fb8}',
+          })
+          await snap('git-accounts-empty')
+          await light.evaluate((el) => el.remove())
+          await show(data)
+          await page.getByText(ui('Push Access', '推送授权')).waitFor()
+          const typography = await page.locator('.access-page').evaluate((el) => {
+            const font = (x) => getComputedStyle(x).fontSize
+            return {
+              body: font(el),
+              title: font(el.querySelector('h1')),
+              section: font(el.querySelector('h2')),
+              note: font(el.querySelector('small')),
+              controls: [...new Set([...el.querySelectorAll('button,select')].map(font))],
+            }
+          })
+          assert.deepEqual(typography.controls, [typography.body])
+          assert.ok(
+            parseFloat(typography.title) > parseFloat(typography.section) &&
+              parseFloat(typography.body) > parseFloat(typography.note),
+          )
           await snap('git-accounts')
           await page.locator('select:has(option[value="auto"])').first().selectOption('local')
           await page.waitForFunction(() =>
             window.calls.some((x) => x.type === 'policy' && x.target === 'global' && x.value === 'local'),
           )
-          await page.locator('select:has(option[value="Lab-GPU"])').first().selectOption('Lab-GPU')
+          await server.selectOption('Lab-GPU')
+          await page.locator('.access-host select').selectOption('auto')
+          await page.waitForFunction(() =>
+            window.calls.some(
+              (x) => x.type === 'policy' && x.target === 'hosts' && x.key === 'Lab-GPU' && x.value === 'auto',
+            ),
+          )
           await page.locator('select:has(option[value="auto"])').last().selectOption('token:account-example')
           await page.waitForFunction(() =>
             window.calls.some(
@@ -376,8 +428,37 @@ async function main() {
           await page.waitForFunction(() => window.calls.some((x) => x.type === 'select' && x.push === true))
           await page.getByText(ui('Select Account', '选择账号')).click()
           await page.waitForFunction(() =>
-            window.calls.some((x) => x.type === 'select' && x.remote === 'origin'),
+            window.calls.some((x) => x.type === 'select' && x.remote === 'origin' && !x.push),
           )
+          await tabs.first().press('ArrowRight')
+          const revoke = page.getByText(ui('Revoke Access', '撤销授权'))
+          await revoke.waitFor()
+          assert.equal(await server.inputValue(), 'Lab-GPU')
+          await snap('git-permissions')
+          await revoke.click()
+          await page.waitForFunction(() =>
+            window.calls.some((x) => x.type === 'revoke' && x.scope === 'demo'),
+          )
+          await server.selectOption('local')
+          await page.getByText(ui('No saved permissions', '暂无已保存的授权')).waitFor()
+          await tabs.last().press('Home')
+          await page.getByText(ui('No open repositories', '尚未打开仓库')).waitFor()
+          await server.selectOption('')
+          const long = 'worktree-'.repeat(12)
+          await show({
+            ...data,
+            repos: [{ ...data.repos[0], path: '/root/' + long, identity: long + '@example.invalid' }],
+            bindings: [{ ...data.bindings[0], url: 'https://example.invalid/' + long }],
+          })
+          await page.getByText('/root/' + long, { exact: true }).waitFor()
+          await page.addStyleTag({
+            content:
+              'body{--vscode-font-size:15px;--vscode-contrastBorder:#fff;--vscode-contrastActiveBorder:#f38518}',
+          })
+          for (const width of [960, 740, 600, 416, 320]) await fits(width)
+          await tabs.last().click()
+          await revoke.waitFor()
+          await fits(320)
         }
         console.log(kind + ' ' + language + ' OK')
         await page.close()

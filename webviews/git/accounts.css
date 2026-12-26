@@ -1,0 +1,334 @@
+.gaccounts {
+  overflow: auto;
+  container-type: inline-size;
+  --rule: var(--vscode-contrastBorder, var(--vscode-widget-border, var(--gitline)));
+  --quiet: var(--vscode-descriptionForeground, var(--muted));
+  --link: var(--vscode-textLink-foreground, var(--accent));
+}
+.access-page {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 22px clamp(14px, 3.2cqw, 32px) 36px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.gaccounts :is(h1, h2, ul) {
+  margin: 0;
+  padding: 0;
+}
+.gaccounts h1 {
+  font-size: 1.38em;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.gaccounts h2 {
+  font-size: 1.08em;
+  font-weight: 600;
+}
+.gaccounts small,
+.access-note {
+  display: block;
+  font-size: 0.923em;
+  line-height: 1.5;
+  color: var(--quiet);
+}
+.gaccounts :is(select, button) {
+  font: inherit;
+  min-height: 2.08em;
+  height: auto;
+  max-width: 100%;
+  padding: 2px 7px;
+}
+.gaccounts button {
+  white-space: normal;
+  line-height: 1.35;
+}
+.gaccounts button.primary,
+.gaccounts .access-secondary {
+  padding-inline: 10px;
+  border-color: var(--vscode-contrastBorder, transparent);
+}
+.gaccounts .access-secondary {
+  background: var(--vscode-button-secondaryBackground, var(--gitsoft));
+  color: var(--vscode-button-secondaryForeground, inherit);
+  border-color: var(--vscode-contrastBorder, var(--vscode-button-border, var(--rule)));
+}
+.gaccounts button.access-secondary:hover {
+  background: var(--vscode-button-secondaryHoverBackground, var(--hover));
+}
+.gaccounts select {
+  border-color: var(--vscode-contrastBorder, var(--vscode-dropdown-border, var(--rule)));
+  text-overflow: ellipsis;
+}
+.access-heading,
+.access-actions,
+.access-toolbar,
+.access-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.access-heading,
+.access-toolbar {
+  justify-content: space-between;
+}
+.gaccounts header {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--gitline);
+}
+.gaccounts header button {
+  color: var(--quiet);
+}
+.access-heading > div {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.access-default small {
+  margin-top: 4px;
+  text-wrap: balance;
+}
+.access-policy,
+.access-toolbar select {
+  width: 17em;
+}
+.access-sources {
+  list-style: none;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+}
+.gaccounts .access-sources {
+  margin-top: 10px;
+}
+.access-source {
+  display: grid;
+  grid-template-columns: 16px minmax(180px, 31%) minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  min-height: 3.08em;
+  padding: 5px 12px;
+}
+.access-source + .access-source,
+.access-grant + .access-grant {
+  border-top: 1px solid var(--gitline);
+}
+.access-source > i,
+.access-location i,
+.access-host i,
+.access-empty i {
+  color: var(--quiet);
+}
+.access-source .access-actions {
+  gap: 2px;
+}
+.access-source button,
+.access-remote div button,
+.access-identity button {
+  color: var(--link);
+}
+.access-note {
+  margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.access-note i {
+  color: var(--vscode-editorWarning-foreground, var(--quiet));
+  margin-top: 1px;
+}
+.access-toolbar {
+  border-bottom: 1px solid var(--gitline);
+  align-items: flex-end;
+}
+.access-toolbar .access-actions {
+  gap: 8px;
+  padding-bottom: 7px;
+}
+.access-toolbar [role='tablist'] {
+  display: flex;
+  gap: 18px;
+}
+.gaccounts button[role='tab'] {
+  padding: 7px 1px 10px;
+  color: var(--quiet);
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  gap: 7px;
+  margin-bottom: -1px;
+}
+.gaccounts button[role='tab']:hover {
+  background: none;
+  color: var(--vscode-foreground);
+}
+.gaccounts button[aria-selected='true'] {
+  color: var(--vscode-foreground);
+  font-weight: 600;
+  border-color: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder, var(--accent)));
+}
+.access-toolbar [role='tab'] span {
+  font-size: 0.85em;
+  font-weight: 400;
+  min-width: 1.7em;
+  padding: 1px 5px;
+  border-radius: 1em;
+  background: var(--vscode-badge-background, var(--hover));
+  color: var(--vscode-badge-foreground, inherit);
+}
+.access-empty {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px 12px;
+  align-items: center;
+  padding: 24px 4px;
+}
+.gaccounts .access-empty > i {
+  font-size: 21px;
+}
+.access-empty small {
+  margin-top: 2px;
+}
+.access-host,
+.access-grant {
+  padding: 12px 0;
+}
+.access-location > div,
+.access-host > div,
+.access-remote > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.access-location > small {
+  margin: 2px 0 0 24px;
+}
+.access-repo {
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  margin-top: 12px;
+}
+.access-repo .access-heading {
+  padding: 10px 12px 2px;
+}
+.access-identity {
+  padding: 0 12px 6px;
+}
+.access-repo > small {
+  padding: 4px 12px 10px;
+}
+.access-remote,
+.access-grant {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(90px, 1fr) repeat(2, minmax(0, 1.4fr)) auto;
+  gap: 8px 12px;
+}
+.access-remote {
+  border-top: 1px solid var(--gitline);
+  padding: 8px 12px;
+}
+.access-remote div button,
+.access-identity button {
+  margin-left: -5px;
+  padding-inline: 4px;
+  text-align: left;
+}
+.access-remote small {
+  padding-left: 22px;
+}
+.access-grant {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+}
+@container (max-width: 740px) {
+  .access-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border: none;
+    gap: 12px;
+  }
+  .access-toolbar [role='tablist'] {
+    border-bottom: 1px solid var(--gitline);
+  }
+  .access-toolbar .access-actions {
+    justify-content: space-between;
+    padding: 0;
+  }
+  .access-toolbar select {
+    flex: 1 1 120px;
+  }
+  .access-remote {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .access-remote > div:first-child {
+    grid-column: 1/-1;
+  }
+  .access-remote > button {
+    justify-self: start;
+  }
+}
+@container (max-width: 600px) {
+  .access-page {
+    padding-block: 14px 24px;
+    gap: 18px;
+  }
+  .access-heading > div,
+  .access-policy {
+    flex-basis: 100%;
+  }
+  .access-source {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+  .access-source > small {
+    grid-column: 2;
+  }
+  .access-source > .access-actions {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .access-empty {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .access-empty > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .access-grant .access-location {
+    grid-column: 1/-1;
+  }
+  .access-grant > button {
+    justify-self: end;
+  }
+  .access-grant {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+@container (max-width: 420px) {
+  .gaccounts header .tool span {
+    display: none;
+  }
+  .access-heading h1 {
+    flex: 1;
+  }
+  .access-source {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .access-source > .access-actions {
+    grid-column: 2;
+    grid-row: auto;
+  }
+  .access-toolbar [role='tablist'] {
+    gap: 10px;
+  }
+  .access-remote,
+  .access-grant {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .access-grant > button {
+    justify-self: start;
+  }
+}

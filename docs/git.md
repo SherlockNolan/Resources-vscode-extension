@@ -50,7 +50,7 @@ Right-click a branch, commit, tag, stash, worktree, or submodule for actions spe
 
 The SSH login to a computer and the Git credentials for a repository's remote are separate. For example, connecting to `lab-gpu` lets you open a checkout there. Fetching from its `origin` can still require authorization.
 
-1. Open **Resources Git: Accounts and Access**. Locate the repository under **Servers and Repositories**.
+1. Open **Resources Git: Accounts and Access**. Under **Repositories**, use **All Servers** to filter by host or **Open Repository** to add a checkout. The filter also applies to **Saved Permissions**.
 2. Choose **Select Account** for read access. **Push Access** has a separate grant for network remotes, even when the URL is the same.
 3. Review the host, repository path, remote name, URL, and credential source. Choose **Allow and Remember** only for a trusted target.
 4. Use **Test Connection**. Set **Commit Identity** separately if you need to change the author name and email.
@@ -60,7 +60,7 @@ The SSH login to a computer and the Git credentials for a repository's remote ar
 | Git Credential Manager | Uses local HTTPS credentials for the selected remote. |
 | **Add HTTPS Token** | Saves the token in local VS Code SecretStorage. Select the saved account for the repository. |
 | Local SSH Agent | Resources forwards the agent per task on its own SSH connections. In a VS Code SSH window, the existing connection must already expose matching agent identities. VS Code controls the lifetime of that forwarding. |
-| Use Git configuration on the target | Uses the Git environment on the machine running the command. This also works for public repositories that require no credentials. |
+| Host Git configuration | Uses the Git environment on the machine running the command. This also works for public repositories that require no credentials. |
 
 **Auto** uses the remote Git environment for the current Remote-SSH host. Elsewhere it prefers local Git Credential Manager for HTTPS and the local agent for SSH. You can change the global default, filter the panel to one server to override it, or choose a policy on a repository. **Inherit** clears an override. A saved selection for a particular remote takes priority until revoked. Changing the effective inherited policy, server identity or remote URL requires fresh approval. Background fetch skips targets without a matching read grant.
 

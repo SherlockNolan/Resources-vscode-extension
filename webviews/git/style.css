@@ -119,7 +119,6 @@ body[data-view^='git'] #root {
 }
 .gbar,
 .growLine,
-.gaccountRow,
 .gtabs,
 .gjob {
   display: flex;
@@ -129,7 +128,6 @@ body[data-view^='git'] #root {
   min-width: 0;
 }
 .gbar,
-.gaccountRow,
 .gjob {
   border-bottom: 1px solid var(--gitline);
   padding: 5px 9px;
@@ -529,8 +527,7 @@ body[data-view^='git'] #root {
   text-align: left;
   border-radius: 0;
 }
-.gjob small,
-.gaccountRow small {
+.gjob small {
   display: block;
 }
 .gjob .codicon {
@@ -563,43 +560,6 @@ body[data-view^='git'] #root {
 }
 .git select {
   max-width: 42%;
-}
-.gaccounts {
-  overflow: auto;
-}
-.gaccountPage {
-  max-width: 970px;
-  margin: 22px auto;
-  padding: 0 26px 30px;
-}
-.gaccounts h3 {
-  margin-top: 28px;
-  border-bottom: 1px solid var(--gitline);
-  padding-bottom: 9px;
-}
-.gaccountRow {
-  padding: 9px 5px;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.grepo {
-  margin: 10px 0 16px;
-}
-.grepo > .row {
-  flex-wrap: wrap;
-  padding: 5px;
-  background: var(--gitsoft);
-}
-.gaccounts select {
-  max-width: min(100%, 290px);
-}
-.gaccounts .grepo .grow {
-  min-width: min(220px, 100%);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.gaccounts .grepo .grow small {
-  display: block;
 }
 @media (max-width: 730px) {
   .gsearch {
