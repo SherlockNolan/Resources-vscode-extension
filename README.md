@@ -7,9 +7,10 @@ Keep your project open locally while you edit `train.py` on `lab-gpu`, check whi
 <!-- repository-preview -->
 [Getting started](docs/getting-started.md) · [User guide](docs/README.md) · [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)
 
-![Resources showing four GPUs on lab-gpu, the training folder, and SSH tunnels for two hosts](docs/images/overview.png)
+<div align="center">
+<img src="docs/images/overview.png" width="75%" alt="Work locally. Run remotely. Resources for VS Code shows the training folder, GPU usage, and Git history on lab-gpu.">
+</div>
 
-*Monitor, Files, and SSH Tunnels with sample data. Both servers run Jupyter on port 8888. Each gets its own local address.*
 <!-- /repository-preview -->
 
 ## Quick start

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- README 和用户指南新增 Light Modern 实例图，演示跨服务器文件管理、GPU 进程与选卡、同端口转发和 Git 历史对比。
+- README 首屏改用「Work locally. Run remotely.」海报。README 和用户指南新增 Light Modern 实例图，演示跨服务器文件管理、GPU 进程与选卡、同端口转发和 Git 历史对比。
 
 ## 0.15.0
 
