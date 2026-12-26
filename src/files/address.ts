@@ -1,10 +1,12 @@
 import { tr, displayLanguage } from '../i18n'
-import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { child, paths, type Storage } from './storage'
-import { keyOf, type Location, type PathChoice } from '../types'
+import { type Location, type PathChoice } from '../types'
+import { DirectoryListings, type DirectoryLease } from './directories'
+import { locationId } from './profiles'
 
 type DirectoryItem = Pick<PathChoice, 'name' | 'directory'>
+type Candidates = { entries: DirectoryItem[]; partial: boolean }
 
 export function addressTarget(folder: Location, text: string, home: string): Location {
   if (typeof text !== 'string' || text.includes('\0')) throw new Error(tr('Invalid path'))
@@ -18,28 +20,37 @@ export function addressTarget(folder: Location, text: string, home: string): Loc
 }
 
 export class AddressBar {
-  private cache?: { key: string; expires: number; entries: Promise<DirectoryItem[]> }
-  constructor(private storage: Storage) {}
+  private cache?: { key: string; expires: number; candidates: Promise<Candidates>; lease: DirectoryLease }
+  constructor(
+    private storage: Storage,
+    private directories = new DirectoryListings(storage),
+  ) {}
   clear() {
+    this.cache?.lease.dispose()
     this.cache = undefined
   }
 
   private read(folder: Location) {
-    const key = keyOf(folder)
-    if (this.cache?.key === key && this.cache.expires > Date.now()) return this.cache.entries
-    // The dropdown only needs names and types. Avoid stat calls for every local child.
-    const entries = folder.host
-      ? this.storage
-          .list(folder, true)
-          .then((rows) => rows.map(({ name, directory }) => ({ name, directory })))
-      : readdir(folder.path, { withFileTypes: true }).then((rows) =>
-          rows.map((item) => ({ name: item.name, directory: item.isDirectory() })),
-        )
-    this.cache = { key, expires: Date.now() + 3500, entries }
-    entries.catch(() => {
-      if (this.cache?.entries === entries) this.clear()
+    const key = locationId(folder)
+    if (this.cache?.key === key && this.cache.expires > Date.now()) return this.cache.candidates
+    // Acquire first so another request for the same path keeps its in-flight scan.
+    const lease = this.directories.acquire(folder)
+    this.clear()
+    const { listing } = lease
+    const candidates = Promise.resolve(listing.ensure())
+      .then(() => {
+        if (listing.error) throw listing.error
+        return {
+          entries: listing.items(true).map(({ name, directory }) => ({ name, directory })),
+          partial: listing.more,
+        }
+      })
+      .finally(() => lease.dispose())
+    this.cache = { key, expires: Date.now() + 3500, candidates, lease }
+    candidates.catch(() => {
+      if (this.cache?.candidates === candidates) this.clear()
     })
-    return entries
+    return candidates
   }
 
   resolve(folder: Location, raw: string) {
@@ -61,7 +72,8 @@ export class AddressBar {
     const query = prefix.toLocaleLowerCase()
     const rank = (name: string) =>
       name === prefix ? 0 : name.startsWith(prefix) ? 1 : name.toLocaleLowerCase().startsWith(query) ? 2 : 3
-    const matches = (await this.read(base))
+    const { entries, partial } = await this.read(base)
+    const matches = entries
       .filter(
         ({ name }) =>
           (hidden || prefix.startsWith('.') || !name.startsWith('.')) &&
@@ -76,6 +88,6 @@ export class AddressBar {
     const choices: PathChoice[] = matches
       .slice(0, 120)
       .map((item) => ({ ...item, path: child(base, item.name).path }))
-    return { choices, total: matches.length, prefix }
+    return { choices, total: matches.length, prefix, partial }
   }
 }

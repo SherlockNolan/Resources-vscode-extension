@@ -99,6 +99,7 @@ export class FilesSidebar {
     register('locateFile', (arg?: v.Uri) =>
       this.reveal(arg instanceof v.Uri ? this.resource(arg) : this.active(), true),
     )
+    register('directoryAction', (item: Item) => this.tree.directoryAction(item))
     register('clearRecent', async () => {
       const ok = tr('Clear')
       if (
@@ -147,8 +148,10 @@ export class FilesSidebar {
       layout.workspace.onDidCollapseElement(({ element }) => this.tree.rememberExpansion(element, false)),
     )
     for (const view of [layout.files, layout.workspace]) {
+      const workspace = view === layout.workspace
       sub.push(
         view,
+        view.onDidCollapseElement(({ element }) => this.tree.releaseDirectories(workspace, element)),
         view.onDidChangeSelection((e) => {
           if (e.selection.length) this.selected = view
           const [item] = e.selection
@@ -165,6 +168,7 @@ export class FilesSidebar {
         }),
         view.onDidChangeVisibility((e) => {
           if (e.visible) this.schedule()
+          else this.tree.releaseDirectories(workspace)
         }),
       )
     }

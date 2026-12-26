@@ -13,6 +13,13 @@ import { RemoteFiles, scheme } from './files/provider'
 import { Transfers } from './files/transfers'
 import { FileActions } from './files/actions'
 import { AddressBar } from './files/address'
+import {
+  DirectoryListings,
+  directoryPageSetting,
+  directoryPageSize,
+  type DirectoryLease,
+} from './files/directories'
+import { locationId } from './files/profiles'
 import { Operations } from './operations'
 import type { Action, Location, TransferInfo, MonitorPage, FilePage } from './types'
 import { Git } from './git'
@@ -33,6 +40,8 @@ interface Tab {
   serial: number
   address: AddressBar
   abort?: AbortController
+  directory?: DirectoryLease
+  directoryShown?: boolean
   search?: { text: string; content: boolean }
   ready: boolean
 }
@@ -87,6 +96,9 @@ export async function activate(ctx: v.ExtensionContext) {
   let visibleMonitor: Board | undefined
   const sessions = new Connections((host) => transfers.disconnect(host))
   const storage = new Storage((host) => sessions.get(host))
+  const directories = new DirectoryListings(storage, () =>
+    v.workspace.getConfiguration().get(directoryPageSetting, directoryPageSize),
+  )
   const transfers = new Transfers(storage, async (loc, dir) => {
     const choices = dir ? (['Keep Both', 'Skip'] as const) : (['Replace', 'Keep Both', 'Skip'] as const)
     const pick = await v.window.showWarningMessage(
@@ -96,7 +108,7 @@ export async function activate(ctx: v.ExtensionContext) {
     )
     return pick?.id ?? 'Cancel'
   })
-  const tree = new Tree(sessions, storage, ctx, transfers)
+  const tree = new Tree(sessions, storage, ctx, transfers, directories)
   const provider = new RemoteFiles(storage, () => sessions.online().map((s) => s.host), refresh)
   const ops = new Operations(sessions, ctx)
   const tunnelPanel = new TunnelPanel(ctx, sessions, render, () => {
@@ -108,6 +120,7 @@ export async function activate(ctx: v.ExtensionContext) {
   status.command = id + 'monitor'
   ctx.subscriptions.push(
     sessions,
+    directories,
     status,
     v.workspace.registerFileSystemProvider(scheme, provider, { isCaseSensitive: true }),
   )
@@ -146,8 +159,26 @@ export async function activate(ctx: v.ExtensionContext) {
     bindTab(panel('browser', basename(loc)), loc, search)
   }
   function refresh() {
+    directories.invalidate()
     tree.refresh()
     for (const tab of tabs) if (tab.ready && tab.panel.visible) safely(loadTab(tab, 'refresh'))
+  }
+  function releaseDirectory(tab: Tab) {
+    tab.directoryShown = false
+    tab.directory?.dispose()
+    tab.directory = undefined
+  }
+  function directoryPage(tab: Tab) {
+    const listing = tab.directory?.listing
+    if (!listing) return
+    return {
+      items: listing.items(tree.hidden),
+      directory: {
+        more: listing.more,
+        loading: listing.loading,
+        error: listing.error === undefined ? undefined : message(listing.error),
+      },
+    }
   }
   let drives: ReturnType<Storage['roots']> | undefined
   async function loadTab(tab: Tab, reason: string, next?: Location, query?: Tab['search']) {
@@ -157,17 +188,25 @@ export async function activate(ctx: v.ExtensionContext) {
     const web = tab.panel.webview
     tab.abort?.abort()
     const request = (tab.abort = new AbortController())
+    if (reason === 'refresh') query = tab.search
+    tab.directoryShown = false
+    if (query || (tab.directory && locationId(tab.directory.listing.location) !== locationId(loc)))
+      releaseDirectory(tab)
     void web.postMessage({ type: 'busy' })
     try {
       if (loc.host && !sessions.all.get(loc.host)?.online) {
+        releaseDirectory(tab)
         tab.folder = loc
         void web.postMessage({ type: 'offline', host: loc.host, hosts: sessions.list(), folder: loc })
         return
       }
-      if (reason === 'refresh') query = tab.search
-      const items = query
-        ? await storage.search(loc, query.text, query.content, request.signal)
-        : await storage.list(loc, tree.hidden)
+      if (!query) {
+        tab.directory ??= directories.acquire(loc, () => {
+          if (tab.directoryShown) void web.postMessage({ type: 'directoryPage', ...directoryPage(tab) })
+        })
+        await tab.directory.listing.ensure()
+      }
+      const results = query ? await storage.search(loc, query.text, query.content, request.signal) : undefined
       const roots = await (drives ??= storage.roots())
       if (serial !== tab.serial) return
       tab.folder = loc
@@ -175,7 +214,8 @@ export async function activate(ctx: v.ExtensionContext) {
       tab.panel.title = basename(loc) + ' · ' + (loc.host || tr('Local'))
       const page: FilePage = {
         folder: loc,
-        items,
+        items: results ?? [],
+        ...directoryPage(tab),
         roots,
         favorites: tree.pins,
         hosts: sessions.list(),
@@ -183,6 +223,7 @@ export async function activate(ctx: v.ExtensionContext) {
         query: query?.text,
         tasks: transfers.items.slice(0, 30),
       }
+      tab.directoryShown = !!page.directory
       await web.postMessage({ type: 'files', page, reason })
       // A visibility refresh can supersede the initial request. Record the first successful
       // listing once, without counting restored tabs or subsequent refreshes as visits.
@@ -200,17 +241,25 @@ export async function activate(ctx: v.ExtensionContext) {
     }
   }
   function bindTab(panel: v.WebviewPanel, folder: Location, search = false, restored = false) {
-    const address = new AddressBar(storage)
+    const address = new AddressBar(storage, directories)
     const tab: Tab = { panel, folder, serial: 0, ready: false, address, firstVisit: !restored }
     tabs.add(tab)
     panel.iconPath = v.Uri.joinPath(ctx.extensionUri, 'resources', 'files.svg')
     panel.onDidDispose(() => {
       tab.abort?.abort()
+      address.clear()
+      releaseDirectory(tab)
       tabs.delete(tab)
     })
     panel.onDidChangeViewState(() => {
       if (panel.active && tab.ready) sidebar.schedule()
       if (panel.visible && tab.ready) safely(loadTab(tab, 'refresh'))
+      else if (!panel.visible) {
+        tab.serial++
+        tab.abort?.abort()
+        address.clear()
+        releaseDirectory(tab)
+      }
     })
     const web = panel.webview
     web.onDidReceiveMessage((m) =>
@@ -269,6 +318,8 @@ export async function activate(ctx: v.ExtensionContext) {
               await loadTab(tab, 'push', localHome)
               break
             case 'go':
+              if (m.reason === 'refresh' && !tab.search && !tab.directory?.listing.loading)
+                directories.invalidate(validate(m.folder))
               await loadTab(
                 tab,
                 ['back', 'forward', 'refresh'].includes(m.reason) ? m.reason : 'push',
@@ -284,7 +335,11 @@ export async function activate(ctx: v.ExtensionContext) {
               )
               break
             case 'abort':
-              tab.abort?.abort()
+              if (tab.directory) tab.directory.listing.cancel()
+              else tab.abort?.abort()
+              break
+            case 'loadMore':
+              if (tab.panel.visible && tab.directoryShown) await tab.directory?.listing.next()
               break
             case 'switchHost':
             case 'connect': {
@@ -526,6 +581,7 @@ export async function activate(ctx: v.ExtensionContext) {
     v.window.onDidChangeWindowState(() => cadence()),
     v.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('personalResources.sshConfig')) safely(sessions.load())
+      if (e.affectsConfiguration(directoryPageSetting)) refresh()
       cadence()
     }),
     sessions.onChange((host) => {

@@ -117,25 +117,28 @@ export class Sftp {
       }
     })
   }
-  async list(path: string) {
+  async *directory(path: string, signal?: AbortSignal): AsyncGenerator<DirectoryEntry[]> {
+    signal?.throwIfAborted()
     const handle = await this.call<Buffer>('opendir', path)
-    const close = () => this.call('close', handle)
-    const entries: DirectoryEntry[] = []
+    let failed = false
     try {
-      // Each READDIR reply has its own deadline. A large directory may need many replies.
       for (;;) {
+        signal?.throwIfAborted()
         const batch = await this.call<DirectoryEntry[]>('readdir', handle).catch((error) => {
           if (error.code !== SFTPStream.STATUS_CODE.EOF) throw error
         })
-        if (!batch) break
-        entries.push(...batch)
+        signal?.throwIfAborted()
+        if (!batch) return
+        yield batch
       }
     } catch (error) {
-      await close().catch(() => {})
+      failed = true
       throw error
+    } finally {
+      await this.call('close', handle).catch((error) => {
+        if (!failed && !signal?.aborted) throw error
+      })
     }
-    await close()
-    return entries
   }
   dispose() {
     this.stop(tr('SFTP disconnected'))

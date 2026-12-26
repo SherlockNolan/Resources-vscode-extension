@@ -101,47 +101,45 @@ export class Storage {
       : await fs.realpath(loc.path)
     return { host: loc.host, path: realPath }
   }
-  private async listRemote(loc: Location) {
-    const session = this.get(loc.host)
-    try {
-      return await session.files().list(loc.path)
-    } catch (error) {
-      if (!(error instanceof SftpChannelError) || !session.online) throw error
+  async *directory(loc: Location, signal?: AbortSignal): AsyncGenerator<Entry[]> {
+    signal?.throwIfAborted()
+    if (loc.host) {
+      const session = this.get(loc.host)
+      for (let attempt = 0; ; attempt++) {
+        try {
+          for await (const batch of session.files().directory(loc.path, signal))
+            yield batch
+              .filter(({ filename }) => filename !== '.' && filename !== '..')
+              .map(({ filename, attrs }) => entry(child(loc, filename), attrs))
+          return
+        } catch (error) {
+          signal?.throwIfAborted()
+          if (!(error instanceof SftpChannelError) || !session.online) throw error
+          if (attempt)
+            throw new SftpChannelError(
+              tr('Could not list {0} on {1} after retry: {2}', loc.path, loc.host, error.message),
+            )
+        }
+      }
     }
-    try {
-      return await session.files().list(loc.path)
-    } catch (error) {
-      if (!(error instanceof SftpChannelError)) throw error
-      throw new SftpChannelError(
-        tr('Could not list {0} on {1} after retry: {2}', loc.path, loc.host, error.message),
-      )
+    const dir = await fs.opendir(loc.path, { bufferSize: 64 })
+    let batch: Promise<Entry>[] = []
+    for await (const file of dir) {
+      signal?.throwIfAborted()
+      const fileLoc = child(loc, file.name)
+      batch.push(this.stat(fileLoc).catch(() => entry(fileLoc, file)))
+      if (batch.length === 64) {
+        yield await Promise.all(batch)
+        batch = []
+      }
     }
+    if (batch.length) yield await Promise.all(batch)
   }
   async list(loc: Location, hidden = true) {
-    let entries: Entry[] = []
-    if (loc.host) {
-      const data = await this.listRemote(loc)
-      for (const item of data) {
-        if (item.filename === '.' || item.filename === '..') continue
-        entries.push(entry(child(loc, item.filename), item.attrs))
-      }
-    } else {
-      const files = await fs.readdir(loc.path, { withFileTypes: true })
-      for (let index = 0; index < files.length; index += 64) {
-        const chunk = await Promise.all(
-          files.slice(index, index + 64).map(async (file) => {
-            const fileLoc = child(loc, file.name)
-            try {
-              return await this.stat(fileLoc)
-            } catch {
-              return entry(fileLoc, file)
-            }
-          }),
-        )
-        entries.push(...chunk)
-      }
-    }
-    return entries
+    // A reconnect can replay the prefix of a directory. Keep one row per name.
+    const entries = new Map<string, Entry>()
+    for await (const batch of this.directory(loc)) for (const item of batch) entries.set(item.name, item)
+    return [...entries.values()]
       .filter((f) => hidden || !f.name.startsWith('.'))
       .sort(
         (a, b) =>

@@ -76,6 +76,7 @@
   "git.authorization.markdownDescription": "Local accounts have priority by default. Use [Accounts and Access](command:personalResources.git.accounts) to manage repository permissions.",
   "files.integrateInExplorer.description": "Show Resources workspace, locations and transfers in the native Explorer. Turn off to use a separate Files icon.",
   "files.autoReveal.description": "Follow the active editor or full-page Files tab in visible Resources trees. Never connects to a server.",
+  "files.directoryPageSize.description": "Entries to read per batch when browsing a local or remote folder. Select Load more for additional entries, or set 0 to load the entire folder.",
   "workspace.name": "Workspace",
   "explorerWorkspace.name": "Resources Workspace",
   "explorerFiles.name": "Resources Locations",

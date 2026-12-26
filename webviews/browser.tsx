@@ -1,5 +1,5 @@
 import { tr, displayLanguage } from '../src/i18n'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AddressInput } from './address'
 import { Button, icon, persist, saved, send, size, useMessages } from './common'
 import { keyOf, type Location, type Entry, type Action, type FilePage, type HostInfo } from '../src/types'
@@ -77,11 +77,27 @@ export function Browser() {
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [scroll, setScroll] = useState(0)
+  const [listing, setListing] = useState<HTMLDivElement | null>(null)
+  const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight })
   const [widths, setWidths] = useState<number[]>(saved.widths || [0, 157, 98, 96])
   const search = useRef<HTMLInputElement>(null),
     list = useRef<HTMLDivElement>(null)
-  const anchor = useRef(0),
+  const anchor = useRef<string>(undefined),
     focusSearch = useRef(false)
+  const bindListing = useCallback((el: HTMLDivElement | null) => {
+    list.current = el
+    setListing(el)
+  }, [])
+  useEffect(() => {
+    if (!listing) return
+    const measure = () => setViewport({ width: listing.clientWidth, height: listing.clientHeight })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(listing)
+    return () => observer.disconnect()
+  }, [listing])
+  const gridColumns = grid ? Math.max(1, Math.floor((viewport.width - 13) / 108)) : 1
+  const rowHeight = grid ? 91 : 29
   const folder = offline || page?.folder
   const online = !folder?.host || hosts.some((h) => h.host === folder.host && h.status === 'Connected')
   const items = useMemo(() => {
@@ -123,6 +139,11 @@ export function Browser() {
         setBusy(false)
         setHosts(m.hosts)
         break
+      case 'directoryPage':
+        setPage((prev) => prev && { ...prev, items: m.items, directory: m.directory })
+        setBusy(m.directory.loading)
+        setError(m.directory.error || '')
+        break
       case 'tasks':
         setPage((prev) => prev && { ...prev, tasks: m.tasks })
         break
@@ -138,11 +159,13 @@ export function Browser() {
         setOffline(undefined)
         setHosts(next.hosts)
         setPage(next)
-        setBusy(false)
+        setBusy(next.directory?.loading ?? false)
+        setError(next.directory?.error || '')
         setEditing(false)
         if (m.reason === 'refresh') break
         setQuery(next.query || '')
         setSelection(new Set())
+        anchor.current = undefined
         setScroll(0)
         list.current?.scrollTo(0, 0)
         if (m.reason === 'back') {
@@ -197,17 +220,13 @@ export function Browser() {
   const choose = (idx: number, ctrl: boolean, shift: boolean) => {
     const key = keyOf(items[idx])
     const next = new Set(ctrl ? selection : [])
-    if (shift)
-      for (
-        let i = Math.min(anchor.current, idx);
-        i <= Math.min(items.length - 1, Math.max(anchor.current, idx));
-        i++
-      )
-        next.add(keyOf(items[i]))
+    const origin = shift ? items.findIndex((item) => keyOf(item) === anchor.current) : -1
+    if (origin >= 0)
+      for (let i = Math.min(origin, idx); i <= Math.max(origin, idx); i++) next.add(keyOf(items[i]))
     else {
       if (next.has(key)) next.delete(key)
       else next.add(key)
-      anchor.current = idx
+      anchor.current = key
     }
     setSelection(next)
   }
@@ -241,8 +260,9 @@ export function Browser() {
         )
         choose(next, false, e.shiftKey)
         const box = list.current
-        if (box && !grid && (next * 29 < box.scrollTop || (next + 1) * 29 > box.scrollTop + box.clientHeight))
-          box.scrollTop = Math.max(0, next * 29 - box.clientHeight / 2)
+        const top = Math.floor(next / gridColumns) * rowHeight
+        if (box && (top < box.scrollTop || top + rowHeight > box.scrollTop + box.clientHeight))
+          box.scrollTop = Math.max(0, top - box.clientHeight / 2)
       } else return
       e.preventDefault()
     }
@@ -295,6 +315,7 @@ export function Browser() {
       <div className="center">
         {hostMenu}
         {error || (busy && tr('Reading folder…'))}
+        {busy && !offline && <button onClick={() => send('abort')}>{tr('Cancel loading')}</button>}
         {offline && (
           <button className="primary" onClick={() => send('connect', { host: offline.host })}>
             {tr('Connect')} {offline.host}
@@ -306,8 +327,12 @@ export function Browser() {
   const cols = {
     gridTemplateColumns: widths.map((w, i) => (i === 0 && !w ? 'minmax(190px,1fr)' : w + 'px')).join(' '),
   }
-  const from = grid ? 0 : Math.max(0, Math.min(items.length - 1, Math.floor(scroll / 29)) - 15)
-  const to = grid ? items.length : from + Math.ceil(window.innerHeight / 29) + 36
+  const rows = Math.ceil(items.length / gridColumns)
+  const fromRow = Math.max(0, Math.min(rows - 1, Math.floor(scroll / rowHeight)) - 15)
+  const toRow = Math.min(rows, fromRow + Math.ceil(viewport.height / rowHeight) + 36)
+  const from = fromRow * gridColumns
+  const to = toRow * gridColumns
+  const rowSpace = { paddingTop: fromRow * rowHeight, paddingBottom: (rows - toRow) * rowHeight }
   const togglePin = page.favorites.some((p) => keyOf(p) === keyOf(folder)) ? 'unpin' : 'pin'
   return (
     <main className="browser" onClick={() => setMenu(undefined)}>
@@ -429,6 +454,8 @@ export function Browser() {
           title={grid ? tr('Details View') : tr('Icon View')}
           click={() => {
             setGrid(!grid)
+            setScroll(0)
+            list.current?.scrollTo(0, 0)
             list.current?.scrollTo(0, 0)
           }}
         />
@@ -469,7 +496,7 @@ export function Browser() {
           className="listing"
           role="listbox"
           aria-multiselectable="true"
-          ref={list}
+          ref={bindListing}
           onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
           onClick={(e) => {
             if (!(e.target as HTMLElement).closest('.item, .head')) setSelection(new Set())
@@ -517,7 +544,16 @@ export function Browser() {
           )}
           <div
             className={grid ? 'grid' : 'rows'}
-            style={grid ? {} : { paddingTop: from * 29, paddingBottom: Math.max(0, items.length - to) * 29 }}
+            style={
+              grid
+                ? {
+                    gridTemplateColumns: 'repeat(' + gridColumns + ', minmax(0, 1fr))',
+                    gridAutoRows: rowHeight - 5,
+                    paddingTop: rowSpace.paddingTop + 9,
+                    paddingBottom: rowSpace.paddingBottom + 9,
+                  }
+                : rowSpace
+            }
           >
             {items.slice(from, to).map((item, i) => {
               const idx = i + from,
@@ -600,11 +636,26 @@ export function Browser() {
       )}
       <footer>
         {page.query ? tr('Search results · Up to 300 matches · ') : ''}
-        {tr('{0} items', items.length)} ·
+        {page.directory?.more ? tr('{0} items loaded', items.length) : tr('{0} items', items.length)}
         {chosen.length > 0 &&
-          tr('Selected {0} items · ', chosen.length) +
+          ' · ' +
+            tr('Selected {0} items · ', chosen.length) +
             size(chosen.reduce((n, i) => n + (i.directory ? 0 : i.size), 0))}
         <span className="grow" />
+        {page.directory?.more && (
+          <button
+            disabled={!online || (busy && !page.directory.loading)}
+            onClick={() => send(page.directory?.loading ? 'abort' : 'loadMore')}
+          >
+            {tr(
+              page.directory.loading
+                ? 'Cancel loading'
+                : page.directory.error
+                  ? 'Retry loading'
+                  : 'Load more',
+            )}
+          </button>
+        )}
         {activeTasks.length > 0 && activeTasks[0].name}
       </footer>
       {menu && (

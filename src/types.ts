@@ -66,6 +66,7 @@ export interface FilePage {
   hosts: HostInfo[]
   hidden: boolean
   query?: string
+  directory?: { more: boolean; loading: boolean; error?: string }
   tasks: TransferInfo[]
 }
 export type Point = { t: number; values: Record<string, number | null> }

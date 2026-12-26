@@ -7,6 +7,7 @@ interface Result {
   choices: PathChoice[]
   prefix: string
   total: number
+  partial?: boolean
   error?: string
 }
 let sequence = 0
@@ -140,7 +141,10 @@ export function AddressInput({ folder, close }: { folder: Location; close: () =>
           </div>
           {!choices.length && (
             <div className="suggestionHint" role="status">
-              {!result ? tr('Reading folder…') : result.error || tr('No matching files or folders')}
+              {!result
+                ? tr('Reading folder…')
+                : result.error ||
+                  tr(result.partial ? 'No matches in loaded entries' : 'No matching files or folders')}
             </div>
           )}
           {result && result.total > choices.length && (
@@ -148,6 +152,7 @@ export function AddressInput({ folder, close }: { folder: Location; close: () =>
               {tr('Showing the first {0} items. Keep typing to narrow the results', choices.length)}
             </div>
           )}
+          {result?.partial && <div className="suggestionHint">{tr('Suggestions use loaded entries')}</div>}
         </div>
       )}
     </>

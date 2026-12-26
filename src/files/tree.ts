@@ -6,6 +6,7 @@ import { closestRoot, locationId, orderEntries, Profiles } from './profiles'
 import { uri } from './provider'
 import { Transfers } from './transfers'
 import { keyOf, type Location, type Entry, type TransferInfo } from '../types'
+import { DirectoryListings, type DirectoryLease } from './directories'
 export type NodeKind =
   | 'local'
   | 'ssh'
@@ -21,6 +22,8 @@ export type NodeKind =
   | 'visit'
   | 'project'
   | 'serverGroup'
+  | 'loadDirectory'
+  | 'cancelDirectory'
 export interface Item {
   label: string
   kind: NodeKind
@@ -35,7 +38,8 @@ const command = (name: string) => 'personalResources.' + name
 export const fileMime = 'application/vnd.code.tree.personalresources.files'
 export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropController<Item> {
   private changed = new v.EventEmitter<Item | undefined>()
-  private projectsChanged = new v.EventEmitter<void>()
+  private projectsChanged = new v.EventEmitter<Item | undefined>()
+  private directoryReads = new Map<string, { item: Item; lease: DirectoryLease }>()
   readonly profiles: Profiles
   readonly projects: v.TreeDataProvider<Item> = {
     getTreeItem: (item) => this.getTreeItem(item),
@@ -59,10 +63,12 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     private files: Storage,
     private ctx: v.ExtensionContext,
     private transfers: Transfers,
+    private directories: DirectoryListings,
   ) {
     this.profiles = new Profiles(ctx.globalState, ctx.workspaceState)
   }
   dispose() {
+    this.releaseDirectories()
     this.changed.dispose()
     this.projectsChanged.dispose()
   }
@@ -100,6 +106,28 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   }
   private identity(item: Item) {
     return JSON.stringify([this.branch(item), item.loc ? locationId(item.loc) : ''])
+  }
+  private directoryId(item: Item) {
+    return JSON.stringify([item.profile || '', this.identity(item)])
+  }
+  releaseDirectories(workspace?: boolean, subtree?: Item) {
+    const id = subtree && this.directoryId(subtree)
+    for (const [key, watch] of this.directoryReads) {
+      if (workspace !== undefined && Boolean(watch.item.profile) !== workspace) continue
+      if (id) {
+        let item: Item | undefined = watch.item
+        while (item && this.directoryId(item) !== id) item = item.parent
+        if (!item) continue
+      }
+      this.directoryReads.delete(key)
+      watch.lease.dispose()
+    }
+  }
+  directoryAction(item: Item) {
+    if (!item.parent) return
+    const listing = this.directoryReads.get(this.directoryId(item.parent))?.lease.listing
+    if (item.kind === 'cancelDirectory') listing?.cancel()
+    if (item.kind === 'loadDirectory') return listing?.next()
   }
   rememberExpansion(item: Item, expanded: boolean) {
     if (item.profile && (!item.loc || this.online(item.loc)))
@@ -160,7 +188,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   async visited(folder: Location) {
     await this.profiles.visit(folder)
     this.changed.fire(this.groups.recent)
-    if (['recent', 'frequent'].includes(this.profiles.active.order)) this.projectsChanged.fire()
+    if (['recent', 'frequent'].includes(this.profiles.active.order)) this.projectsChanged.fire(undefined)
   }
   get hidden() {
     return this.ctx.globalState.get<boolean>('hidden', false)
@@ -180,8 +208,20 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   }
   refresh() {
     this.localRoots = undefined
+    const profile = this.profiles.active
+    const projectBranches = new Set(profile.roots.map((root) => 'project/' + locationId(root)))
+    for (const [key, watch] of this.directoryReads) {
+      const { item } = watch
+      if (
+        (item.loc && !this.online(item.loc)) ||
+        (item.profile && (item.profile !== profile.id || !projectBranches.has(this.branch(item))))
+      ) {
+        this.directoryReads.delete(key)
+        watch.lease.dispose()
+      }
+    }
     this.changed.fire(undefined)
-    this.projectsChanged.fire()
+    this.projectsChanged.fire(undefined)
   }
   getParent(item: Item) {
     return item.parent
@@ -191,7 +231,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     const type =
       group && !this.integrated && (item.kind === 'local' || item.kind === 'ssh')
         ? v.TreeItemCollapsibleState.Expanded
-        : ['file', 'connectHost'].includes(item.kind)
+        : ['file', 'connectHost', 'loadDirectory', 'cancelDirectory'].includes(item.kind)
           ? v.TreeItemCollapsibleState.None
           : v.TreeItemCollapsibleState.Collapsed
     const row = new v.TreeItem(item.label, type)
@@ -217,6 +257,16 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       row.iconPath = new v.ThemeIcon(connecting ? 'sync~spin' : 'plug')
       if (connecting) row.label = tr('Connecting')
       else row.command = { command: command('connect'), title: tr('Connect'), arguments: [item.host] }
+    } else if (item.parent && (item.kind === 'loadDirectory' || item.kind === 'cancelDirectory')) {
+      const listing = this.directoryReads.get(this.directoryId(item.parent))?.lease.listing
+      const error = listing?.error
+      row.id = JSON.stringify(['directoryAction', this.directoryId(item.parent)])
+      row.iconPath = new v.ThemeIcon(
+        item.kind === 'cancelDirectory' ? 'close' : error ? 'refresh' : 'ellipsis',
+      )
+      row.command = { command: command('directoryAction'), title: item.label, arguments: [item] }
+      if (error) row.tooltip = String(error instanceof Error ? error.message : error)
+      else if (listing?.more) row.description = tr('{0} items loaded', listing.items(this.hidden).length)
     } else if (item.host) {
       const active = this.sessions.all.get(item.host)
       row.iconPath = new v.ThemeIcon(
@@ -298,15 +348,33 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       return roots
     }
     if (!this.online(parent.loc)) return []
-    try {
-      const entries = await this.files.list(parent.loc, this.hidden)
-      const profile = this.profiles.active
-      if (profile.field !== 'name' || profile.descending) orderEntries(entries, profile)
-      return entries.map((entry) => this.descendant(parent, entry, !entry.directory, entry))
-    } catch (e) {
-      report(e)
-      return []
+    const id = this.directoryId(parent)
+    let watch = this.directoryReads.get(id)
+    if (!watch) {
+      const lease = this.directories.acquire(parent.loc, () => {
+        const node = this.directoryReads.get(id)?.item
+        if (node?.profile) this.projectsChanged.fire(node)
+        else if (node) this.changed.fire(node)
+      })
+      watch = { item: parent, lease }
+      this.directoryReads.set(id, watch)
+      await lease.listing.ensure()
+    } else {
+      watch.item = parent
+      void watch.lease.listing.ensure()
     }
+    if (this.directoryReads.get(id) !== watch || !this.online(parent.loc)) return []
+    const { listing } = watch.lease
+    const entries = orderEntries(listing.items(this.hidden), this.profiles.active)
+    const children = entries.map((entry) => this.descendant(parent, entry, !entry.directory, entry))
+    if (listing.loading) children.push({ parent, kind: 'cancelDirectory', label: tr('Cancel loading') })
+    else if (listing.more)
+      children.push({
+        parent,
+        kind: 'loadDirectory',
+        label: listing.error ? tr('Retry loading') : tr('Load more'),
+      })
+    return children
   }
   handleDrag(source: Item[], data: v.DataTransfer) {
     if (source.some((s) => s.kind === 'project')) {
@@ -323,7 +391,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     if (moving) {
       if (!target || target.kind === 'project') {
         await this.profiles.move(moving, target?.loc)
-        this.projectsChanged.fire()
+        this.projectsChanged.fire(undefined)
       }
       return
     }

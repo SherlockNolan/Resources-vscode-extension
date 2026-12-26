@@ -106,7 +106,11 @@ test('SFTP pages can keep arriving after the old whole-directory deadline', asyn
     () => proc,
   )
   let next = once(protocol, 'READDIR')
-  const reading = channel.list('/slow-directory')
+  const reading = (async () => {
+    const entries = []
+    for await (const batch of channel.directory('/slow-directory')) entries.push(...batch)
+    return entries
+  })()
   void reading.catch(() => {})
   for (let page = 1; page <= 4; page++) {
     const [id] = await next
@@ -159,7 +163,7 @@ test('directory requests preserve server errors and skip retries after disconnec
     const storage = new Storage(() => ({
       online,
       files: () => ({
-        list: async () => {
+        directory: async function* () {
           requests++
           throw failure
         },
@@ -183,13 +187,14 @@ test('copy and verified move between two simulated SFTP hosts', async (t) => {
     return {
       exec: async (_, args) => ({ stdout: digest(await fs.readFile(resolve(args[1]))) + '  file\n' }),
       files: () => ({
-        list: async (folder) =>
-          Promise.all(
+        directory: async function* (folder) {
+          yield await Promise.all(
             (await fs.readdir(resolve(folder))).map(async (name) => ({
               filename: name,
               attrs: await fs.lstat(path.join(resolve(folder), name)),
             })),
-          ),
+          )
+        },
         call: async (method, file, ...args) => {
           if (method === 'close') return file.close()
           if (method === 'readData') return (await file.read(...args)).bytesRead

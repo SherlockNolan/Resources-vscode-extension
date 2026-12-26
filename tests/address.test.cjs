@@ -24,10 +24,10 @@ test('address bar resolves relative, home and absolute paths against only its ow
       if (!online) throw Error('offline')
       return { home: '/home/demo' }
     },
-    async list(folder) {
+    async *directory(folder) {
       assert.deepEqual(folder, current)
       calls++
-      return [
+      yield [
         { name: 'tools', directory: true },
         { name: 'notes.txt', directory: false },
         { name: 'tools.txt', directory: false },

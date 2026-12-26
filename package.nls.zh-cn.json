@@ -76,6 +76,7 @@
   "git.authorization.markdownDescription": "授权默认优先使用本机账号。通过 [账号与授权](command:personalResources.git.accounts) 管理各仓库的访问权限。",
   "files.integrateInExplorer.description": "在 VS Code 原生资源管理器中显示 Resources 工作区、位置和传输。关闭后使用独立 Files 图标。",
   "files.autoReveal.description": "在可见的 Resources 文件树中定位活动编辑器或全页 Files 当前路径。不会自动连接服务器。",
+  "files.directoryPageSize.description": "浏览本机和远程文件夹时，每批读取的项目数。可选择加载更多，设为 0 则一次读取整个文件夹。",
   "workspace.name": "工作区",
   "explorerWorkspace.name": "Resources 工作区",
   "explorerFiles.name": "Resources 位置",
