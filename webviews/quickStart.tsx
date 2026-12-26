@@ -226,27 +226,33 @@ export function QuickStart() {
             <button onClick={() => send('close')}>{tr('Skip')}</button>
           </div>
           <div className="qsProgress">
-            <div style={{ width: ((step + 1) / steps.length) * 100 + '%' }} />
+            <div style={{ transform: `scaleX(${(step + 1) / steps.length})` }} />
           </div>
-          <div aria-live="polite" aria-atomic="true">
-            <h1>{tr(page.title)}</h1>
-            <p>{tr(page.text)}</p>
+          <div className="qsPages" aria-live="polite">
+            {steps.map((item, i) => (
+              <div className="qsPage" key={item.name} inert={i !== step}>
+                <div>
+                  <h1>{tr(item.title)}</h1>
+                  <p>{tr(item.text)}</p>
+                </div>
+                <Example step={i} />
+                <p>{tr(item.hint)}</p>
+                {item.options?.map(([key, label]) => (
+                  <button
+                    className="qsOption"
+                    key={key}
+                    title={'personalResources.' + key}
+                    onClick={() => send('setting', { key })}
+                  >
+                    {icon('settings-gear')}
+                    <span>{tr(label)}</span>
+                    <strong>{valueOf(key, values[key])}</strong>
+                    {icon('chevron-right')}
+                  </button>
+                ))}
+              </div>
+            ))}
           </div>
-          <Example step={step} />
-          <p>{tr(page.hint)}</p>
-          {page.options?.map(([key, label]) => (
-            <button
-              className="qsOption"
-              key={key}
-              title={'personalResources.' + key}
-              onClick={() => send('setting', { key })}
-            >
-              {icon('settings-gear')}
-              <span>{tr(label)}</span>
-              <strong>{valueOf(key, values[key])}</strong>
-              {icon('chevron-right')}
-            </button>
-          ))}
           <div className="qsActions">
             <button className="qsLink" onClick={() => send(page.action)}>
               {tr(page.label)}

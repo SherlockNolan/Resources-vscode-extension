@@ -73,6 +73,12 @@ async function test() {
       if (kind === 'quickStart') {
         const button = (name) => page.getByRole('button', { name, exact: true })
         const next = button(label('Next', '下一步'))
+        const active = page.locator('.qsPage:not([inert])')
+        const settle = () =>
+          page.locator('.qs').evaluate(async (root) => {
+            await Promise.all(root.getAnimations({ subtree: true }).map((a) => a.finished))
+          })
+        await page.emulateMedia({ reducedMotion: 'no-preference' })
         await send({
           type: 'settings',
           values: {
@@ -87,27 +93,48 @@ async function test() {
           },
         })
         assert.equal(
-          await page.locator('h1').innerText(),
+          await active.locator('h1').innerText(),
           label('Welcome to Resources', '欢迎使用 Resources'),
         )
         await snap('quick-start')
-        await next.click()
+        const [outgoing, incoming, progress] = await next.evaluate(async (button) => {
+          const current = () => document.querySelector('.qsPage:not([inert])')
+          const before = current()
+          button.click()
+          await Promise.resolve()
+          const midpoint = (element, property) => {
+            const transition = element.getAnimations().find((a) => a.transitionProperty === property)
+            transition.pause()
+            transition.currentTime = transition.effect.getTiming().duration / 2
+            const value = getComputedStyle(element)[property]
+            transition.finish()
+            return value
+          }
+          return [
+            Number(midpoint(before, 'opacity')),
+            Number(midpoint(current(), 'opacity')),
+            new DOMMatrix(midpoint(document.querySelector('.qsProgress div'), 'transform')).a,
+          ]
+        })
+        assert.ok(outgoing > 0 && outgoing < 1 && incoming > 0 && incoming < 1)
+        assert.ok(progress > 1 / 6 && progress < 2 / 6)
         await button(label('Back', '返回')).click()
         await page.keyboard.press('ArrowRight')
-        assert.equal(await page.locator('.qsOption').count(), 2)
-        await page.locator('.qsOption').first().click()
+        assert.equal(await active.locator('.qsOption').count(), 2)
+        await active.locator('.qsOption').first().click()
         assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), {
           type: 'setting',
           key: 'files.integrateInExplorer',
         })
         await next.click()
         await next.click()
+        await settle()
         await snap('quick-monitor')
         await send({
           type: 'settings',
           values: { interval: 3, backgroundInterval: 10, 'remote.autoMonitor': false },
         })
-        await page.getByText(label('3 s', '3 秒'), { exact: true }).waitFor({ timeout: 2000 })
+        await active.getByText(label('3 s', '3 秒'), { exact: true }).waitFor({ timeout: 2000 })
         await next.click()
         await next.click()
         await button(label('Finish', '完成')).click()
@@ -121,6 +148,23 @@ async function test() {
           await step.click()
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 340)
         }
+        await settle()
+        assert.equal(
+          await page
+            .locator('.qsProgress div')
+            .evaluate((bar) => new DOMMatrix(getComputedStyle(bar).transform).a),
+          1,
+        )
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await page.locator('nav button').first().click()
+        assert.equal(
+          await page.locator('.qs').evaluate((root) => root.getAnimations({ subtree: true }).length),
+          0,
+        )
+        assert.equal(
+          await active.locator('h1').innerText(),
+          label('Welcome to Resources', '欢迎使用 Resources'),
+        )
         await button(label('Skip', '跳过')).click()
         assert.equal(await page.evaluate(() => window.calls.at(-1).type), 'close')
       } else if (kind === 'files') {

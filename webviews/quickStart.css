@@ -79,6 +79,37 @@
 .qsProgress div {
   background: var(--vscode-progressBar-background, var(--accent));
   height: 100%;
+  transform-origin: left;
+}
+/* Share the grid cell so navigation stays put. Inert steps never take focus. */
+.qsPages {
+  display: grid;
+  min-width: 0;
+}
+.qsPage {
+  grid-area: 1 / 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.qsPage[inert] {
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.vscode-reduce-motion) .qsPage {
+    transition:
+      opacity 140ms ease-in-out,
+      visibility 140ms;
+  }
+  body:not(.vscode-reduce-motion) .qsProgress div {
+    transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  body:not(.vscode-reduce-motion) .qsRail nav button {
+    transition:
+      background-color 120ms ease-out,
+      color 120ms ease-out;
+  }
 }
 .qsContent {
   display: flex;
@@ -99,7 +130,7 @@
   line-height: 1.6;
   margin: 0 0 14px;
 }
-.qsContent > p {
+.qsPage > p {
   color: var(--muted);
 }
 .qsExample {
