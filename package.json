@@ -3,7 +3,7 @@
   "displayName": "Resources",
   "publisher": "personal",
   "description": "Files and Git over SSH with on-demand Windows and Linux monitoring on local and remote hosts",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "license": "SEE LICENSE IN THIRD-PARTY-NOTICES.md",
   "engines": {

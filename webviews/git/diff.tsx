@@ -226,9 +226,11 @@ export function FileList({
                 />
               )}
             </>
+          ) : f.plus === '-' ? (
+            <small>{tr('Binary')}</small>
           ) : (
             <>
-              <small className="gadd">{f.plus === '-' ? tr('Binary') : '+' + (f.plus || 0)}</small>
+              <small className="gadd">{'+' + (f.plus || 0)}</small>
               <small className="gdel">{f.minus === '-' ? '' : '−' + (f.minus || 0)}</small>
             </>
           )}

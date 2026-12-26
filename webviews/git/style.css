@@ -216,9 +216,17 @@ body[data-view^='git'] #root {
   min-height: 26px;
 }
 .gnav .codicon-check,
-.gadd,
 .git [data-state='Succeeded'] {
   color: var(--vscode-gitDecoration-addedResourceForeground, #76c790);
+}
+.git .growLine .gadd {
+  color: var(
+    --vscode-scmGraph-historyItemHoverAdditionsForeground,
+    var(--vscode-gitDecoration-addedResourceForeground, #3d9960)
+  );
+}
+.git .growLine .gdel {
+  color: var(--vscode-errorForeground, var(--vscode-gitDecoration-deletedResourceForeground, #db4747));
 }
 .growLine {
   gap: 1px;
@@ -259,6 +267,11 @@ body[data-view^='git'] #root {
   position: absolute;
   left: 0;
 }
+.ggraph {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+}
 .gcommitRow > span,
 .gcommitRow > code {
   padding: 0 7px;
@@ -278,20 +291,30 @@ body[data-view^='git'] #root {
   font-size: 0.9em;
 }
 .gsubject em {
-  background: #145e99;
-  color: white;
+  color: color-mix(in srgb, var(--ref-color) 55%, var(--vscode-foreground));
+  background: color-mix(in srgb, var(--ref-color) 13%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--ref-color) 62%, var(--surface));
   margin-right: 5px;
   border-radius: 4px;
-  max-width: 130px;
+  line-height: 16px;
+  max-width: 175px;
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: middle;
 }
-.gsubject em.remote {
-  background: #62428b;
+.gsubject em.gheadRef {
+  color: var(--surface);
+  background: var(--ref-color);
+  border-color: var(--ref-color);
+  font-weight: 600;
+}
+.gsubject em .codicon {
+  font-size: 12px;
+  margin-right: 4px;
+  vertical-align: -2px;
 }
 .gsubject em.tag {
-  background: #2c7044;
+  --ref-color: var(--vscode-gitDecoration-addedResourceForeground, var(--second));
 }
 .git code,
 .git pre {
@@ -410,9 +433,6 @@ body[data-view^='git'] #root {
   .gcommitRow > :nth-child(3) {
     display: none;
   }
-  .gcommitRow svg {
-    max-width: 100%;
-  }
 }
 .git .gpick {
   background: var(--gitactive);
@@ -481,8 +501,7 @@ body[data-view^='git'] #root {
   position: relative;
 }
 .git [data-state='Failed'],
-.git [data-state='Result unknown'],
-.git .gdel {
+.git [data-state='Result unknown'] {
   color: var(--vscode-errorForeground, #f48771);
 }
 .git [data-state='Running'] {

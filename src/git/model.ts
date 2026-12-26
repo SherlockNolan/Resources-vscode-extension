@@ -209,21 +209,55 @@ export function changes(text: string) {
   }
   return files
 }
-export function graph(commits: Commit[]) {
-  const lanes: string[] = []
-  return commits.map((c) => {
-    let index = lanes.indexOf(c.oid)
-    if (index < 0) {
-      index = lanes.length
-      lanes.push(c.oid)
+type Route = { target: string; from: number; index: number; color: number; first: boolean }
+
+// Every edge spans two row centres. Keep separate routes to a shared parent
+// until its own row, even when two children are waiting for the same oid.
+export function graph(commits: Pick<Commit, 'oid' | 'parents'>[], head = '', more = false, colorCount = 7) {
+  const positions = new Map(commits.map((c, i) => [c.oid, i]))
+  const current = positions.get(head) ?? 0
+  let routes: Route[] = []
+  let nextColor = 1
+  function allocate() {
+    const occupied = new Set(routes.map((r) => r.index))
+    let index = 1
+    while (occupied.has(index)) index++
+    // Reusing a column must not recycle the previous branch's colour.
+    const active = new Set(routes.map((r) => r.color))
+    for (let n = 1; n < colorCount; n++) {
+      const color = nextColor
+      nextColor = (nextColor % (colorCount - 1)) + 1
+      if (!active.has(color) || n === colorCount - 1) return { index, color }
     }
-    const before = [...lanes]
-    lanes.splice(index, 1)
-    let offset = 0
-    for (const parent of c.parents) if (!lanes.includes(parent)) lanes.splice(index + offset++, 0, parent)
-    const edges = before.flatMap((x, i) =>
-      (i === index ? c.parents : [x]).map((p) => ({ from: i, to: lanes.indexOf(p) })),
-    )
-    return { index, edges, width: Math.max(before.length, lanes.length) }
+    return { index, color: 0 }
+  }
+  return commits.map((c, i) => {
+    const incoming = routes.filter((r) => r.target === c.oid)
+    // HEAD and its first-parent chain stay on the left, including when a
+    // newer independent branch is first in Git's topological order.
+    const primary = incoming.find((r) => r.index === 0) ?? incoming.find((r) => r.first) ?? incoming[0]
+    const { index, color } =
+      i === current || (!routes.length && i > current) ? { index: 0, color: 0 } : (primary ?? allocate())
+    const edges = routes.map((r) => {
+      const ends = r.target === c.oid
+      return {
+        from: r.from,
+        to: ends ? index : r.index,
+        color: ends && r.from !== r.index ? color : r.color,
+      }
+    })
+    routes = routes.filter((r) => r.target !== c.oid)
+    for (const route of routes) route.from = route.index
+    for (const [p, target] of c.parents.entries()) {
+      const dest = positions.get(target)
+      // Search and file history may omit the real parent. Never connect to
+      // an unrelated result or keep a missing parent alive indefinitely.
+      if (dest === undefined ? !more : dest <= i) continue
+      const first = p === 0
+      const lane = first ? { index, color } : allocate()
+      routes.push({ target, from: index, ...lane, first })
+    }
+    const width = 1 + Math.max(index, ...edges.map((e) => Math.max(e.from, e.to)))
+    return { index, color, edges, width }
   })
 }
