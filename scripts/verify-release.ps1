@@ -7,7 +7,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $pkg = Get-Content -Raw -LiteralPath "$root/package.json" | ConvertFrom-Json
 $version = $pkg.version
 $id = "$($pkg.publisher).$($pkg.name)"
-$vsix = Get-Item -LiteralPath "$root/$id-$version.vsix"
+$packages = "$root/artifacts/vsix/$version"
+$vsix = Get-Item -LiteralPath "$packages/$id-$version.vsix"
 $profile = Join-Path ([IO.Path]::GetTempPath()) ("resources-check-" + [Guid]::NewGuid().ToString('N'))
 try {
     & $CodeCli --user-data-dir "$profile/data" --extensions-dir "$profile/ext" --install-extension $vsix.FullName --force
@@ -35,7 +36,7 @@ try {
             throw "Missing Marketplace or offline image ($path)"
         }
     }
-    $helperVsix = "$root/$($helper.publisher).$($helper.name)-$version.vsix"
+    $helperVsix = "$packages/$($helper.publisher).$($helper.name)-$version.vsix"
     if ((Get-FileHash -LiteralPath "$installed/dist/resources-remote.vsix").Hash -ne (Get-FileHash -LiteralPath $helperVsix).Hash) {
         throw 'Bundled Remote Helper does not match the standalone build.'
     }

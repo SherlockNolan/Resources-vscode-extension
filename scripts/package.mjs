@@ -1,5 +1,5 @@
 import { createVSIX } from '@vscode/vsce'
-import { readFile, access, cp, copyFile } from 'node:fs/promises'
+import { readFile, access, cp, copyFile, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 for (const file of [
   'resources-monitor.exe',
@@ -23,7 +23,10 @@ if (publisher !== 'SherlockNolan' || helper.publisher !== publisher)
 await cp('licenses', 'remote-helper/dist/licenses', { recursive: true })
 for (const file of ['LICENSE', 'COMMERCIAL-LICENSE.md', 'THIRD-PARTY-NOTICES.md'])
   await copyFile(file, 'remote-helper/dist/' + file)
-const helperPackage = resolve(publisher + '.' + helper.name + '-' + version + '.vsix')
+const output = resolve('artifacts', 'vsix', version)
+await mkdir(output, { recursive: true })
+const packagePath = (extension) => resolve(output, `${publisher}.${extension}-${version}.vsix`)
+const helperPackage = packagePath(helper.name)
 await createVSIX({
   cwd: resolve('remote-helper'),
   packagePath: helperPackage,
@@ -33,7 +36,7 @@ await createVSIX({
 })
 await copyFile(helperPackage, 'dist/resources-remote.vsix')
 await createVSIX({
-  packagePath: publisher + '.' + name + '-' + version + '.vsix',
+  packagePath: packagePath(name),
   dependencies: false,
   githubBranch: 'main',
 })

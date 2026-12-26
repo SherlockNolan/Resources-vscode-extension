@@ -58,7 +58,7 @@ The Windows host tests use PowerShell 7 and `code.cmd` on `PATH`. The separate `
 
 ## Package a VSIX
 
-Run `pnpm run package` or, on Windows, `start.bat package`. The build writes `SherlockNolan.resources-<version>.vsix` in the repository root using the version in `package.json`. Packaging requires both Windows artifacts. The package includes the English guides and screenshots under `docs/`.
+Run `pnpm run package` or, on Windows, `start.bat package`. Both VSIX files go to `artifacts/vsix/<version>/`, using the version in `package.json`. Install `SherlockNolan.resources-<version>.vsix`. It includes the Remote Helper, English guides and screenshots. Keep release packages outside `dist/`, which the build cleans. Packaging requires both Windows artifacts.
 
 The extension's **Details** page uses the full root README. During packaging, VSCE rewrites relative image and document links to GitHub URLs on `main`. Before uploading, check that the images and linked guides are public on that branch. For offline reading, **Resources: Quick Start** opens the illustrated guide bundled in `docs/`.
 
