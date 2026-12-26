@@ -1,4 +1,5 @@
 const { chromium } = require('playwright-core')
+const { hostScrollbars, checkScrollbars } = require('./webview-scrollbars.cjs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
@@ -39,6 +40,7 @@ async function test() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     headless: true,
+    ignoreDefaultArgs: ['--hide-scrollbars'],
   })
   const errors = []
   try {
@@ -62,6 +64,7 @@ async function test() {
           postMessage: (m) => window.calls.push(m),
         })
       })
+      await hostScrollbars(page, kind)
       await page.addStyleTag({ path: 'dist/view.css' })
       await page.addScriptTag({ path: 'dist/view.js' })
       await page.waitForFunction(() => window.calls.some((m) => m.type === 'ready'))
@@ -349,6 +352,13 @@ async function test() {
         const more = page.getByRole('button', { name: label('Load more', '加载更多'), exact: true })
         const cancel = page.getByRole('button', { name: label('Cancel loading', '取消加载'), exact: true })
         await send({ type: 'directoryPage', items: big, directory: { more: true, loading: false } })
+        await more.waitFor()
+        await checkScrollbars(page, '.quickItems, .folderTree, .listing')
+        const listing = page.locator('.listing')
+        assert.equal(await listing.evaluate((el) => el.scrollWidth - el.clientWidth), 0)
+        await page.setViewportSize({ width: 620, height: 690 })
+        assert.ok(await listing.evaluate((el) => el.scrollWidth > el.clientWidth))
+        await page.setViewportSize({ width: 1040, height: 690 })
         await more.click()
         await page.waitForFunction(() => window.calls.some((m) => m.type === 'loadMore'))
         await send({ type: 'directoryPage', items: big, directory: { more: true, loading: true } })

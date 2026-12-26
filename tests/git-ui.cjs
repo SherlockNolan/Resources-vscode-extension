@@ -1,4 +1,5 @@
 const { chromium } = require('playwright-core')
+const { hostScrollbars, checkScrollbars } = require('./webview-scrollbars.cjs')
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -580,6 +581,7 @@ async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     headless: true,
+    ignoreDefaultArgs: ['--hide-scrollbars'],
   })
   const errors = []
   try {
@@ -674,6 +676,7 @@ async function main() {
           },
           { rows, detail },
         )
+        await hostScrollbars(page, kind)
         await page.addStyleTag({ path: 'dist/view.css' })
         if (kind === 'git') {
           await page.addStyleTag({ path: 'dist/git-editor.css' })
@@ -778,6 +781,7 @@ async function main() {
             ),
           )
           await snap('git-history')
+          await checkScrollbars(page, '.gscroll, .growHead')
           await checkNavigation(page, send, ui)
           const light = await page.addStyleTag({
             content:
