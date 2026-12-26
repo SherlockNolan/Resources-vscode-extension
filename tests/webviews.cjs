@@ -19,6 +19,11 @@ const colors = {
   'menu-background': '#252525',
   'list-activeSelectionBackground': '#04395e',
   focusBorder: '#007acc',
+  'button-background': '#0078d4',
+  'button-foreground': '#fff',
+  'textLink-foreground': '#4daafc',
+  'sideBar-background': '#181818',
+  'font-family': 'Segoe UI',
   'inputOption-activeBackground': '#264f78',
 }
 const styles =
@@ -37,7 +42,7 @@ async function test() {
   })
   const errors = []
   try {
-    for (const kind of ['files', 'monitor']) {
+    for (const kind of ['quickStart', 'files', 'monitor']) {
       const page = await browser.newPage({ viewport: { width: kind === 'files' ? 1040 : 1120, height: 690 } })
       page.on('pageerror', (error) => errors.push(error.message))
       await page.setContent(
@@ -65,7 +70,60 @@ async function test() {
         await page.evaluate(() => document.fonts.ready)
         await page.screenshot({ path: path.join(target, name + (english ? '-en' : '') + '.png') })
       }
-      if (kind === 'files') {
+      if (kind === 'quickStart') {
+        const button = (name) => page.getByRole('button', { name, exact: true })
+        const next = button(label('Next', '下一步'))
+        await send({
+          type: 'settings',
+          values: {
+            'files.integrateInExplorer': true,
+            'files.autoReveal': true,
+            sshConfig: false,
+            interval: 1,
+            backgroundInterval: 5,
+            'remote.autoMonitor': true,
+            'git.authorization': 'auto',
+            'git.autoFetch': 'periodic',
+          },
+        })
+        assert.equal(
+          await page.locator('h1').innerText(),
+          label('Welcome to Resources', '欢迎使用 Resources'),
+        )
+        await snap('quick-start')
+        await next.click()
+        await button(label('Back', '返回')).click()
+        await page.keyboard.press('ArrowRight')
+        assert.equal(await page.locator('.qsOption').count(), 2)
+        await page.locator('.qsOption').first().click()
+        assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), {
+          type: 'setting',
+          key: 'files.integrateInExplorer',
+        })
+        await next.click()
+        await next.click()
+        await snap('quick-monitor')
+        await send({
+          type: 'settings',
+          values: { interval: 3, backgroundInterval: 10, 'remote.autoMonitor': false },
+        })
+        await page.getByText(label('3 s', '3 秒'), { exact: true }).waitFor({ timeout: 2000 })
+        await next.click()
+        await next.click()
+        await button(label('Finish', '完成')).click()
+        assert.deepEqual(await page.evaluate(() => window.calls.map((m) => m.type)), [
+          'ready',
+          'setting',
+          'close',
+        ])
+        await page.setViewportSize({ width: 340, height: 610 })
+        for (const step of await page.locator('nav button').all()) {
+          await step.click()
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 340)
+        }
+        await button(label('Skip', '跳过')).click()
+        assert.equal(await page.evaluate(() => window.calls.at(-1).type), 'close')
+      } else if (kind === 'files') {
         const folder = { host: hosts[0].host, path: '/home/demo/projects' }
         const items = [
           'assets',
@@ -702,7 +760,10 @@ async function test() {
       await page.close()
     }
     assert.deepEqual(errors, [])
-    console.log((english ? 'English' : 'Simplified Chinese') + ' Files/Monitor navigation and actions passed')
+    console.log(
+      (english ? 'English' : 'Simplified Chinese') +
+        ' Quick Start/Files/Monitor navigation and actions passed',
+    )
   } finally {
     await browser.close()
   }

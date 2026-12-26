@@ -3,7 +3,7 @@
   "displayName": "Resources",
   "publisher": "personal",
   "description": "Files and Git over SSH with on-demand Windows and Linux monitoring on local and remote hosts",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -129,6 +129,11 @@
       ]
     },
     "commands": [
+      {
+        "command": "personalResources.quickStart",
+        "category": "Resources",
+        "title": "%quickStart.title%"
+      },
       {
         "command": "personalResources.installHelper",
         "category": "Resources",

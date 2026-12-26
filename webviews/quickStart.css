@@ -1,0 +1,327 @@
+.qs {
+  display: grid;
+  align-items: center;
+  min-height: 100vh;
+  padding: 22px clamp(18px, 5vw, 64px);
+}
+.qsLayout {
+  width: min(100%, 850px);
+  min-width: 0;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 215px minmax(0, 1fr);
+  gap: clamp(24px, 6vw, 70px);
+}
+.qsBrand,
+.qsHeader,
+.qsExampleTitle,
+.qsTree div,
+.qsPath div,
+.qsForward,
+.qsForward span,
+.qsActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.qsBrand {
+  font-size: 1.5em;
+  font-weight: 600;
+  margin: 0 10px 26px;
+}
+.qsBrand .codicon {
+  color: var(--accent);
+  font-size: 26px;
+}
+.qsRail nav {
+  display: grid;
+  gap: 4px;
+}
+.qsRail button {
+  justify-content: flex-start;
+  padding: 8px 12px;
+  gap: 12px;
+  font-size: 1.06em;
+}
+.qsRail button[aria-current] {
+  color: var(--vscode-list-activeSelectionForeground, white);
+  background: var(--highlight, #094771);
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+}
+.qsSettings {
+  margin-top: 18px;
+  color: var(--muted);
+}
+.qsHeader {
+  font-weight: 600;
+  color: var(--muted);
+  gap: 14px;
+}
+.qsHeader span:first-child {
+  color: var(--vscode-textLink-foreground);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.qsHeader button {
+  margin-left: auto;
+  font-weight: 400;
+}
+.qsProgress,
+.qsBar {
+  background: var(--vscode-widget-border, var(--border));
+  border-radius: 4px;
+  overflow: hidden;
+}
+.qsProgress {
+  height: 3px;
+  margin-top: 10px;
+}
+.qsProgress div {
+  background: var(--vscode-progressBar-background, var(--accent));
+  height: 100%;
+}
+.qsContent {
+  display: flex;
+  flex-direction: column;
+  min-height: min(46em, 100vh - 44px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qsContent h1 {
+  font-size: clamp(1.65em, 3.25vw, 2.3em);
+  font-weight: 500;
+  margin: 24px 0 10px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.qsContent p {
+  font-size: 1.08em;
+  line-height: 1.6;
+  margin: 0 0 14px;
+}
+.qsContent > p {
+  color: var(--muted);
+}
+.qsExample {
+  background: var(--vscode-sideBar-background, var(--hover));
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 20px 0;
+}
+.qsExampleTitle {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.qsExampleTitle span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.92em;
+  font-weight: 400;
+}
+.qsSplit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.qsSplit > div {
+  padding: 18px 22px;
+  display: grid;
+  gap: 8px;
+  align-content: center;
+}
+.qsSplit > div + div {
+  border-left: 1px solid var(--border);
+}
+.qsTree .codicon,
+.qsPath .codicon,
+.qsForward span .codicon {
+  color: var(--accent);
+}
+.qsSplit .qsTree:first-child div + div {
+  padding-left: 26px;
+}
+.qsMetric > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.qsBar {
+  height: 6px;
+  margin-top: 6px;
+}
+.qsBar div {
+  height: 100%;
+  border-radius: 4px;
+}
+.qsPath,
+.qsExample pre,
+.qsDiff {
+  padding: 15px 18px;
+}
+.qsPath div {
+  padding: 4px 8px;
+}
+.qsPath div:first-of-type {
+  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+}
+.qsPath code {
+  display: block;
+  padding: 3px 8px;
+  margin-bottom: 4px;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-focusBorder);
+}
+.qsPath strong,
+.qsExample b {
+  color: var(--vscode-textLink-foreground, var(--accent));
+  font-weight: 400;
+}
+.qsPath kbd {
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 5px;
+}
+.qsExample pre,
+.qsExample code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  white-space: pre-wrap;
+  margin: 0;
+  line-height: 1.65;
+}
+.qsDiff code {
+  display: block;
+  padding: 6px 12px;
+}
+.qsDiff code:first-child {
+  background: var(--vscode-diffEditor-removedTextBackground, #f4433629);
+}
+.qsDiff code:last-child {
+  background: var(--vscode-diffEditor-insertedTextBackground, #66bb6a29);
+}
+.qsForward {
+  justify-content: space-around;
+  padding: 30px 12px;
+  flex-wrap: wrap;
+}
+.qsOption {
+  width: 100%;
+  gap: 10px;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 8px;
+  white-space: normal;
+}
+.qsOption strong {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--vscode-textLink-foreground);
+}
+.qsOption .codicon {
+  color: var(--muted);
+}
+.qsActions {
+  margin-top: auto;
+  padding: 14px 0;
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.qsActions button {
+  min-height: 31px;
+}
+.qsBack {
+  background: var(--vscode-button-secondaryBackground, var(--hover));
+  padding: 4px 14px;
+  color: var(--vscode-button-secondaryForeground);
+}
+.qsBack:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground, var(--hover));
+}
+.qsLink {
+  margin-right: auto;
+  white-space: normal;
+  color: var(--vscode-textLink-foreground);
+  padding-inline: 0;
+}
+.qsLink .codicon {
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .qsContent {
+    min-height: 0;
+  }
+  .qsActions {
+    margin-top: 12px;
+  }
+  .qsLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .qsRail {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .qsBrand,
+  .qsSettings {
+    margin: 0;
+  }
+  .qsRail .qsSettings {
+    margin-left: auto;
+    padding: 4px;
+    white-space: normal;
+  }
+  .qsRail nav {
+    order: 1;
+    width: 100%;
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .qsRail nav button {
+    justify-content: center;
+  }
+  .qsRail nav span {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  .qs {
+    padding: 14px;
+  }
+  .qsRail {
+    gap: 8px;
+  }
+  .qsBrand {
+    font-size: 1.2em;
+  }
+  .qsRail .qsSettings {
+    font-size: 0.95em;
+  }
+  .qsSplit > div {
+    padding: 12px 8px;
+  }
+  .qsSplit .qsTree:first-child div + div {
+    padding-left: 12px;
+  }
+  .qsActions {
+    gap: 6px;
+  }
+  .qsLink {
+    width: 100%;
+    justify-content: start;
+  }
+  .qsActions .qsBack {
+    margin-left: auto;
+  }
+  .qsForward {
+    flex-direction: column;
+    padding: 12px;
+  }
+  .qsForward > i {
+    transform: rotate(90deg);
+  }
+}

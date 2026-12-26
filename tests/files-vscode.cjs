@@ -23,6 +23,23 @@ exports.run = async () => {
   try {
     const api = await v.extensions.getExtension('personal.resources').activate()
     const { tree, sidebar, sessions } = api
+    const tours = () =>
+      v.window.tabGroups.all.flatMap((group) =>
+        group.tabs.filter(
+          (tab) =>
+            tab.input instanceof v.TabInputWebview &&
+            tab.input.viewType.endsWith('personalResources.quickStart'),
+        ),
+      )
+    await command('quickStart')
+    await waitFor(() => tours().length === 1, 'open Quick Start')
+    await command('quickStart')
+    assert.equal(tours().length, 1)
+    assert.equal(sessions.online().length, 0)
+    assert.equal(sessions.monitored().length, 0)
+    await v.window.tabGroups.close(tours()[0])
+    await waitFor(() => tours().length === 0, 'close Quick Start')
+    await report('Quick Start shares one tab and leaves hosts offline')
     const profiles = tree.profiles
     const conf = v.workspace.getConfiguration('personalResources.files')
     assert.equal(tree.integrated, true)

@@ -34,6 +34,7 @@ import type {
 } from './types'
 import { Git } from './git'
 import { TunnelPanel } from './tunnels'
+import { registerQuickStart } from './quickStart'
 const id = 'personalResources.'
 const localHome = { host: '', path: homedir() }
 type View = v.WebviewPanel | v.WebviewView
@@ -838,6 +839,7 @@ export async function activate(ctx: v.ExtensionContext) {
     )
     safely(offer())
   }
+  registerQuickStart(ctx, panel, render)
   await sessions.load()
   if (ctx.extensionMode === v.ExtensionMode.Test)
     return {

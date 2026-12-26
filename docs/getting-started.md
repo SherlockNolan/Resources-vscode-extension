@@ -4,6 +4,12 @@
 
 Resources runs in the local extension host. You can browse a local folder, open a remote repository, and monitor another machine in the same VS Code window.
 
+## Take the Quick Start tour
+
+Quick Start opens once per VS Code profile when Resources first runs with the tour installed. Choose **Next** or **Back**, use the left and right arrow keys, or jump to a topic in the navigation list. The examples use sample data. Moving between steps leaves your connections and settings unchanged.
+
+Click a setting to open its entry in VS Code. Return to the tour tab to see the updated value. **Finish**, **Skip**, and closing the tab all dismiss the tour. To open it again, press `Ctrl+Shift+P` and run **Resources: Quick Start**.
+
 ## Work in an existing Remote-SSH window
 
 Open a folder with VS Code Remote-SSH. The current host appears in Resources with a **VS Code** label. The folder is available in Files immediately. Other SSH hosts stay disconnected until you choose them.
