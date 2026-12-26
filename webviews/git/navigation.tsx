@@ -72,11 +72,11 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: Props; depth
               onClick={() => update({ ...layout, folders: toggle(layout.folders, f.id) })}
             >
               {icon(closed ? 'chevron-right' : 'chevron-down')}
-              {icon(f.cloud ? 'cloud' : 'folder')}
+              {f.glyph && icon(f.glyph)}
               <span className="gname" onMouseEnter={(e) => clippedTitle(e.currentTarget, f.label)}>
                 {f.label}
               </span>
-              {f.cloud && <small>{f.count}</small>}
+              {f.glyph === 'cloud' && <small>{f.count}</small>}
             </button>
             {!closed && <RefTree root={f} props={props} depth={depth + 1} />}
           </React.Fragment>

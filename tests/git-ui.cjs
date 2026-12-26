@@ -128,6 +128,9 @@ async function checkNavigation(page, send, ui) {
   assert.ok(heights.length > 12 && heights.every((h) => h === 23))
   assert.equal(await section('worktree').locator('.gref[aria-current=true] .gname').innerText(), 'training')
   assert.equal(await section('remote').locator('.gfolder small').innerText(), '2')
+  assert.equal(await section('remote').locator('.codicon-folder').count(), 0)
+  assert.equal(await section('remote').locator('.codicon-cloud').count(), 1)
+  assert.equal(await section('branch').locator('.codicon-folder').count(), 2)
   assert.equal(await section('tag').locator('.gref small').innerText(), sha(4).slice(0, 7))
   assert.equal(await page.evaluate(() => window.calls.filter((m) => m.type === 'extra').length), 0)
   const branches = section('branch')
@@ -223,7 +226,20 @@ async function checkNavigation(page, send, ui) {
     state: { ...state, refs: [...refs.filter((x) => x.type !== 'stash'), ...many] },
   })
   await first.locator('[data-ref="/home/lab/worktree-2"]').waitFor()
+  assert.equal(await first.locator('.codicon-folder').count(), 0)
+  const worktreeIcons = first.locator('.codicon-worktree')
+  assert.equal(await worktreeIcons.count(), many.length + 1)
+  assert.equal(await first.locator('.gref[aria-current] .codicon-check').count(), 1)
+  assert.ok(
+    await worktreeIcons
+      .first()
+      .evaluate((el) => getComputedStyle(el, '::before').content !== 'none' && el.offsetWidth > 0),
+  )
   const worktreeName = first.locator('[data-ref="/home/lab/worktree-2"] .gname')
+  assert.equal(
+    (await worktreeName.boundingBox()).x,
+    (await first.locator('[aria-current] .gname').boundingBox()).x,
+  )
   assert.ok(await worktreeName.evaluate((el) => el.scrollWidth <= el.clientWidth))
   assert.equal(await section('stash').locator('.gsectionEmpty').innerText(), ui('No stashes.', '暂无储藏。'))
   assert.equal((await section('stash').boundingBox()).height, 47)

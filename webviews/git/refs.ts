@@ -13,20 +13,20 @@ interface Entry {
 export interface Folder {
   id: string
   label: string
-  cloud?: boolean
+  glyph?: 'cloud' | 'folder'
   count: number
   folders: Map<string, Folder>
   entries: Entry[]
 }
 
-function folder(id: string, label: string, cloud = false): Folder {
-  return { id, label, cloud, count: 0, folders: new Map(), entries: [] }
+function folder(id: string, label: string, glyph?: Folder['glyph']): Folder {
+  return { id, label, glyph, count: 0, folders: new Map(), entries: [] }
 }
 
-function child(root: Folder, name: string, cloud = false) {
+function child(root: Folder, name: string, glyph?: Folder['glyph']) {
   let f = root.folders.get(name)
   if (!f) {
-    f = folder(root.id + '/' + name, name, cloud)
+    f = folder(root.id + '/' + name, name, glyph)
     root.folders.set(name, f)
   }
   return f
@@ -37,7 +37,7 @@ const glyphs = {
   branch: 'git-branch',
   remote: 'git-branch',
   stash: 'archive',
-  worktree: 'folder',
+  worktree: 'worktree',
   tag: 'tag',
   module: 'package',
   log: 'history',
@@ -68,26 +68,25 @@ export function navigationRefs(
       .map((x) => [x.note, base(x.name)]),
   )
   const remotes = [...state.remotes].sort((a, b) => b.length - a.length)
-  for (const name of remotes) child(roots.remote, name, true)
+  for (const name of remotes) child(roots.remote, name, 'cloud')
   const collator = new Intl.Collator(displayLanguage(), { numeric: true })
   const compare = (a: string, b: string) => (sort === 'desc' ? -1 : 1) * collator.compare(a, b)
   for (const ref of [...state.refs, ...(extra.log || []), ...(extra.module || [])]) {
     const { type, name, note, oid } = ref
     let group = roots[type]
     let label = name,
-      glyph = glyphs[type],
       detail = oid.slice(0, 7),
       current = false
     if (type === 'remote') {
       const remote = remotes.find((r) => name.startsWith(r + '/')) || name.split('/')[0]
-      group = child(group, remote, true)
+      group = child(group, remote, 'cloud')
       label = name.slice(remote.length + 1) || name
       group.count++
     }
     if (!flat && (type === 'branch' || type === 'remote')) {
       const parts = label.split('/')
       label = parts.pop()!
-      for (const part of parts) group = child(group, part)
+      for (const part of parts) group = child(group, part, type === 'branch' ? 'folder' : undefined)
     }
     if (type === 'branch') {
       current = state.branch === name
@@ -95,13 +94,12 @@ export function navigationRefs(
     } else if (type === 'worktree') {
       label = base(name)
       current = pathKey(name) === currentPath
-      if (current) glyph = 'repo'
       const branch = note && note !== 'detached' ? note : detail
       detail = current
         ? [state.branch || branch, state.files.length ? '*' : '', state.ahead].filter(Boolean).join(' ')
         : branch
     } else if (type === 'stash' || type === 'log') detail = note || detail
-    group.entries.push({ label, glyph, detail, current, ref })
+    group.entries.push({ label, glyph: glyphs[type], detail, current, ref })
   }
   function order(group: Folder) {
     group.folders = new Map([...group.folders].sort(([a], [b]) => compare(a, b)))

@@ -1459,7 +1459,7 @@
     "test:files-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1 -Suite files"
   },
   "dependencies": {
-    "@vscode/codicons": "^0.0.40",
+    "@vscode/codicons": "^0.0.45",
     "node-pty": "1.1.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
