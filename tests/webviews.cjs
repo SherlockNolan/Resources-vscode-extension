@@ -115,7 +115,9 @@ async function test() {
         assert.ok(outgoing > 0 && outgoing < 1 && incoming > 0 && incoming < 1)
         assert.ok(progress > 1 / 7 && progress < 2 / 7)
         await button(label('Back', '返回')).click()
-        await page.keyboard.press('ArrowRight')
+        // Back becomes disabled on the first step and can lose focus to the document.
+        assert.equal(await active.locator('h1').innerText(), title)
+        await next.press('ArrowRight')
         await button(label('Pause demo', '暂停演示')).click()
         const frame = await example.getAttribute('data-frame')
         await page.waitForTimeout(1300)
