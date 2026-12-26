@@ -722,12 +722,15 @@ async function main() {
               branch: getComputedStyle(refs[3].querySelector('.branch')).borderColor,
               main: getComputedStyle(refs[0].querySelector('.branch')).borderColor,
               headHeight: refs[0].querySelector('.gheadRef').offsetHeight,
+              headFont: getComputedStyle(refs[0].querySelector('.gheadRef')).font,
+              branchFont: getComputedStyle(refs[0].querySelector('.branch')).font,
               firstEdge: Math.min(...[...graph.querySelectorAll('path')].map((p) => p.getPointAtLength(0).y)),
             }
           })
           assert.equal(tracks.pointer, 'none')
           assert.equal(tracks.firstEdge, 13)
           assert.ok(tracks.headHeight < 27)
+          assert.equal(tracks.headFont, tracks.branchFont)
           assert.notEqual(tracks.head, tracks.side)
           assert.notEqual(tracks.branch, tracks.main)
           // Check actual computed colours, including the selected row's text overrides.

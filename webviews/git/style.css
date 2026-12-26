@@ -514,7 +514,6 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
   color: var(--surface);
   background: var(--ref-color);
   border-color: var(--ref-color);
-  font-weight: 600;
 }
 .gsubject em .codicon {
   font-size: 12px;
