@@ -361,7 +361,7 @@ function History({
           repo={state.path.split(/[\\/]/).pop() || state.path}
           refs={refs.get(selection) || []}
           compare={compare}
-          clear={() => setCompare('')}
+          setCompare={setCompare}
           tab={tab}
           setTab={setTab}
           expanded={expanded}
@@ -530,31 +530,6 @@ export function Workbench() {
             click={() => act(s.toLowerCase())}
           />
         ))}
-        {!work && (
-          <>
-            <span className="toolSeparator" aria-hidden="true" />
-            {compare ? (
-              <button
-                className="tool gbaseActive"
-                title={tr('Clear Comparison · {0}', compare.slice(0, 8))}
-                onClick={() => setCompare('')}
-              >
-                {icon('git-compare')}
-                <span>{tr('Base')}</span>
-                <code>{compare.slice(0, 8)}</code>
-                {icon('close')}
-              </button>
-            ) : (
-              <Button
-                name="git-compare"
-                title={tr('Set Comparison Base')}
-                label={tr('Set Comparison Base')}
-                disabled={!selection}
-                click={() => setCompare(selection)}
-              />
-            )}
-          </>
-        )}
         <span className="grow gproject">
           {icon('repo')} {state.path.split(/[\\/]/).pop()} · {state.host || tr('Local')}
         </span>

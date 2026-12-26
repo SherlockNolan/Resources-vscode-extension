@@ -5,17 +5,14 @@
   display: flex;
   flex: 1 !important;
 }
-.git .gtop .gbaseActive {
+.gdetailBar .gbaseActive {
   gap: 4px;
   color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
   border-color: var(--vscode-inputOption-activeBorder, var(--gitline));
   background: var(--vscode-inputOption-activeBackground, var(--gitsoft));
 }
-.git .gtop .gbaseActive code {
+.gdetailBar .gbaseActive code {
   font-size: inherit;
-}
-.git .gtop .gbaseActive .codicon-git-compare {
-  color: var(--vscode-inputOption-activeForeground, currentColor);
 }
 .git .gtop .gproject {
   text-align: center;
@@ -35,26 +32,12 @@
     visibility: hidden;
   }
 }
-@media (max-width: 1060px) {
-  .gtop .tool:has(.codicon-git-compare) span {
-    display: none;
-  }
-}
 @media (max-width: 700px) {
   .git .gtop {
     column-gap: 2px;
   }
   .git .gtop .toolSeparator {
     margin-inline: 2px;
-  }
-  .git .gtop .gbaseActive code {
-    display: none;
-  }
-  .git .gtop .gbaseActive {
-    min-width: 25px;
-  }
-  .git .gtop .gbaseActive .codicon-close {
-    display: none;
   }
   .git .gtop .gbranch {
     min-width: 80px;
@@ -255,16 +238,22 @@
   .gsummary {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@container inspector (max-width:50em) {
+  .gdetailBar .tool:has(.codicon-git-compare) span {
+    display: none;
+  }
   .gdetailTabs button {
     padding-inline: 9px;
   }
 }
-@container inspector (max-width:480px) {
+@container inspector (max-width:39em) {
+  .gbaseActive code,
   .gdetailId span {
     display: none;
   }
 }
-@container inspector (max-width:365px) {
+@container inspector (max-width:32em) {
   .gdetailId {
     display: none;
   }
@@ -272,7 +261,7 @@
     padding-inline: 6px;
   }
 }
-@container inspector (max-width:282px) {
+@container inspector (max-width:25em) {
   .gdetailTabs .gbadge {
     display: none;
   }
@@ -282,5 +271,19 @@
   .gdetailBar {
     gap: 0;
     padding-right: 1px;
+  }
+}
+@container inspector (max-width:21em) {
+  .gdetailBar {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .gdetailTabs {
+    width: 100%;
+    height: 30px;
+    overflow-x: auto;
+  }
+  .gdetailTabs button {
+    flex-shrink: 0;
   }
 }

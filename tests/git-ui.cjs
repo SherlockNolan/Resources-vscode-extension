@@ -390,7 +390,11 @@ async function checkInspector(page, ui, snap) {
   const tab = (i) => page.locator('.gdetailTabs button').nth(i).click()
   const row = (n) => page.locator('.gcommitRow').nth(n)
   const more = page.locator('.gtop').getByTitle(ui('More Git Actions', '更多 Git 操作'))
-  const base = page.locator('.gtop .codicon-git-compare')
+  const header = page.locator('.gdetailBar')
+  const base = header.getByRole('button', { name: ui('Set Comparison Base', '设为比较基准') })
+  const pinned = header.locator('.gbaseActive')
+  assert.equal(await page.locator('.gtop .codicon-git-compare').count(), 0)
+  assert.ok(await base.evaluate((button) => button.nextElementSibling.matches('.gdetailId')))
   const tree = (name) => page.locator('.gtreeRow').filter({ hasText: name })
   const calls = (type) => page.evaluate((type) => window.calls.filter((m) => m.type === type), type)
   const position = async (i) => {
@@ -410,17 +414,21 @@ async function checkInspector(page, ui, snap) {
   await page.waitForFunction((hash) => window.calls.some((m) => m.type === 'diff' && m.base === hash), sha(3))
   await base.click()
   await page.locator('.gchooseTarget').waitFor()
+  assert.deepEqual(await header.locator('code').allTextContents(), [sha(1).slice(0, 8)])
   await row(3).click()
   await page.waitForFunction(
     (hash) => window.calls.some((m) => m.type === 'comparisonFiles' && m.base === hash),
     sha(1),
   )
   assert.equal(await page.locator('.gpick .gbaseMark').innerText(), ui('BASE', '基准'))
+  assert.equal(await pinned.locator('code').innerText(), sha(1).slice(0, 8))
+  assert.equal(await header.locator('.gdetailId').innerText(), '→ ' + sha(3).slice(0, 8))
   await page.locator('.gfoot button').waitFor()
   await page.locator('.ginspector .monaco-diff-editor').waitFor()
   await snap('git-compare')
   for (const width of [1061, 901, 710, 660, 561, 480, 390, 1290]) {
     await page.setViewportSize({ width, height: 790 })
+    assert.ok(await pinned.locator('.codicon-close').isVisible())
     for (const sel of ['.gtop', '.gdetailBar']) {
       const overflow = await page.locator(sel).evaluate((el) => el.scrollWidth - el.clientWidth)
       assert.ok(overflow <= 1, sel + ' overflow at ' + width + 'px: ' + overflow)
@@ -462,6 +470,8 @@ async function checkInspector(page, ui, snap) {
     .first()
     .waitFor()
   assert.equal(await page.locator('.gtree .gsel').innerText(), 'hidden.py')
+  assert.ok(await pinned.isVisible())
+  assert.equal(await header.locator('.gdetailId span').count(), 0)
   await snap('git-tree-right')
   await page.locator('.gdetailBar .codicon-screen-full').click()
   await page.locator('.gtimeline').waitFor({ state: 'hidden' })
@@ -475,8 +485,12 @@ async function checkInspector(page, ui, snap) {
   await page.locator('[data-split="timeline"]').waitFor()
   await page.setViewportSize({ width: 1290, height: 790 })
   await page.locator('[data-split="timelineRight"]').waitFor()
+  await pinned.click()
+  await base.click()
+  await page.locator('.gchooseTarget').waitFor()
+  await pinned.click()
+  await base.waitFor()
   await position(0)
-  await page.locator('.gbaseActive').click()
   await row(0).click()
   await page.locator('.ginspector .monaco-diff-editor').waitFor()
 }
@@ -503,7 +517,7 @@ async function checkHistoryLayout(page, width) {
     }
   })
   const narrow = width <= 560
-  assert.equal(layout.buttons.length, 11)
+  assert.equal(layout.buttons.length, 10)
   assert.ok(layout.navigation >= Math.min(210, Math.floor(width * 0.35)))
   for (const [left, right, top, h] of layout.buttons) {
     assert.ok(
@@ -511,7 +525,7 @@ async function checkHistoryLayout(page, width) {
       'Toolbar at ' + width + ' ' + JSON.stringify([left, right, top, h]),
     )
   }
-  assert.equal(layout.labels, width > 1060 ? 6 : width > 900 ? 5 : 0)
+  assert.equal(layout.labels, width > 900 ? 5 : 0)
   assert.equal(layout.height, narrow ? 73 : 42)
   assert.equal(layout.search.y > 30, narrow)
   assert.ok(layout.search.width >= 90)
