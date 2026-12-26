@@ -46,3 +46,11 @@ Files uses SFTP on Linux SSH hosts. Git runs on the machine that holds the repos
 - [Argus](https://github.com/Ray-lea/Argus) provides `argus-core` and the sensor service client used by the Windows collector.
 - [Files](https://github.com/files-community/Files) inspired the full-page browser's navigation and file management.
 - [Monaco Editor](https://github.com/microsoft/monaco-editor) powers the embedded diff. [VS Code Codicons](https://github.com/microsoft/vscode-codicons) supply the interface icons.
+
+## License
+
+© 2026 [SherlockNolan](https://github.com/SherlockNolan). The original Resources code and documentation are **source-available** under the [Resources Noncommercial License with No Claude Exclusion](LICENSE). Noncommercial use is free. **Commercial use, including internal business use, paid services, and commercial distribution, requires a [paid written license](COMMERCIAL-LICENSE.md) in advance.**
+
+Section 4 excludes Anthropic, its affiliates, and parties and systems acting for their benefit. Independent users retain their choice of tools for permitted purposes. That choice grants Anthropic no rights to retain or exploit the work. The installed extension includes `LICENSE.txt` and `COMMERCIAL-LICENSE.md`.
+
+The separate Windows collector, including the Argus modifications, uses **AGPL-3.0-or-later**. Its executable exports its source with `--source collector.tar.gz`. The VSIX also includes a complete offline build archive. See [collector instructions](docs/monitor.md#windows-collector-and-sensors) and [third-party notices](THIRD-PARTY-NOTICES.md) for the scope of each license. The Resources payment and No Claude conditions apply only to the original Resources material.

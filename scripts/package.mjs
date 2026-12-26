@@ -11,13 +11,16 @@ for (const file of [
 ])
   await access('dist/' + file)
 
+await import('./check-licenses.mjs')
+
 const { publisher, name, version } = JSON.parse(
   await readFile(new URL('../package.json', import.meta.url), 'utf8'),
 )
 const helper = JSON.parse(await readFile('remote-helper/package.json', 'utf8'))
 if (helper.version !== version) throw Error('Helper version mismatch')
 await cp('licenses', 'remote-helper/dist/licenses', { recursive: true })
-await copyFile('THIRD-PARTY-NOTICES.md', 'remote-helper/dist/THIRD-PARTY-NOTICES.md')
+for (const file of ['LICENSE', 'COMMERCIAL-LICENSE.md', 'THIRD-PARTY-NOTICES.md'])
+  await copyFile(file, 'remote-helper/dist/' + file)
 const helperPackage = resolve(publisher + '.' + helper.name + '-' + version + '.vsix')
 await createVSIX({
   cwd: resolve('remote-helper'),
@@ -38,12 +41,11 @@ await writeFile(
   readmePath,
   readme
     .replace(/<!-- repository-preview -->[\s\S]*?<!-- \/repository-preview -->/, guide)
-    .replace(/\[([^\]]+)\]\(docs\/[^)]+\)/g, '$1'),
+    .replace(/\[([^\]]+)\]\((?:docs\/[^)]+|LICENSE|COMMERCIAL-LICENSE\.md|THIRD-PARTY-NOTICES\.md)\)/g, '$1'),
 )
 await createVSIX({
   packagePath: publisher + '.' + name + '-' + version + '.vsix',
   dependencies: false,
   readmePath,
   allowMissingRepository: true,
-  skipLicense: true,
 })

@@ -9,6 +9,7 @@
 - Git 账号与授权新增自动策略、全局和按服务器、仓库的设置，网络远端的读取和推送分别授权。
 
 - Added an English overview and illustrated guides for Files, Monitor, Git, and SSH tools. The VSIX includes the guides for offline use.
+- Documented noncommercial and paid use of the original Resources extension, including the No Claude exclusion. The AGPL Windows collector exports its own source and the VSIX provides an offline build archive.
 
 ## 0.8.0
 

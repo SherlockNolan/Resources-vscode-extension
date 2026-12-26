@@ -117,7 +117,7 @@ export class Connections {
           {
             modal: true,
             detail: tr(
-              'Resources will upload its Argus-based collector to %LOCALAPPDATA%\\Resources\\Monitor on {0} and run it as your SSH user. The verified executable stays cached. No service or driver is installed.',
+              'Resources will upload its Argus-based collector to %LOCALAPPDATA%\\Resources\\Monitor on {0} and run it as your SSH user. The verified executable stays cached. No service or driver is installed.\n\nAGPL-3.0-or-later. Get the source free in dist/resources-monitor-source.tar.gz in the extension or run the collector with --source collector.tar.gz.',
               host,
             ),
           },

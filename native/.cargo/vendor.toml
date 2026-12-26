@@ -1,0 +1,6 @@
+# Use with cargo --config .cargo/vendor.toml in the full source bundle.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"

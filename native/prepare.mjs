@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The original checkout is never edited. Use the exact release, including its service protocol.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
@@ -18,24 +19,12 @@ const repo = sibling || path.join(root, 'checkout')
 if (!existsSync(path.join(repo, '.git')))
   run('git', ['clone', '--no-checkout', '--depth', '1', '--branch', 'v0.9.2', origin, repo])
 const archive = path.join(root, 'argus.tar')
-run(
-  'git',
-  [
-    'archive',
-    '-o',
-    archive,
-    revision,
-    'Cargo.toml',
-    'LICENSE',
-    'THIRD-PARTY-NOTICES.txt',
-    'crates/argus-core',
-    'crates/argus-service',
-    'build-support',
-    'resources',
-    'locales',
-  ],
-  repo,
-)
+const upstream = readFileSync(path.join(root, 'source-files.txt'), 'utf8')
+  .trim()
+  .split(/\r?\n/)
+  .filter((file) => file.startsWith('argus/'))
+  .map((file) => file.slice('argus/'.length))
+run('git', ['archive', '-o', archive, revision, ...upstream], repo)
 mkdirSync(argus, { recursive: true })
 run('tar', ['-xf', archive], argus)
 rmSync(archive)

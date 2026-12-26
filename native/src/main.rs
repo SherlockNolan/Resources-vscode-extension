@@ -120,7 +120,33 @@ fn frame(s: &Snapshot, disks: &[Value]) -> Value {
     })
 }
 
+const NOTICE: &str = "Resources Windows collector | AGPL-3.0-or-later | No warranty
+Argus v0.9.2 (c) 2026 Argus contributors. Adapter and changes (c) 2026 SherlockNolan.
+Free source including changes: run this executable with --source <new-archive.tar.gz>.
+The VSIX also contains dist/resources-monitor-source.tar.gz with vendored dependencies.";
+
 fn main() -> io::Result<()> {
+    let mut args = env::args_os().skip(1);
+    if let Some(option) = args.next() {
+        if option == "--source" {
+            let dest = args.next().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "Specify a new .tar.gz file")
+            })?;
+            let mut file = fs::File::create_new(dest)?;
+            return file.write_all(include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/resources-monitor-source.tar.gz"
+            )));
+        }
+        if option == "--license" {
+            println!("{NOTICE}\n\n{}", include_str!("../argus/LICENSE"));
+        } else {
+            println!(
+                "{NOTICE}\n--license prints the license. Without arguments, read commands on stdin."
+            );
+        }
+        return Ok(());
+    }
     let mut output = io::stdout().lock();
     writeln!(output, "RESOURCES_READY_1")?;
     output.flush()?;
