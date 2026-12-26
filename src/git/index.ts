@@ -1,4 +1,5 @@
 import { tr } from '../i18n'
+import { navigationLayout } from './navigation'
 import { workspace } from '../remote/client'
 import * as v from 'vscode'
 import { promisify } from 'node:util'
@@ -782,6 +783,10 @@ export class Git {
     tab.loc = r.loc
     tab.p.title = basename(r.loc) + ' · ' + (r.loc.host || tr('Local'))
     r.state.draft = this.scm.input(r)?.value ?? r.state.draft
+    await web.postMessage({
+      type: 'gitNavigation',
+      layout: this.ctx.globalState.get('git.navigation.' + r.key),
+    })
     return web.postMessage({ type: 'state', state: r.state })
   }
   private bindTab(p: v.WebviewPanel, loc: Location, initial = '') {
@@ -806,6 +811,8 @@ export class Git {
       const reply = (data: any) => web.postMessage({ type: m.type, request: m.request, ...data })
       const f = m.change as FileChange
       switch (m.type) {
+        case 'gitNavigation':
+          return this.ctx.globalState.update('git.navigation.' + r.key, navigationLayout(m.layout))
         case 'refresh':
           await this.refresh(r)
           break

@@ -4,15 +4,8 @@ import { send, Button, icon, useMessages } from '../common'
 import { graph, type Ref, type Commit, type State, type Step, type FileChange } from '../../src/git/model'
 import { remember, Split, ErrorBar, clippedTitle } from './parts'
 import { act, request, FileList, Diff, Workspace } from './diff'
-const groups = [
-  ['branch', 'Local Branches', 'git-branch'],
-  ['remote', 'Remote Branches', 'cloud'],
-  ['tag', 'Tags', 'tag'],
-  ['stash', 'Stash', 'archive'],
-  ['worktree', 'Worktrees', 'repo'],
-  ['log', 'Reflog', 'history'],
-  ['module', 'Submodules', 'package'],
-]
+import { navigationLayout } from '../../src/git/navigation'
+import { GitNavigation } from './navigation'
 const actions: Record<string, string[][]> = {
   branch: [
     ['switch', 'Switch'],
@@ -68,7 +61,7 @@ type Detail = {
   date: string
   files: FileChange[]
 }
-type Scope = { filter: string; query: string; file: string; label?: string }
+type Scope = { filter: string; query: string; file: string; label?: string; kind?: Ref['type'] }
 const empty: Scope = { filter: '', query: '', file: '' }
 type Menu = { x: number; y: number; kind: string; ref?: string; hash: string }
 const rowHeight = 27
@@ -167,7 +160,7 @@ function History({
   const [rows, setRows] = useState<Commit[]>([]),
     [more, next] = useState(true),
     [pos, scroll] = useState(0)
-  const [hash, select] = useState(''),
+  const [selection, select] = useState<Commit>(),
     [base, parent] = useState(''),
     [detail, show] = useState<Detail>(),
     [f, choose] = useState<FileChange>()
@@ -189,14 +182,16 @@ function History({
   }, [state.refs])
   const load = (skip: number) => {
     append.current = skip > 0
-    const filter = state.refs.find((x) => x.name === scope.label)?.oid || scope.filter
+    const filter =
+      state.refs.find((x) => x.type === scope.kind && x.name === scope.label)?.oid || scope.filter
     send('history', { ...scope, filter, skip, request: (pending.current = request()) })
   }
   const key = JSON.stringify(scope),
     sig = state.head + state.refs.map((x) => x.oid).join()
   useEffect(() => {
     setRows([])
-    select('')
+    select(undefined)
+    details.current = 0
     parent('')
     show(undefined)
     choose(undefined)
@@ -215,29 +210,30 @@ function History({
     return () => observe.disconnect()
   }, [])
   useEffect(() => {
-    if (hash) {
-      send('detail', { hash, base: base || compare, request: (details.current = request()) })
+    // A refreshed list can select the same SHA after the previous details were cleared.
+    if (selection) {
+      send('detail', { hash: selection.oid, base: base || compare, request: (details.current = request()) })
     }
-  }, [hash, base, compare])
+  }, [selection, base, compare])
   useMessages((m) => {
     if (m.request === pending.current) {
       pending.current = 0
       if (m.type === 'history') {
         setRows((old) => (append.current ? [...old, ...m.rows] : m.rows))
         next(m.rows.length === 160)
-        if (!append.current && m.rows.length) select(m.rows[0].oid)
+        if (!append.current) select(m.rows[0])
       }
     } else if (m.request === details.current && m.type === 'detail') {
       show(m.detail)
       choose(m.detail.files[0])
     }
   }, false)
-  function pick(hash: string, e?: React.MouseEvent) {
+  function pick(commit: Commit, e?: React.MouseEvent) {
     if (e?.ctrlKey || e?.shiftKey) {
-      setCompare(hash)
+      setCompare(commit.oid)
       return
     }
-    select(hash)
+    select(commit)
     parent('')
   }
   const from = Math.max(0, pos - 5),
@@ -271,10 +267,12 @@ function History({
               return (
                 <button
                   key={c.oid}
-                  className={'gcommitRow ' + (hash === c.oid ? 'gsel' : compare === c.oid ? 'gpick' : '')}
+                  className={
+                    'gcommitRow ' + (selection?.oid === c.oid ? 'gsel' : compare === c.oid ? 'gpick' : '')
+                  }
                   style={{ ...col, top: i * rowHeight }}
                   aria-description={tr('Ctrl+click to set the comparison base')}
-                  onClick={(e) => pick(c.oid, e)}
+                  onClick={(e) => pick(c, e)}
                   onContextMenu={(e) => context(e, { type: 'log', name: '', oid: c.oid })}
                 >
                   <span aria-hidden="true" />
@@ -445,9 +443,8 @@ export function Workbench() {
     [query, search] = useState('')
   const [menu, popup] = useState<Menu>(),
     [compare, setCompare] = useState(''),
-    [plan, rebase] = useState<{ base: string; steps: Step[] }>(),
-    [extra, add] = useState<Record<string, Ref[]>>({})
-  const [closed, fold] = useState<string[]>(['log', 'module'])
+    [plan, rebase] = useState<{ base: string; steps: Step[] }>()
+  const [nav, setNav] = useState(() => navigationLayout())
   function go(s: Scope) {
     filter(s)
     search(s.query)
@@ -466,13 +463,10 @@ export function Workbench() {
     }
     if (m.type === 'menu') act('menu')
     if (m.type === 'filterFile') go({ ...empty, file: m.file })
-    if (m.type === 'extra') add((x) => ({ ...x, [m.group]: m.rows }))
+    if (m.type === 'gitNavigation') setNav(navigationLayout(m.layout))
     if (m.type === 'rebase') rebase(m)
     if (m.type === 'rebased') rebase(undefined)
   })
-  useEffect(() => {
-    if (state) for (const group of ['log', 'module']) if (!closed.includes(group)) send('extra', { group })
-  }, [state?.head, state?.refs, closed])
   useEffect(() => {
     const hide = () => popup(undefined)
     window.addEventListener('click', hide)
@@ -565,111 +559,45 @@ export function Workbench() {
           <button onClick={() => act('abort')}>{tr('Abort')}</button>
         </div>
       )}
-      {!work && (scope.filter || scope.file || scope.query) && (
-        <div className="gbar">
-          <span>
-            {icon('filter')} {scope.label || scope.filter} {scope.file} {scope.query}
-          </span>
-          <button onClick={() => go(empty)}>
-            {icon('close')} {tr('Clear Filters')}
-          </button>
-        </div>
-      )}
       <Split id="navigation" start={0.22} min={210}>
-        <div className="gscroll gnav">
-          <button
-            className={work ? 'gsel' : ''}
-            aria-label={tr('Working Tree Changes')}
-            onClick={() => working(true)}
-          >
-            {icon('files')}
-            <span className="grow gworkLong">{tr('Working Tree Changes')}</span>
-            <span className="grow gworkShort">{tr('Changes')}</span>
-            <span className="gbadge">{state.files.length}</span>
-          </button>
-          <button className={!work && !scope.filter ? 'gsel' : ''} onClick={() => go(empty)}>
-            {icon('history')}
-            {tr('All Commits')}
-          </button>
-          {groups.map(([kind, title, glyph]) => {
-            const collapsed = closed.includes(kind)
-            const items = extra[kind] || state.refs.filter((x) => x.type === kind)
-            return (
-              <div key={kind}>
-                <div className="grefGroup">
-                  <button
-                    className="grow"
-                    aria-expanded={!collapsed}
-                    onClick={() => fold(collapsed ? closed.filter((x) => x !== kind) : [...closed, kind])}
-                  >
-                    {icon(collapsed ? 'chevron-right' : 'chevron-down')}
-                    <span className="grow" onMouseEnter={(e) => clippedTitle(e.currentTarget, tr(title))}>
-                      {tr(title)}
-                    </span>
-                  </button>
-                  {kind !== 'log' && (
-                    <Button
-                      name="add"
-                      title={tr('Add {0}', tr(title))}
-                      click={() =>
-                        act(
-                          (
-                            {
-                              branch: 'create',
-                              remote: 'addRemote',
-                              tag: 'tag',
-                              stash: 'stash',
-                              worktree: 'addTree',
-                              module: 'addModule',
-                            } as Record<string, string>
-                          )[kind],
-                        )
-                      }
-                    />
-                  )}
-                </div>
-                {!collapsed &&
-                  items.map((x, i) => (
-                    <button
-                      key={i}
-                      className={'gref ' + (scope.label === x.name ? 'gsel' : '')}
-                      onContextMenu={(e) => context(e, x)}
-                      onClick={(e) =>
-                        x.type === 'worktree'
-                          ? act('tree', { ref: x.name })
-                          : x.type === 'module'
-                            ? context(e, x)
-                            : go({ ...empty, filter: x.oid, label: x.name })
-                      }
-                      onDoubleClick={() => {
-                        if (kind === 'branch' && state.branch !== x.name) act('switch', { ref: x.name })
-                      }}
-                    >
-                      {icon(glyph)}
-                      <span
-                        className="grow"
-                        onMouseEnter={(e) =>
-                          clippedTitle(
-                            e.currentTarget,
-                            e.currentTarget.textContent || x.name,
-                            x.note && !['log', 'stash'].includes(kind) ? x.name + ' · ' + x.note : undefined,
-                          )
-                        }
-                      >
-                        {x.name}
-                        {['log', 'stash'].includes(kind) ? ' ' + (x.note || '') : ''}
-                      </span>
-                      {state.branch === x.name && kind === 'branch' && icon('check')}
-                    </button>
-                  ))}
-              </div>
-            )
-          })}
-        </div>
+        <GitNavigation
+          state={state}
+          layout={nav}
+          update={(layout) => {
+            setNav(layout)
+            send('gitNavigation', { layout })
+          }}
+          work={work}
+          onWork={() => working(true)}
+          onAll={() => go(empty)}
+          all={!work && !scope.filter}
+          selected={work ? undefined : scope.label}
+          kind={scope.kind}
+          choose={(x) => go({ ...empty, filter: x.oid, label: x.name, kind: x.type })}
+          context={context}
+        />
         {work ? (
           <Workspace state={state} drafted={(draft) => set({ ...state, draft })} />
         ) : (
-          <History scope={scope} state={state} compare={compare} setCompare={setCompare} context={context} />
+          <>
+            {(scope.filter || scope.file || scope.query) && (
+              <div className="gbar">
+                <span className="grow">
+                  {icon('filter')} {scope.label || scope.filter} {scope.file} {scope.query}
+                </span>
+                <button onClick={() => go(empty)}>
+                  {icon('close')} {tr('Clear Filters')}
+                </button>
+              </div>
+            )}
+            <History
+              scope={scope}
+              state={state}
+              compare={compare}
+              setCompare={setCompare}
+              context={context}
+            />
+          </>
         )}
       </Split>
       {menu && (

@@ -175,7 +175,11 @@ body[data-view^='git'] #root {
   color: inherit;
 }
 .gnav {
-  padding: 2px 0 5px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding-top: 2px;
   background: var(--nav-background);
   color: var(--nav-foreground);
   font-size: max(14px, var(--vscode-font-size, 13px));
@@ -192,7 +196,7 @@ body[data-view^='git'] #root {
 .gworkShort {
   display: none;
 }
-@container (max-width: 220px) {
+@container (max-width: 16.5em) {
   .gworkLong {
     display: none;
   }
@@ -204,13 +208,92 @@ body[data-view^='git'] #root {
   justify-content: flex-start;
   gap: 7px;
 }
+.gpin,
 .grefGroup {
   display: flex;
   align-items: center;
-  padding-right: 3px;
+  padding-right: 2px;
 }
-.grefGroup button.grow {
+.gpin .tool,
+.grefGroup .tool {
+  min-width: var(--nav-row-height);
+  min-height: var(--nav-row-height);
+  height: var(--nav-row-height);
+  padding: 2px;
+}
+.gpin button:first-child {
+  flex: 1;
+}
+.gsections {
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.gsections > section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 calc(var(--nav-row-height) + 1px);
+  min-height: 0;
+  border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--pane-border));
+}
+.gsections > section.expanded {
+  flex-basis: calc(2 * var(--nav-row-height) + 1px);
+}
+.gsectionBody {
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.gsectionEmpty {
+  padding-left: 22px;
+  color: var(--muted);
+  line-height: var(--nav-row-height);
+  font-size: 0.94em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gsectionDivider {
+  position: absolute;
+  inset: -3px 0 auto;
+  height: 5px;
+  z-index: 2;
+  cursor: row-resize;
+  touch-action: none;
+}
+.gsectionDivider:is(:hover, :focus-visible, :active) {
+  background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder, var(--accent)));
+  outline: none;
+}
+.gsections > section[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background: var(--vscode-focusBorder);
+  z-index: 3;
+  pointer-events: none;
+}
+.gsections > [data-drop='before']::after {
+  top: -1px;
+}
+.gsections > [data-drop='after']::after {
+  bottom: 0;
+}
+.grefGroup {
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--vscode-sideBarSectionHeader-background);
+  color: var(--vscode-sideBarSectionHeader-foreground, inherit);
+}
+.gnav .grefGroup button.grow {
+  text-transform: uppercase;
+  cursor: grab;
+  padding-left: 2px;
   padding-right: 0;
+  gap: 2px;
 }
 .grefGroup:hover {
   background: var(--hover);
@@ -218,10 +301,39 @@ body[data-view^='git'] #root {
 .grefGroup button.grow:hover {
   background: transparent;
 }
-.grefGroup .tool {
-  min-width: var(--nav-row-height);
-  min-height: var(--nav-row-height);
-  padding: 2px;
+.gsectionBody :is(.gname, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gsectionBody .gname {
+  flex-shrink: 0;
+  max-width: calc(100% - 27px);
+}
+.gsectionBody [aria-current] .gname {
+  max-width: calc(100% - 48px);
+}
+.gsectionBody small {
+  font-size: max(12px, 0.87em);
+}
+body:not(.vscode-high-contrast, .vscode-high-contrast-light) .gsectionBody button:not(.gsel) small {
+  color: color-mix(in srgb, var(--nav-foreground) 77%, var(--nav-background));
+}
+.gsectionBody .gsel small {
+  color: inherit;
+}
+.git .gnavMenu {
+  max-height: 100vh;
+  overflow-y: auto;
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  background: var(--vscode-menu-background, var(--surface));
+}
+.gnavMenu button span {
+  width: 16px;
+}
+.gnavMenu hr {
+  margin: 4px;
+  border: 0;
+  border-top: 1px solid var(--vscode-menu-separatorBackground, var(--pane-border));
 }
 @media (hover: hover) {
   .grefGroup:not(:hover, :focus-within) .tool {

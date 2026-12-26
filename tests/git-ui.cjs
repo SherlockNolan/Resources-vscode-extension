@@ -101,8 +101,13 @@ async function checkFoldedDiff(viewer) {
   )
   return first
 }
-async function checkNavigation(page) {
+async function checkNavigation(page, send, ui) {
   const nav = page.locator('.gnav')
+  const section = (k) => nav.locator('[data-section="' + k + '"]')
+  const headers = () =>
+    nav.locator('[data-section]').evaluateAll((els) => els.map((el) => el.dataset.section))
+  const expected = ['worktree', 'branch', 'remote', 'stash', 'tag', 'log', 'module']
+  assert.deepEqual(await headers(), expected)
   assert.ok((await nav.boundingBox()).width >= 280)
   assert.equal(
     await nav
@@ -111,15 +116,24 @@ async function checkNavigation(page) {
       .evaluate((el) => getComputedStyle(el).fontSize),
     '14px',
   )
-  const rows = await nav
-    .locator(':scope > button, .grefGroup, .gref')
-    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))
-  assert.ok(rows.length > 9)
-  assert.ok(rows.every((row, i) => row.height === 23 && row.y === rows[0].y + i * 23))
-  assert.ok(rows.every((row) => row.x === rows[0].x && row.width === rows[0].width))
-  const group = nav.locator('.grefGroup').first()
-  const toggle = group.locator('[aria-expanded]')
-  const add = group.locator('.tool')
+  assert.equal(
+    await section('branch')
+      .locator('.grefGroup')
+      .evaluate((el) => getComputedStyle(el).fontWeight),
+    '600',
+  )
+  const heights = await nav
+    .locator('.gpin,.grefGroup,.gref,.gfolder')
+    .evaluateAll((els) => els.map((el) => el.offsetHeight))
+  assert.ok(heights.length > 12 && heights.every((h) => h === 23))
+  assert.equal(await section('worktree').locator('.gref[aria-current=true] .gname').innerText(), 'training')
+  assert.equal(await section('remote').locator('.gfolder small').innerText(), '2')
+  assert.equal(await section('tag').locator('.gref small').innerText(), sha(4).slice(0, 7))
+  assert.equal(await page.evaluate(() => window.calls.filter((m) => m.type === 'extra').length), 0)
+  const branches = section('branch')
+  const group = branches.locator('.grefGroup')
+  const toggle = group.locator('button.grow')
+  const add = group.locator('.tool').first()
   const opacity = () => add.evaluate((el) => getComputedStyle(el).opacity)
   assert.equal(await opacity(), '0')
   const original = await toggle.boundingBox()
@@ -138,6 +152,90 @@ async function checkNavigation(page) {
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
   await toggle.click()
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+  const amp = branches.locator('[data-ref="feature/amp"]')
+  assert.equal(await amp.locator('.gname').innerText(), 'amp')
+  const folder = branches.locator('.gfolder').first()
+  await folder.click()
+  assert.equal(await amp.count(), 0)
+  await folder.click()
+  await amp.click({ button: 'right' })
+  await page.locator('.gmenu').getByText(ui('Rename', '重命名'), { exact: true }).click()
+  await page.waitForFunction(() => window.calls.some((m) => m.id === 'rename' && m.ref === 'feature/amp'))
+  await branches.locator('[data-ref="fix/loader"]').dblclick()
+  await page.waitForFunction(() => window.calls.some((m) => m.id === 'switch' && m.ref === 'fix/loader'))
+  await nav.locator(':scope > button').click()
+  const first = section('worktree')
+  const top = await nav.locator('.gpin').boundingBox()
+  const initial = await first.boundingBox()
+  const handle = branches.locator('.gsectionDivider')
+  const p = await handle.boundingBox()
+  await page.mouse.move(p.x + 70, p.y + 2)
+  await page.mouse.down()
+  await page.mouse.move(p.x + 70, p.y + 34, { steps: 4 })
+  await page.mouse.up()
+  const bigger = await first.boundingBox()
+  assert.ok(Math.abs(bigger.height - initial.height - 32) < 1, JSON.stringify({ bigger, initial }))
+  await handle.press('ArrowUp')
+  assert.ok((await first.boundingBox()).height < bigger.height)
+  await toggle.dragTo(first.locator('.grefGroup button.grow'))
+  assert.deepEqual(await headers(), ['branch', 'worktree', ...expected.slice(2)])
+  const menu = page.locator('.gnavMenu')
+  const options = nav.locator('.gpin .tool')
+  const pick = async (name) => {
+    await options.click()
+    await menu.getByText(name, { exact: true }).click()
+  }
+  await group.hover()
+  await group.locator('.tool').last().click()
+  await menu.getByText(ui('Hide Section', '隐藏分区')).click()
+  assert.equal(await branches.count(), 0)
+  await pick(ui('Branches', '分支'))
+  await pick(ui('Flat Branch List', '平铺分支'))
+  assert.equal(await amp.locator('.gname').innerText(), 'feature/amp')
+  await pick(ui('Name Descending', '名称降序'))
+  assert.equal(await branches.locator('.gref .gname').first().innerText(), 'main')
+  const layout = await page.evaluate(
+    () => window.calls.filter((m) => m.type === 'gitNavigation').at(-1).layout,
+  )
+  assert.ok(layout.weights.branch > 0 && layout.flat)
+  await pick(ui('Reset Navigation Layout', '重置导航布局'))
+  assert.deepEqual(await headers(), expected)
+  assert.equal(await amp.locator('.gname').innerText(), 'amp')
+  await send({ type: 'gitNavigation', layout })
+  await branches.getByText('feature/amp', { exact: true }).waitFor()
+  assert.equal((await headers())[0], 'branch')
+  await pick(ui('Reset Navigation Layout', '重置导航布局'))
+  const log = section('log')
+  await log.locator('button.grow').click()
+  await page.waitForFunction(() => window.calls.some((m) => m.type === 'extra' && m.group === 'log'))
+  const extra = await page.evaluate(() => window.calls.find((m) => m.type === 'extra'))
+  await send({ ...extra, rows: [{ name: 'HEAD@{0}', type: 'log', note: 'checkout', oid: sha(6) }] })
+  await log.getByText('checkout').waitFor()
+  await log.locator('button.grow').click()
+  const many = Array.from({ length: 36 }, (_, i) => ({
+    name: '/home/lab/worktree-' + i,
+    oid: sha(i),
+    type: 'worktree',
+    note: 'fix/' + i,
+  }))
+  await send({
+    type: 'state',
+    state: { ...state, refs: [...refs.filter((x) => x.type !== 'stash'), ...many] },
+  })
+  await first.locator('[data-ref="/home/lab/worktree-2"]').waitFor()
+  const worktreeName = first.locator('[data-ref="/home/lab/worktree-2"] .gname')
+  assert.ok(await worktreeName.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  assert.equal(await section('stash').locator('.gsectionEmpty').innerText(), ui('No stashes.', '暂无储藏。'))
+  assert.equal((await section('stash').boundingBox()).height, 47)
+  await first.locator('.gsectionBody').evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  assert.ok(await first.locator('.gsectionBody').evaluate((el) => el.scrollTop > 0))
+  assert.deepEqual(await nav.locator('.gpin').boundingBox(), top)
+  assert.equal(await branches.locator('.gsectionBody').evaluate((el) => el.scrollTop), 0)
+  await send({ type: 'state', state })
+  await first.locator('[data-ref="/home/lab/worktree-2"]').waitFor({ state: 'detached' })
+  await page.locator('.gdiffEditor .monaco-diff-editor').waitFor()
   await page.locator('.gsearch input').focus()
 }
 async function checkHistoryLayout(page, width) {
@@ -376,7 +474,7 @@ async function main() {
             ),
           )
           await snap('git-history')
-          await checkNavigation(page)
+          await checkNavigation(page, send, ui)
           const light = await page.addStyleTag({
             content:
               'body{background:white;--vscode-editor-background:white;--vscode-sideBar-background:#f8f8f8;--vscode-foreground:#333;--vscode-panel-border:#ddd;--vscode-input-background:white;--vscode-input-border:#ccc;--vscode-dropdown-background:white}',
@@ -420,7 +518,7 @@ async function main() {
           const firstCommit = page.locator('.gcommitRow').first()
           assert.equal(await firstCommit.getAttribute('title'), null)
           assert.equal(await firstCommit.locator('code').getAttribute('title'), rows[0].oid)
-          const branch = page.locator('.gref .grow').first()
+          const branch = page.locator('[data-section="branch"] .gref').first()
           await branch.hover()
           assert.equal(await branch.evaluate((el) => el.title), '')
           await page

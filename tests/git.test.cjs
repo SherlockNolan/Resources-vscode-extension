@@ -12,7 +12,8 @@ const target = path.resolve('.test-output')
 buildSync({
   stdin: {
     contents:
-      "export * from './src/git/runner';export * from './src/git/model';export * from './src/git/repository'",
+      "export * from './src/git/runner';export * from './src/git/model';export * from './src/git/repository';" +
+      "export * from './src/git/navigation';export * from './webviews/git/refs'",
     resolveDir: process.cwd(),
   },
   platform: 'node',
@@ -22,6 +23,73 @@ buildSync({
 const { Repository, Runner, clean, checkedURL, launch, parseStatus, graph, hunks, patchChoices } = require(
   target + '/git.cjs',
 )
+const { navigationLayout, navigationRefs, repoKey } = require(target + '/git.cjs')
+
+test('Git navigation validates saved layout and keys each server and Windows checkout separately', () => {
+  const defaults = navigationLayout()
+  assert.deepEqual(defaults.closed, ['log', 'module'])
+  const saved = navigationLayout({
+    order: ['tag', 'tag', 'invalid'],
+    hidden: ['branch', 'bad'],
+    closed: [],
+    flat: true,
+    folders: ['branch/feat', 'invalid', 4],
+    weights: { tag: 1.25, branch: NaN, unknown: 3 },
+    sort: 'invalid',
+  })
+  assert.deepEqual(saved.order, ['tag', ...defaults.order.filter((x) => x !== 'tag')])
+  assert.deepEqual(saved.hidden, ['branch'])
+  assert.deepEqual(saved.closed, [])
+  assert.deepEqual(saved.folders, ['branch/feat'])
+  assert.deepEqual(saved.weights, { tag: 1.25 })
+  assert.equal(saved.sort, 'default')
+  assert.deepEqual(navigationLayout(saved), saved)
+  assert.notEqual(repoKey({ host: 'A', path: '/work' }), repoKey({ host: 'B', path: '/work' }))
+  assert.equal(repoKey({ host: '', path: 'D:/Code/Lab' }), repoKey({ host: '', path: 'd:\\code\\lab' }))
+})
+
+test('Git navigation groups refs without changing action targets or chronological lists', () => {
+  const oid = '123abcd'.padEnd(40, '0')
+  const ref = (type, name, note) => ({ type, name, oid, note })
+  const local = ref('branch', 'feat/ui/nav', 'team/origin/feat/ui/nav')
+  const state = {
+    host: '',
+    path: 'D:\\lab',
+    branch: 'main',
+    files: [],
+    remotes: ['team', 'team/origin'],
+    refs: [
+      local,
+      ref('branch', 'fix/nav'),
+      ref('remote', 'team/origin/main'),
+      ref('tag', 'v0.2'),
+      ref('tag', 'v0.12'),
+      ref('worktree', 'D:/aaa', 'feat/ui/nav'),
+      ref('worktree', 'd:/Lab', 'main'),
+      ref('worktree', 'D:/zzz', 'detached'),
+      ref('stash', 'stash@{0}', 'latest'),
+      ref('stash', 'stash@{1}', 'previous'),
+    ],
+  }
+  const tree = navigationRefs(state, {}, false, 'default')
+  assert.equal(tree.worktree.entries[0].current, true)
+  assert.equal(tree.worktree.entries[0].label, 'Lab')
+  assert.equal(tree.worktree.entries[2].detail, '123abcd')
+  assert.equal(tree.remote.folders.get('team').count, 0)
+  assert.equal(tree.remote.folders.get('team/origin').entries[0].label, 'main')
+  const leaf = tree.branch.folders.get('feat').folders.get('ui').entries[0]
+  assert.equal(leaf.label, 'nav')
+  assert.equal(leaf.ref, local)
+  assert.equal(leaf.detail, 'team/origin/feat/ui/nav · aaa')
+  assert.equal(tree.tag.entries[0].label, 'v0.12')
+  const flat = navigationRefs(state, {}, true, 'desc')
+  assert.deepEqual(
+    flat.branch.entries.map((x) => x.label),
+    ['fix/nav', 'feat/ui/nav'],
+  )
+  assert.equal(flat.stash.entries[0].detail, 'latest')
+})
+
 async function folder(t) {
   const root = await fs.mkdtemp(target + '/git-')
   t.after(async () => {

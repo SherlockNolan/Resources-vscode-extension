@@ -18,6 +18,10 @@ Press `Ctrl+Shift+G` to return to Source Control. Star a repository in **Resourc
 
 Drag a divider to resize a pane. Drag it to either edge to collapse that side. Pull the thin strip inward or double-click it to restore the previous size. Double-click an open divider to reset the split. With the divider focused, use the arrow keys to resize, Home or End to collapse a side, and Enter to restore it.
 
+**Working Tree Changes** and **All Commits** stay pinned above the navigation sections. Drag a section title to reorder it or use its **…** menu to move or hide it. Each open section scrolls independently. Drag a horizontal separator or focus it and press the up and down arrows to resize adjacent lists. Double-click a separator to restore the default heights.
+
+Open **Navigation Options** next to **Working Tree Changes** to show hidden sections, switch between a branch tree and a flat list, sort names, or reset the navigation layout. Resources remembers these choices for each repository on each host.
+
 ![Git history, branch colors, changed files, and an inline diff for train.py](images/git.png)
 
 ## Compare revisions
