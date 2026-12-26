@@ -838,6 +838,24 @@ async function test() {
         }
         await send({ type: 'monitor', page: localPage })
         await page.getByText('56 °C', { exact: true }).waitFor()
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        const battery = page.getByRole('meter', { name: label('Battery', '电池') })
+        for (const [percent, expected] of [
+          [100, 'rgb(115, 201, 145)'],
+          [51, 'rgb(115, 201, 145)'],
+          [50, 'rgb(212, 160, 23)'],
+          [31, 'rgb(212, 160, 23)'],
+          [30, 'rgb(228, 75, 75)'],
+          [10, 'rgb(228, 75, 75)'],
+          [82, 'rgb(115, 201, 145)'],
+        ]) {
+          localPage.details.windows.battery = { percent, plugged: percent !== 10 }
+          await send({ type: 'monitor', page: localPage })
+          const bar = battery.and(page.locator(`[aria-valuenow="${percent}"]`)).locator('.meterFill')
+          assert.equal(await bar.evaluate((el) => getComputedStyle(el).backgroundColor), expected)
+          assert.equal(await bar.evaluate((el) => el.style.width), percent + '%')
+        }
+        await page.emulateMedia({ reducedMotion: 'no-preference' })
         await openPicker.click()
         assert.equal(await gpuPick(0).count(), 0)
         await gpuPick(1).click()

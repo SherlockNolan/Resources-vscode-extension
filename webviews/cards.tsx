@@ -8,6 +8,11 @@ function tone(value?: number | null) {
   if (value == null) return 'var(--bar)'
   return value >= 90 ? 'var(--danger)' : value >= 70 ? 'var(--warn)' : 'var(--bar)'
 }
+function batteryTone(percent: number) {
+  const level = Math.round(percent)
+  if (level <= 30) return 'var(--vscode-charts-red, #e44b4b)'
+  return level <= 50 ? 'var(--warn)' : 'var(--second)'
+}
 export type History = { points: Point[]; span: number }
 
 // Keep missing samples and long pauses as gaps. The horizontal axis is real session time.
@@ -52,7 +57,17 @@ function Background({
   )
 }
 
-function Meter({ label, value, reserved = 0 }: { label: string; value: number | null; reserved?: number }) {
+function Meter({
+  label,
+  value,
+  reserved = 0,
+  color,
+}: {
+  label: string
+  value: number | null
+  reserved?: number
+  color?: string
+}) {
   const width = Math.min(100, Math.max(0, value ?? 0))
   return (
     <div
@@ -66,7 +81,7 @@ function Meter({ label, value, reserved = 0 }: { label: string; value: number | 
     >
       <div
         className="meterFill"
-        style={{ width: width + '%', backgroundColor: tone(value == null ? null : Math.round(value)) }}
+        style={{ width: width + '%', backgroundColor: color ?? tone(value == null ? null : Math.round(value)) }}
       />
       {reserved > 0 && <div className="meterReserved" style={{ width: Math.min(width, reserved) + '%' }} />}
     </div>
@@ -495,7 +510,7 @@ export function Overview({
             <strong className="grow">{tr('Battery')}</strong>
             <strong>{pct(win.battery.percent)}</strong>
           </div>
-          <Meter label={tr('Battery')} value={win.battery.percent} />
+          <Meter label={tr('Battery')} value={win.battery.percent} color={batteryTone(win.battery.percent)} />
           <small>{win.battery.plugged ? tr('Plugged in') : tr('On battery')}</small>
         </article>
       ) : win || d.local ? (
