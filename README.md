@@ -5,7 +5,7 @@
     <img src="resources/icon.png" width="60" height="60" align="absmiddle" alt=""> Resources
 </h1>
 
-**Manage files, compute, SSH tunnels, and Git across machines in one VS Code window.**
+**Manage files, Git repositories, compute, and SSH tunnels across machines in one VS Code window.**
 
 [![Project version](https://img.shields.io/badge/version-v0.15.0-2f80ed)](CHANGELOG.md#0150)
 [![Install from VSIX](https://img.shields.io/badge/install-VSIX-2ea44f)](docs/getting-started.md#install-and-try-a-local-folder)
@@ -16,12 +16,12 @@
 [Releases](https://github.com/SherlockNolan/Resources-vscode-extension/releases) · [Getting started](docs/getting-started.md) · [User guide](docs/README.md) · [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)
 
 <div align="center">
-<img src="docs/images/overview.png" width="75%" alt="Work locally. Run remotely. Resources for VS Code shows the training folder, GPU usage, and Git history on lab-gpu.">
+<img src="docs/images/overview.png" width="75%" alt="Resources everywhere. Managed in one place. A local Git repository alongside files and GPU activity on lab-gpu." title="资源无处不在，管理尽在一处。">
 </div>
 
 </div>
 
-Keep your project open locally while you edit `train.py` on `lab-gpu`, check which GPUs are free, and open a notebook on `lab-cpu`. Resources uses your system OpenSSH configuration. **You choose which servers to connect to.**
+Review a local Git commit, edit `train.py` on `lab-gpu`, check which GPUs are free, and forward a notebook port from `lab-cpu` without switching windows. Resources uses your system OpenSSH configuration. **You choose which servers to connect to.**
 
 ## Quick start
 
