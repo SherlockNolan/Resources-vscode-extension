@@ -72,6 +72,7 @@ export class AddressBar {
     const query = prefix.toLocaleLowerCase()
     const rank = (name: string) =>
       name === prefix ? 0 : name.startsWith(prefix) ? 1 : name.toLocaleLowerCase().startsWith(query) ? 2 : 3
+    const { compare } = new Intl.Collator(displayLanguage(), { numeric: true })
     const { entries, partial } = await this.read(base)
     const matches = entries
       .filter(
@@ -81,9 +82,7 @@ export class AddressBar {
       )
       .sort(
         (a, b) =>
-          rank(a.name) - rank(b.name) ||
-          Number(b.directory) - Number(a.directory) ||
-          a.name.localeCompare(b.name, displayLanguage(), { numeric: true }),
+          rank(a.name) - rank(b.name) || Number(b.directory) - Number(a.directory) || compare(a.name, b.name),
       )
     const choices: PathChoice[] = matches
       .slice(0, 120)

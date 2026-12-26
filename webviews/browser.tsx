@@ -130,15 +130,14 @@ export function Browser() {
   const online = !folder?.host || hosts.some((h) => h.host === folder.host && h.status === 'Connected')
   const items = useMemo(() => {
     const field = (i: Entry) => (sorting === 'type' ? kind(i) : i[sorting])
+    const { compare } = new Intl.Collator(displayLanguage(), { numeric: true })
     return [...(page?.items || [])].sort((a, b) => {
       const x = field(a),
         y = field(b)
       return (
         Number(b.directory) - Number(a.directory) ||
         (ascending ? 1 : -1) *
-          (typeof x === 'number' && typeof y === 'number'
-            ? x - y
-            : String(x).localeCompare(String(y), displayLanguage(), { numeric: true }))
+          (typeof x === 'number' && typeof y === 'number' ? x - y : compare(String(x), String(y)))
       )
     })
   }, [page?.items, sorting, ascending])

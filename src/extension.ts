@@ -601,8 +601,8 @@ export async function activate(ctx: v.ExtensionContext) {
       for (const tab of tabs)
         if (tab.panel.visible && tab.ready) {
           void tab.panel.webview.postMessage({ type: 'hosts', hosts: sessions.list() })
-          if (host && tab.folder.host === host && sessions.all.get(host)?.online)
-            safely(loadTab(tab, 'refresh'))
+          const loc = tab.directory?.listing.location ?? tab.folder
+          if (host && loc.host === host) safely(loadTab(tab, 'refresh', loc))
         }
     }),
     sessions.onFrame((host) => {

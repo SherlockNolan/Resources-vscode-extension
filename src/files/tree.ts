@@ -39,7 +39,7 @@ export const fileMime = 'application/vnd.code.tree.personalresources.files'
 export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropController<Item> {
   private changed = new v.EventEmitter<Item | undefined>()
   private projectsChanged = new v.EventEmitter<Item | undefined>()
-  private directoryReads = new Map<string, { item: Item; lease: DirectoryLease }>()
+  private directoryReads = new Map<string, { item: Item; lease: DirectoryLease; ready: boolean }>()
   readonly profiles: Profiles
   readonly projects: v.TreeDataProvider<Item> = {
     getTreeItem: (item) => this.getTreeItem(item),
@@ -352,19 +352,25 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     let watch = this.directoryReads.get(id)
     if (!watch) {
       const lease = this.directories.acquire(parent.loc, () => {
-        const node = this.directoryReads.get(id)?.item
+        const current = this.directoryReads.get(id)
+        if (!current?.ready) return
+        const node = current.item
         if (node?.profile) this.projectsChanged.fire(node)
         else if (node) this.changed.fire(node)
       })
-      watch = { item: parent, lease }
+      watch = { item: parent, lease, ready: false }
       this.directoryReads.set(id, watch)
-      await lease.listing.ensure()
+    }
+    watch.item = parent
+    const { listing } = watch.lease
+    if (!watch.ready) {
+      // Native reveal resolves a parent chain through getChildren. Refresh only after the first result.
+      await listing.ensure()
+      watch.ready = true
     } else {
-      watch.item = parent
-      void watch.lease.listing.ensure()
+      void listing.ensure()
     }
     if (this.directoryReads.get(id) !== watch || !this.online(parent.loc)) return []
-    const { listing } = watch.lease
     const entries = orderEntries(listing.items(this.hidden), this.profiles.active)
     const children = entries.map((entry) => this.descendant(parent, entry, !entry.directory, entry))
     if (listing.loading) children.push({ parent, kind: 'cancelDirectory', label: tr('Cancel loading') })
