@@ -126,7 +126,6 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: Props; depth
             style={x.type === 'branch' || x.type === 'remote' ? { paddingLeft: 26 + depth * 14 } : style}
             data-ref={x.name}
             aria-current={current || undefined}
-            aria-pressed={x.type === 'worktree' || x.type === 'module' ? undefined : active}
             onContextMenu={(e) => context(e, x)}
             onClick={(e) =>
               x.type === 'worktree'
@@ -404,12 +403,7 @@ export function GitNavigation(props: Props) {
     <>
       <div className="gnav">
         <div className="gpin">
-          <button
-            className={work ? 'gsel' : ''}
-            aria-pressed={work}
-            aria-label={tr('Working Tree Changes')}
-            onClick={onWork}
-          >
+          <button className={work ? 'gsel' : ''} aria-label={tr('Working Tree Changes')} onClick={onWork}>
             {icon('files')}
             <span className="grow gworkLong">{tr('Working Tree Changes')}</span>
             <span className="grow gworkShort">{tr('Changes')}</span>
@@ -417,7 +411,7 @@ export function GitNavigation(props: Props) {
           </button>
           {more()}
         </div>
-        <button className={all ? 'gsel' : ''} aria-pressed={all} onClick={onAll}>
+        <button className={all ? 'gsel' : ''} onClick={onAll}>
           {icon('history')}
           {tr('All Commits')}
         </button>

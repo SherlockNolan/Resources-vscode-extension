@@ -174,16 +174,6 @@ body[data-view^='git'] #root {
 .gsel .codicon {
   color: inherit;
 }
-/* Some light themes use a neutral selection in lists. Keep the selected
-   revision and navigation target distinct from hover even after focus moves. */
-.git .gnav button.gsel,
-.git .gtimeline .gcommitRow.gsel {
-  background: var(--vscode-button-background, var(--gitactive));
-  color: var(--vscode-button-foreground, var(--vscode-list-activeSelectionForeground, #fff));
-}
-.gnav button.gsel .codicon-check {
-  color: inherit;
-}
 .gnav {
   display: flex;
   flex-direction: column;
@@ -196,7 +186,8 @@ body[data-view^='git'] #root {
   container-type: inline-size;
   overscroll-behavior: contain;
 }
-:is(.gnav, .gtimeline) .gsel:not(:focus-visible) {
+.gnav .gsel:not(:focus-visible),
+.gtimeline .gcommitRow.gsel:not(:focus-visible) {
   outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
   outline-offset: -1px;
 }
@@ -428,6 +419,21 @@ body:not(.vscode-high-contrast, .vscode-high-contrast-light) .gsectionBody butto
 .growLine:hover,
 .gcommitRow:hover {
   background: var(--hover);
+}
+/* Tint only the history row. Keep normal text and ref colours, and leave
+   high-contrast themes on their native selection pair. */
+body.vscode-light .gtimeline .gcommitRow.gsel {
+  /* #e7ebf7 on white, blended with the editor surface on tinted themes. */
+  background: color-mix(in srgb, #3f5fbf 12.5%, var(--surface));
+  color: inherit;
+}
+body.vscode-dark .gtimeline .gcommitRow.gsel {
+  background: color-mix(
+    in srgb,
+    var(--vscode-scmGraph-historyItemRefColor, var(--accent)) 22%,
+    var(--surface)
+  );
+  color: inherit;
 }
 .growHead,
 .git .gcommitRow {

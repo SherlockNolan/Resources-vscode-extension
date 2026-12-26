@@ -101,38 +101,65 @@ async function checkFoldedDiff(viewer) {
   )
   return first
 }
-async function checkSelection(page, snap) {
+async function checkSelection(page, language) {
   // In Light Modern the active list colour itself can be neutral.
   const theme = await page.addStyleTag({
     content:
-      'body{--vscode-list-activeSelectionBackground:#e8e8e8;--vscode-list-activeSelectionForeground:black;--vscode-list-hoverBackground:#f2f2f2;--vscode-button-background:#005fb8;--vscode-button-foreground:white}',
+      'body{--vscode-list-activeSelectionBackground:#e8e8e8;--vscode-list-activeSelectionForeground:black;--vscode-list-hoverBackground:#f2f2f2;--vscode-scmGraph-historyItemRefColor:#4661cc;--vscode-button-background:#005fb8;--vscode-button-foreground:white}' +
+      'body.vscode-dark{--vscode-editor-background:#1e1e1e;--vscode-foreground:#ccc;--vscode-scmGraph-historyItemRefColor:#3794ff}',
   })
+  const setTheme = (name) =>
+    page.evaluate((name) => {
+      document.body.className = name
+    }, name)
+  const original = await page.evaluate(() => document.body.className)
+  await setTheme('vscode-light')
   const all = page.locator('.gnav > button')
   const branch = page.locator('[data-section="branch"] [data-ref="feature/amp"]')
   const rows = page.locator('.gcommitRow')
   const color = (el) => el.evaluate((n) => getComputedStyle(n).backgroundColor)
-  const selected = async (el) => {
-    assert.equal(await el.getAttribute('aria-pressed'), 'true')
-    assert.equal(await color(el), 'rgb(0, 95, 184)')
-    assert.equal(await el.evaluate((n) => getComputedStyle(n).color), 'rgb(255, 255, 255)')
+  const selected = rows.nth(1)
+  // Resolve color-mix() to actual sRGB pixels regardless of CSS serialization.
+  const background = () =>
+    selected.evaluate((el) => {
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.fillStyle = getComputedStyle(el).backgroundColor
+      ctx.fillRect(0, 0, 1, 1)
+      return [...ctx.getImageData(0, 0, 1, 1).data]
+    })
+  const textColor = (el) => el.evaluate((n) => getComputedStyle(n).color)
+  const checkTint = async () => {
+    assert.equal(await selected.getAttribute('aria-pressed'), 'true')
+    assert.deepEqual(await background(), [231, 235, 247, 255])
+    assert.equal(await textColor(selected), await textColor(rows.first()))
   }
-  await selected(all)
+  const native = 'rgb(232, 232, 232)'
+  assert.equal(await color(all), native)
   await branch.hover()
   assert.equal(await color(branch), 'rgb(242, 242, 242)')
   await branch.click()
-  await selected(branch)
-  await rows.nth(1).click()
-  await selected(rows.nth(1))
+  assert.equal(await color(branch), native)
+  const badge = selected.locator('.gsubject em').first()
+  const badgeColor = await textColor(badge)
+  await selected.click()
+  await checkTint()
   await rows.first().hover()
   assert.equal(await color(rows.first()), 'rgb(242, 242, 242)')
   await page.locator('.gsearch input').focus()
-  await selected(rows.nth(1))
-  await selected(branch)
+  await checkTint()
+  assert.equal(await textColor(badge), badgeColor)
+  assert.equal(await color(branch), native)
+  assert.equal(await color(page.locator('.growLine.gsel').first()), native)
   assert.equal(await page.locator('.gcommitRow.gsel').count(), 1)
-  await snap('git-focus')
+  await page.locator('.gtimeline').screenshot({ path: root + '/git-focus-' + language + '.png' })
+  await setTheme('vscode-dark')
+  assert.deepEqual(await background(), [36, 56, 80, 255])
+  assert.equal(await textColor(selected), await textColor(rows.first()))
+  await setTheme('vscode-high-contrast-light')
+  assert.equal(await color(selected), native)
+  await setTheme(original)
   await all.click()
-  await selected(all)
-  assert.equal(await branch.getAttribute('aria-pressed'), 'false')
+  assert.equal(await color(all), native)
   await rows.first().waitFor()
   await theme.evaluate((el) => el.remove())
 }
@@ -740,7 +767,7 @@ async function main() {
               'body{background:white;--vscode-editor-background:white;--vscode-sideBar-background:#f8f8f8;--vscode-foreground:#333;--vscode-panel-border:#ddd;--vscode-input-background:white;--vscode-input-border:#ccc;--vscode-dropdown-background:white}',
           })
           await checkHistoryLayout(page, 1290)
-          await checkSelection(page, snap)
+          await checkSelection(page, language)
           assert.equal(
             await page.locator('.gnav').evaluate((el) => getComputedStyle(el).backgroundColor),
             'rgb(248, 248, 248)',
