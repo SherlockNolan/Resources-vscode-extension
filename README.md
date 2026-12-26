@@ -8,7 +8,7 @@
 **Manage files, Git repositories, compute, and SSH tunnels across machines in one VS Code window.**
 
 [![Project version](https://img.shields.io/badge/version-v0.15.3-2f80ed)](CHANGELOG.md#0153)
-[![Install from VSIX](https://img.shields.io/badge/install-VSIX-2ea44f)](docs/getting-started.md#install-and-try-a-local-folder)
+[![Install Resources from Visual Studio Marketplace](https://img.shields.io/badge/VS%20Marketplace-Install-0078D4)](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20Linux-0078D4)](#platform-support)
 [![Resources Noncommercial License](https://img.shields.io/badge/license-Resources%20Noncommercial-A42E2B)](LICENSE)
 
@@ -24,7 +24,7 @@ Review a local Git commit, edit `train.py` on `lab-gpu`, check which GPUs are fr
 
 ## Quick start
 
-1. In **VS Code desktop 1.100+**, open **Extensions → … → Install from VSIX…** and select the `SherlockNolan.resources` package.
+1. In **VS Code desktop 1.100+**, install [Resources from Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources) or run `code --install-extension SherlockNolan.resources`. For offline installation, use the [VSIX instructions](docs/getting-started.md#install-and-try-a-local-folder).
 2. Open **Explorer → Resources Locations**. Try **Local**, or select a Linux host under **SSH Servers** from your `~/.ssh/config`.
 3. Right-click a folder and choose **Open File Browser**. Double-click a file to edit it, or choose **Open Terminal Here** to work in that directory.
 

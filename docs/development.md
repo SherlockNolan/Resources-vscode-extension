@@ -81,7 +81,9 @@ The tag push starts the Windows build, checks the manifests and release notes, r
 
 For a local packaging check on Windows, run `./scripts/verify-release.ps1` in PowerShell 7 after `pnpm run package`. It writes the verified main package and checksum to `.test-output/release/`.
 
-**VS Code Marketplace** remains a separate manual upload. Use the main `SherlockNolan.resources-<version>.vsix` from the release. It already contains the Remote Helper. Check that the Marketplace publisher ID matches the manifest before uploading.
+**Visual Studio Marketplace.** Before pushing a release tag, add a repository Actions secret named `VSCE_PAT` under **Settings → Secrets and variables → Actions**. Use an Azure DevOps personal access token for the `SherlockNolan` publisher with **All accessible organizations** and **Marketplace → Manage**. See the [VS Code publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#get-a-personal-access-token). Keep the token out of source control and rotate it before expiry.
+
+After the GitHub Release succeeds, the Marketplace job checks the same VSIX against `SHA256SUMS` and publishes [SherlockNolan.resources](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources). The main package includes the Remote Helper. A version already on Marketplace is skipped. If the token is missing or expired, update the secret and rerun only the failed job. The GitHub Release remains available.
 
 ## Source layout
 
