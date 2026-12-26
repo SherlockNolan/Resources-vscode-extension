@@ -1,0 +1,286 @@
+.git.gexpanded :is([data-split='navigation'], [data-split^='timeline']) > :is(.gpane:first-child, .gdivider) {
+  display: none;
+}
+.git.gexpanded :is([data-split='navigation'], [data-split^='timeline']) > .gpane:last-child {
+  display: flex;
+  flex: 1 !important;
+}
+.git .gtop .gbaseActive {
+  gap: 4px;
+  color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+  border-color: var(--vscode-inputOption-activeBorder, var(--gitline));
+  background: var(--vscode-inputOption-activeBackground, var(--gitsoft));
+}
+.git .gtop .gbaseActive code {
+  font-size: inherit;
+}
+.git .gtop .gbaseActive .codicon-git-compare {
+  color: var(--vscode-inputOption-activeForeground, currentColor);
+}
+.git .gtop .gproject {
+  text-align: center;
+  color: var(--muted);
+}
+.gposition > div {
+  padding: 5px 10px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.gposition button:last-child {
+  border-top: 1px solid var(--gitline);
+  margin-top: 4px;
+}
+@media (max-width: 1180px) {
+  .gtop .gproject {
+    visibility: hidden;
+  }
+}
+@media (max-width: 1060px) {
+  .gtop .tool:has(.codicon-git-compare) span {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .git .gtop {
+    column-gap: 2px;
+  }
+  .git .gtop .toolSeparator {
+    margin-inline: 2px;
+  }
+  .git .gtop .gbaseActive code {
+    display: none;
+  }
+  .git .gtop .gbaseActive {
+    min-width: 25px;
+  }
+  .git .gtop .gbaseActive .codicon-close {
+    display: none;
+  }
+  .git .gtop .gbranch {
+    min-width: 80px;
+  }
+}
+@media (max-width: 470px) {
+  .gtop .toolSeparator {
+    display: none;
+  }
+}
+.git .gcounts .gadd {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #3d9960);
+}
+.git .gcounts .gdel {
+  color: var(--vscode-errorForeground, #db4747);
+}
+@media (max-width: 390px) {
+  .git .gtop {
+    column-gap: 0px;
+  }
+  .git .gtop .tool {
+    min-width: 21px;
+    padding-inline: 1px;
+  }
+}
+.git .gcompact :is(.growHead, .gcommitRow) {
+  grid-template-columns: var(--graph-width) minmax(0, 1fr);
+}
+.gcompact :is(.growHead, .gcommitRow) > :nth-child(n + 3) {
+  display: none;
+}
+.gcompact .gsubject > :is(span, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 19px;
+}
+.gsubject .gbaseMark {
+  color: var(--vscode-textLink-foreground, var(--accent));
+  border-color: currentColor;
+  background: var(--surface);
+}
+.ginspector {
+  container: inspector / inline-size;
+}
+.gdetailBar {
+  gap: 3px;
+  padding: 0 6px 0 0;
+  height: 36px;
+}
+.gdetailTabs {
+  display: flex;
+  height: 100%;
+}
+.gdetailTabs button {
+  border: 0;
+  border-radius: 0;
+  padding-inline: 14px;
+}
+.gdetailTabs button[aria-pressed='true'] {
+  color: var(--vscode-textLink-foreground, var(--accent));
+  box-shadow: inset 0 -2px currentColor;
+}
+.gdetailTabs .gbadge {
+  padding-inline: 5px;
+  font-size: 0.9em;
+}
+.gdetailId {
+  color: var(--muted);
+}
+.gdetailId span {
+  color: var(--vscode-textLink-foreground, var(--accent));
+}
+.gfileCap,
+.gpreviewTitle,
+.gfoot {
+  padding: 3px 8px;
+  min-height: 31px;
+  background: var(--surface);
+}
+.gcounts {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.gcounts small {
+  font-variant-numeric: tabular-nums;
+}
+.ginspector .gfileActions {
+  background: var(--surface);
+}
+.gviewer {
+  height: auto;
+  flex: 1;
+}
+.ginspector .gpath {
+  margin-left: 5px;
+}
+.ginspector .gfoot {
+  background: var(--gitsoft);
+  border-top: 1px solid var(--pane-border);
+  border-bottom: 0;
+  min-height: 25px;
+  padding: 0 7px;
+  font-size: 0.92em;
+  color: var(--muted);
+}
+.ginspector .gfoot code {
+  font-size: inherit;
+}
+.gfoot button,
+.gchooseTarget button {
+  color: var(--vscode-textLink-foreground, var(--accent));
+  padding-inline: 2px;
+}
+.gfoot button {
+  min-height: 22px;
+}
+.gsummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+  padding: 12px 15px;
+}
+.gsummary > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gsummary h2 {
+  font-size: 1.15em;
+  font-weight: 600;
+  margin: 0 0 8px;
+  user-select: text;
+}
+.gsummary p {
+  white-space: pre-wrap;
+  user-select: text;
+}
+.gsummary dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  gap: 6px 14px;
+}
+.gsummary dt {
+  color: var(--muted);
+}
+.gsummary dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  user-select: text;
+}
+.gsummary dd code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gsummary .gfileCap {
+  padding-inline: 5px;
+}
+.gnoChanges {
+  padding: 10px;
+  color: var(--muted);
+}
+.gsnapshot .resourcesEmptyState code {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.gtree {
+  padding-block: 2px;
+}
+.gtree .gtreeRow {
+  display: flex;
+  justify-content: start;
+  width: 100%;
+  gap: var(--nav-gap);
+  padding-right: 9px;
+  border-radius: 0;
+  height: var(--nav-row-height);
+  min-height: var(--nav-row-height);
+}
+.gtreeRow .codicon,
+.gtreeIndent {
+  width: 16px;
+  flex: none;
+}
+.gtreeRow small {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--muted));
+}
+.gtreeRow.gsel small {
+  color: inherit;
+}
+.gtreeRow .grow {
+  white-space: pre;
+}
+@container inspector (max-width:650px) {
+  .gsummary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gdetailTabs button {
+    padding-inline: 9px;
+  }
+}
+@container inspector (max-width:480px) {
+  .gdetailId span {
+    display: none;
+  }
+}
+@container inspector (max-width:365px) {
+  .gdetailId {
+    display: none;
+  }
+  .gdetailTabs button {
+    padding-inline: 6px;
+  }
+}
+@container inspector (max-width:282px) {
+  .gdetailTabs .gbadge {
+    display: none;
+  }
+  .gdetailTabs button {
+    padding-inline: 4px;
+  }
+  .gdetailBar {
+    gap: 0;
+    padding-right: 1px;
+  }
+}

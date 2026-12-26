@@ -256,6 +256,100 @@ async function checkNavigation(page, send, ui) {
   await page.locator('.gdiffEditor .monaco-diff-editor').waitFor()
   await page.locator('.gsearch input').focus()
 }
+async function checkInspector(page, ui, snap) {
+  const tab = (i) => page.locator('.gdetailTabs button').nth(i).click()
+  const row = (n) => page.locator('.gcommitRow').nth(n)
+  const more = page.locator('.gtop').getByTitle(ui('More Git Actions', '更多 Git 操作'))
+  const base = page.locator('.gtop .codicon-git-compare')
+  const tree = (name) => page.locator('.gtreeRow').filter({ hasText: name })
+  const calls = (type) => page.evaluate((type) => window.calls.filter((m) => m.type === type), type)
+  const position = async (i) => {
+    await more.click()
+    if (i === 1) await snap('git-layout')
+    await page.locator('.gposition button').nth(i).click()
+    await page.locator('[data-split="' + (i ? 'timelineRight' : 'timeline') + '"]').waitFor()
+  }
+  await tab(0)
+  assert.equal(await page.locator('.gsummary h2').innerText(), names[0])
+  assert.equal((await calls('treeEntries')).length, 0)
+  await row(1).click()
+  await page.locator('.gsummary h2').filter({ hasText: names[1] }).waitFor()
+  await snap('git-summary')
+  await tab(1)
+  await page.locator('.ginspector select').selectOption(sha(3))
+  await page.waitForFunction((hash) => window.calls.some((m) => m.type === 'diff' && m.base === hash), sha(3))
+  await base.click()
+  await page.locator('.gchooseTarget').waitFor()
+  await row(3).click()
+  await page.waitForFunction(
+    (hash) => window.calls.some((m) => m.type === 'comparisonFiles' && m.base === hash),
+    sha(1),
+  )
+  assert.equal(await page.locator('.gpick .gbaseMark').innerText(), ui('BASE', '基准'))
+  await page.locator('.gfoot button').waitFor()
+  await page.locator('.ginspector .monaco-diff-editor').waitFor()
+  await snap('git-compare')
+  for (const width of [1061, 901, 710, 660, 561, 480, 390, 1290]) {
+    await page.setViewportSize({ width, height: 790 })
+    for (const sel of ['.gtop', '.gdetailBar']) {
+      const overflow = await page.locator(sel).evaluate((el) => el.scrollWidth - el.clientWidth)
+      assert.ok(overflow <= 1, sel + ' overflow at ' + width + 'px: ' + overflow)
+    }
+  }
+  await tab(0)
+  assert.equal(await page.locator('.gsummary h2').innerText(), names[3])
+  assert.equal(await page.locator('.gsummary .growLine').count(), 3)
+  await tab(1)
+  assert.equal(await page.locator('.ginspector .growLine').count(), 2)
+  await page.locator('.gfoot button').click()
+  await page.locator('.gsnapshotEditor .view-lines').first().waitFor()
+  assert.equal((await calls('treePreview')).at(-1).hash, sha(3))
+  assert.equal((await calls('treePreview')).at(-1).file, 'data.py')
+  assert.equal((await calls('treeEntries')).length, 1)
+  await tree('src').click()
+  await tree('hidden.py').click()
+  assert.equal((await calls('treeEntries')).at(-1).directory, 'src')
+  await page.locator('.gpreviewTitle').getByText('src/hidden.py').waitFor()
+  await tree('binary.bin').click()
+  await page.locator('.gsnapshot .resourcesEmptyState').getByText('Binary').waitFor()
+  await tree('module').click()
+  await page.locator('.gsnapshot .codicon-file-submodule').waitFor()
+  assert.ok(!(await calls('treePreview')).some((m) => m.file === 'module'))
+  await tree('README.md').click()
+  await page.waitForFunction(() =>
+    window.calls.some((m) => m.type === 'treePreview' && m.file === 'README.md'),
+  )
+  const late = (await calls('treePreview')).at(-1)
+  await tree('hidden.py').click()
+  await page.locator('.gsnapshotEditor .view-lines').first().waitFor()
+  await page.evaluate((m) => window.postMessage({ ...m, text: 'stale' }, '*'), late)
+  await position(1)
+  await page.locator('.gcompact').waitFor()
+  assert.equal((await row(0).boundingBox()).height, 44)
+  await page
+    .locator('.gsnapshotEditor .view-lines')
+    .getByText(/hidden\.py/)
+    .first()
+    .waitFor()
+  assert.equal(await page.locator('.gtree .gsel').innerText(), 'hidden.py')
+  await snap('git-tree-right')
+  await page.locator('.gdetailBar .codicon-screen-full').click()
+  await page.locator('.gtimeline').waitFor({ state: 'hidden' })
+  await page.locator('.gdetailBar .codicon-screen-normal').click()
+  await page.locator('.gtimeline').waitFor()
+  await tree('data.py').click()
+  await page.locator('.gfoot button').click()
+  await page.locator('[data-split="changedRight"] .monaco-diff-editor').waitFor()
+  await checkSnap(page, 'timelineRight')
+  await page.setViewportSize({ width: 730, height: 790 })
+  await page.locator('[data-split="timeline"]').waitFor()
+  await page.setViewportSize({ width: 1290, height: 790 })
+  await page.locator('[data-split="timelineRight"]').waitFor()
+  await position(0)
+  await page.locator('.gbaseActive').click()
+  await row(0).click()
+  await page.locator('.ginspector .monaco-diff-editor').waitFor()
+}
 async function checkHistoryLayout(page, width) {
   await page.setViewportSize({ width, height: 790 })
   const layout = await page.evaluate(() => {
@@ -279,12 +373,15 @@ async function checkHistoryLayout(page, width) {
     }
   })
   const narrow = width <= 560
-  assert.equal(layout.buttons.length, 10)
+  assert.equal(layout.buttons.length, 11)
   assert.ok(layout.navigation >= Math.min(210, Math.floor(width * 0.35)))
   for (const [left, right, top, h] of layout.buttons) {
-    assert.ok(left >= 10 && right <= width - 10 && top < 10 && h >= 25 && h <= 27, 'Toolbar at ' + width)
+    assert.ok(
+      left >= 10 && right <= width - 10 && top < 10 && h >= 25 && h <= 27,
+      'Toolbar at ' + width + ' ' + JSON.stringify([left, right, top, h]),
+    )
   }
-  assert.equal(layout.labels, width > 900 ? 5 : 0)
+  assert.equal(layout.labels, width > 1060 ? 6 : width > 900 ? 5 : 0)
   assert.equal(layout.height, narrow ? 73 : 42)
   assert.equal(layout.search.y > 30, narrow)
   assert.ok(layout.search.width >= 90)
@@ -373,7 +470,49 @@ async function main() {
               postMessage: (m) => {
                 window.calls.push(m)
                 if (m.type === 'history') window.postMessage({ ...m, rows }, '*')
-                if (m.type === 'detail') window.postMessage({ ...m, detail }, '*')
+                if (m.type === 'detail') {
+                  const row = rows.find((r) => r.oid === m.hash)
+                  window.postMessage(
+                    {
+                      ...m,
+                      detail: {
+                        ...detail,
+                        hash: m.hash,
+                        body: row.subject,
+                        parents: row.parents,
+                        base: row.parents[0],
+                      },
+                    },
+                    '*',
+                  )
+                }
+                if (m.type === 'commitDetailsPosition') window.postMessage(m, '*')
+                if (m.type === 'comparisonFiles')
+                  window.postMessage({ ...m, files: detail.files.slice(1) }, '*')
+                if (m.type === 'treeEntries') {
+                  const blob = (name) => ({ name, type: 'blob', mode: '100644', oid: m.hash })
+                  const entries = m.directory
+                    ? [blob('hidden.py')]
+                    : [
+                        { name: 'src', type: 'tree', mode: '040000', oid: m.hash },
+                        ...detail.files.map((f) => blob(f.file)),
+                        blob('README.md'),
+                        blob('binary.bin'),
+                        { name: 'module', type: 'commit', mode: '160000', oid: m.hash },
+                      ]
+                  window.postMessage({ ...m, entries }, '*')
+                }
+                if (m.type === 'treePreview') {
+                  if (m.file === 'README.md') return
+                  window.postMessage(
+                    {
+                      ...m,
+                      text: 'print("' + m.file + '")',
+                      error: m.file === 'binary.bin' ? 'Binary' : undefined,
+                    },
+                    '*',
+                  )
+                }
                 if (m.type === 'diff') {
                   const large = m.change.file === 'data.py'
                   const original =
@@ -543,7 +682,10 @@ async function main() {
             .locator('.gcommitRow')
             .nth(1)
             .click({ modifiers: ['Control'] })
-          await page.waitForFunction(() => window.calls.some((x) => x.type === 'detail' && x.base))
+          await page.locator('.gbaseActive').waitFor()
+          assert.equal(await page.locator('.gbaseActive code').innerText(), sha(1).slice(0, 8))
+          await page.locator('.gbaseActive').click()
+          await checkInspector(page, ui, snap)
           await page.getByText(ui('Working Tree Changes', '工作区更改')).click()
           await file('config.yaml').click()
           assert.equal((await requests()).at(-1).change.area, 'index')

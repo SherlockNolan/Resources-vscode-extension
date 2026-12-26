@@ -3,7 +3,7 @@
   "publisher": "personal",
   "displayName": "Resources Remote Helper",
   "description": "Monitor and Git for the active Resources Remote-SSH workspace.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "files": ["dist"],
   "license": "SEE LICENSE IN dist/LICENSE",

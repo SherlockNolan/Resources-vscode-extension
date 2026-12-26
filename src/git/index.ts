@@ -20,6 +20,8 @@ import { operate, chooseAction, remoteOf, noDirty } from './actions'
 import { patchChoices, type FileChange, type AccountData } from './model'
 const prefix = 'personalResources.git.'
 const config = () => v.workspace.getConfiguration('personalResources.git')
+const positionSetting = 'commitDetailsPosition'
+const detailsPosition = () => ({ type: positionSetting, position: config().get(positionSetting, 'bottom') })
 const settingsKey = (loc: Location) => (loc.host || 'local') + ':' + loc.path
 export function option<T>(loc: Location, key: string, fallback: T): T {
   const c = config()
@@ -198,6 +200,12 @@ export class Git {
           if (d.uri.toString().startsWith(uri(r.loc).toString() + '/')) safely(this.refresh(r, false, d.uri))
       }),
       v.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration(prefix + positionSetting)) {
+          for (const tab of this.tabs) if (tab.ready) void tab.p.webview.postMessage(detailsPosition())
+          // A layout preference alone must not trigger discovery or reschedule fetches.
+          if (!Object.keys(config()).some((k) => k !== positionSetting && e.affectsConfiguration(prefix + k)))
+            return
+        }
         if (e.affectsConfiguration('personalResources.git')) {
           for (const host of ['', ...sessions.online().map((s) => s.host)]) safely(this.discover(host))
           for (const r of this.repos.values()) {
@@ -783,6 +791,7 @@ export class Git {
     tab.loc = r.loc
     tab.p.title = basename(r.loc) + ' · ' + (r.loc.host || tr('Local'))
     r.state.draft = this.scm.input(r)?.value ?? r.state.draft
+    await web.postMessage(detailsPosition())
     await web.postMessage({
       type: 'gitNavigation',
       layout: this.ctx.globalState.get('git.navigation.' + r.key),
@@ -811,6 +820,15 @@ export class Git {
       const reply = (data: any) => web.postMessage({ type: m.type, request: m.request, ...data })
       const f = m.change as FileChange
       switch (m.type) {
+        case positionSetting: {
+          if (m.position !== 'bottom' && m.position !== 'right') return
+          const target =
+            config().inspect(positionSetting)?.workspaceValue === undefined
+              ? v.ConfigurationTarget.Global
+              : v.ConfigurationTarget.Workspace
+          await config().update(positionSetting, m.position, target)
+          return web.postMessage(detailsPosition())
+        }
         case 'gitNavigation':
           return this.ctx.globalState.update('git.navigation.' + r.key, navigationLayout(m.layout))
         case 'refresh':
@@ -825,6 +843,16 @@ export class Git {
           return reply({ group: m.group, rows: await r.extra(m.group === 'log' ? 'log' : 'module') })
         case 'detail':
           return reply({ detail: await r.detail(m.hash, m.base) })
+        case 'comparisonFiles':
+          return reply({ base: m.base, files: await r.changedFiles(oid(m.hash), oid(m.base)) })
+        case 'treeEntries':
+          return reply({ entries: await r.tree(m.hash, m.directory) })
+        case 'treePreview':
+          try {
+            return reply({ text: await r.blob(oid(m.hash), m.file) })
+          } catch (error) {
+            return reply({ error: clean(message(error)) })
+          }
         case 'copyHash':
           return v.env.clipboard.writeText(oid(m.hash))
         case 'diff':

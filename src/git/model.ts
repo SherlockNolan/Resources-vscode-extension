@@ -1,6 +1,22 @@
 import { tr } from '../i18n'
 import type { Location } from '../types'
 export type Area = 'changes' | 'index' | 'conflicts' | 'history'
+export type DetailsPosition = 'bottom' | 'right'
+export interface CommitDetail {
+  hash: string
+  parents: string[]
+  base: string
+  body: string
+  author: string
+  date: string
+  files: FileChange[]
+}
+export interface TreeEntry {
+  name: string
+  type: 'blob' | 'tree' | 'commit'
+  oid: string
+  mode: string
+}
 export interface FileChange {
   file: string
   old?: string

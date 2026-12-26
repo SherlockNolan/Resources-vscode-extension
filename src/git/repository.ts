@@ -9,6 +9,8 @@ import {
   changes,
   selectedPatch,
   type FileChange,
+  type TreeEntry,
+  type CommitDetail,
   type Ref,
   type State,
   type Step,
@@ -179,11 +181,38 @@ export class Repository {
       },
     )
   }
-  async detail(hash: string, from = '') {
+  async tree(hash: string, directory = ''): Promise<TreeEntry[]> {
+    const spec = oid(hash) + (directory ? ':' + relative(directory, !this.loc.host) : '')
+    const output = await this.run(['ls-tree', '-z', spec, '--'], { quiet: true, label: tr('File Tree') })
+    return output
+      .split('\0')
+      .filter(Boolean)
+      .map((line) => {
+        // The first tab separates metadata. Subsequent tabs belong to the filename.
+        const tab = line.indexOf('\t')
+        const [mode, type, id] = line.slice(0, tab).split(' ')
+        const name = line.slice(tab + 1)
+        if (
+          tab < 0 ||
+          !name ||
+          name.includes('/') ||
+          (type !== 'blob' && type !== 'tree' && type !== 'commit')
+        )
+          throw Error(tr('Invalid tree entry'))
+        return { mode, type, oid: oid(id), name }
+      })
+  }
+  async detail(hash: string, from = ''): Promise<CommitDetail> {
     const summary = await this.run(['show', '-s', '--format=%P%n%an <%ae>%n%ai%n%B', oid(hash)])
     const [names, author, date, ...body] = summary.split('\n')
     const parents = names ? names.split(' ') : []
-    const base = from ? oid(from) : parents[0]
+    const base = from ? oid(from) : parents[0] || ''
+    const files = await this.changedFiles(hash, base)
+    return { hash, base, parents, author, date, body: body.join('\n').trim(), files }
+  }
+  async changedFiles(hash: string, base: string) {
+    oid(hash)
+    if (base) oid(base)
     const revs = base ? [base, hash] : [hash]
     const files = changes(
       await this.run(
@@ -208,7 +237,7 @@ export class Repository {
       const f = byName.get(name)
       if (f) Object.assign(f, { plus, minus })
     }
-    return { hash, base: base || '', parents, author, date, body: body.join('\n').trim(), files }
+    return files
   }
   async diff(f: FileChange, hash = '', base = '') {
     const paths = [...new Set([f.old, f.file].filter(Boolean).map((x) => relative(x!, !this.loc.host)))]

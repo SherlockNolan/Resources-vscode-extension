@@ -1,5 +1,5 @@
 import { tr, displayLanguage } from '../../src/i18n'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { send, saved, persist, Button, icon, useMessages } from '../common'
 import type { Activity } from '../../src/git/model'
 import '../git/style.css'
@@ -41,6 +41,10 @@ export function Split({
     restore: number
   }>(undefined)
   const restoreKey = id + 'Open'
+  useLayoutEffect(() => {
+    drag.current = undefined
+    set(read())
+  }, [id])
   const expanded = (value: number) => value > 0 && value < 1
   const previous = () => (expanded(frac) ? frac : (layout[restoreKey] ?? start))
   useMessages((m) => {

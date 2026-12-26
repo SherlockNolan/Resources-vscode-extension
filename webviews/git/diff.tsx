@@ -18,8 +18,15 @@ export function Diff({
   base,
   clear,
   files,
-}: Revisions & { change?: FileChange; clear: () => void; files?: FileChange[] }) {
-  const [side, setSide] = useState(!hash)
+  mode,
+}: Revisions & {
+  change?: FileChange
+  clear: () => void
+  files?: FileChange[]
+  mode?: [boolean, (value: boolean) => void]
+}) {
+  const localMode = useState(!hash)
+  const [side, setSide] = mode ?? localMode
   const [choice, setChoice] = useState<{ file: string; value: Conflict }>()
   const [result, setResult] = useState<{ key: string; data: DiffContent }>()
   const root = useRef<HTMLDivElement>(null)
@@ -216,15 +223,18 @@ export function FileList({
           key={f.file}
           className={'growLine ' + (f.file === chosen?.file && f.area === chosen?.area ? 'gsel' : '')}
         >
-          <button className="grow" onClick={() => select(f)}>
-            {icon('file')}
+          <button className="grow" aria-label={f.file} onClick={() => select(f)}>
+            {icon(group ? 'file' : 'file-code')}
             <span
               className="grow"
               onMouseEnter={(e) =>
                 clippedTitle(e.currentTarget, f.file, f.old ? f.old + ' → ' + f.file : undefined)
               }
             >
-              {f.file}
+              {group ? f.file : f.file.split('/').pop()}
+              {!group && f.file.includes('/') && (
+                <small className="gpath"> {f.file.slice(0, f.file.lastIndexOf('/'))}</small>
+              )}
             </span>
           </button>
           {group ? (

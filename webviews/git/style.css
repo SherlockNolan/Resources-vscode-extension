@@ -463,18 +463,6 @@ body:not(.vscode-high-contrast, .vscode-high-contrast-light) .gsectionBody butto
 .git .gbar code {
   background: none;
 }
-.gdetails {
-  padding: 6px 8px;
-  overflow-wrap: anywhere;
-  background: var(--gitsoft);
-}
-.gdetails summary {
-  display: list-item;
-  cursor: pointer;
-}
-.gdetails p {
-  white-space: pre-wrap;
-}
 .gcommit {
   padding: 8px;
   gap: 8px;
@@ -573,8 +561,7 @@ body:not(.vscode-high-contrast, .vscode-high-contrast-light) .gsectionBody butto
   }
 }
 .git .gpick {
-  background: var(--gitactive);
-  color: var(--vscode-list-activeSelectionForeground, white);
+  box-shadow: inset 3px 0 var(--accent);
 }
 .gmenu,
 .gmodal {

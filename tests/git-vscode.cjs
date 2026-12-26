@@ -72,6 +72,15 @@ exports.run = async () => {
       return [original.trim(), modified.trim()]
     }
     const rootCommit = await r.detail(r.state.head)
+    const entries = await r.tree(rootCommit.hash)
+    assert.ok(entries.some((e) => e.type === 'blob' && e.name === 'sample.txt'))
+    assert.equal((await r.blob(rootCommit.hash, 'sample.txt')).trim(), 'first')
+    const preferences = v.workspace.getConfiguration('personalResources.git')
+    assert.equal(preferences.get('commitDetailsPosition'), 'bottom')
+    await preferences.update('commitDetailsPosition', 'right', v.ConfigurationTarget.Global)
+    assert.equal(v.workspace.getConfiguration('personalResources.git').get('commitDetailsPosition'), 'right')
+    await preferences.update('commitDetailsPosition', undefined, v.ConfigurationTarget.Global)
+    await report('Commit snapshots read the historical blob and the details position can be switched')
     assert.deepEqual(await preview(rootCommit.files[0], rootCommit.hash, rootCommit.base), ['', 'first'])
     await command('stage', row)
     assert.equal(r.state.files[0].area, 'index')

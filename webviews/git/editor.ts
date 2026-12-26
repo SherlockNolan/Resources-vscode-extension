@@ -87,6 +87,33 @@ function language(file: string) {
   )
 }
 
+export function snapshot(root: HTMLElement, file: string, content: string) {
+  const model = editor.createModel(content, language(file))
+  const preview = editor.create(root, {
+    ...theme(),
+    theme: 'resources-git',
+    model,
+    automaticLayout: true,
+    readOnly: true,
+    domReadOnly: true,
+    autoDetectHighContrast: false,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    glyphMargin: false,
+    links: false,
+    stickyScroll: { enabled: false },
+    padding: { top: 6, bottom: 6 },
+  })
+  const observer = new MutationObserver(() => preview.updateOptions(theme()))
+  observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-vscode-theme-id'] })
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+  return () => {
+    observer.disconnect()
+    preview.dispose()
+    model.dispose()
+  }
+}
+
 export function create(root: HTMLElement, side: boolean) {
   const diff = editor.createDiffEditor(root, {
     ...theme(),

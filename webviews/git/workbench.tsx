@@ -1,10 +1,18 @@
 import { tr, displayLanguage } from '../../src/i18n'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { send, Button, icon, useMessages } from '../common'
-import { graph, type Ref, type Commit, type State, type Step, type FileChange } from '../../src/git/model'
+import {
+  graph,
+  type Ref,
+  type Commit,
+  type State,
+  type Step,
+  type DetailsPosition,
+} from '../../src/git/model'
 import { remember, Split, ErrorBar, clippedTitle } from './parts'
-import { act, request, FileList, Diff, Workspace } from './diff'
+import { act, request, Workspace } from './diff'
 import { navigationLayout } from '../../src/git/navigation'
+import { Inspector, type DetailTab } from './inspector'
 import { GitNavigation } from './navigation'
 const actions: Record<string, string[][]> = {
   branch: [
@@ -52,19 +60,9 @@ const palette = [
   'var(--vscode-scmGraph-foreground3, #994f00)',
   'var(--vscode-scmGraph-foreground5, #b66dff)',
 ]
-type Detail = {
-  hash: string
-  parents: string[]
-  base: string
-  body: string
-  author: string
-  date: string
-  files: FileChange[]
-}
 type Scope = { filter: string; query: string; file: string; label?: string; kind?: Ref['type'] }
 const empty: Scope = { filter: '', query: '', file: '' }
 type Menu = { x: number; y: number; kind: string; ref?: string; hash: string }
-const rowHeight = 27
 // One overlay across the visible rows keeps curves continuous across row
 // boundaries. The list still owns selection, scrolling and hit testing.
 function CommitGraph({
@@ -75,6 +73,7 @@ function CommitGraph({
   end,
   width,
   columns,
+  rowHeight,
 }: {
   lanes: ReturnType<typeof graph>
   rows: Commit[]
@@ -83,6 +82,7 @@ function CommitGraph({
   end: number
   width: number
   columns: number
+  rowHeight: number
 }) {
   const pitch = Math.min(16, (width - 30) / Math.max(1, columns - 1))
   const x = (n: number) => 15 + Math.round(n * pitch)
@@ -91,7 +91,7 @@ function CommitGraph({
     curves: React.ReactNode[] = []
   const nodes = visible.map((lane, i) => {
     const c = rows[from + i],
-      y = i * rowHeight + 13
+      y = i * rowHeight + Math.floor(rowHeight / 2)
     const cx = x(lane.index),
       color = palette[lane.color]
     const merge = c.parents.length > 1,
@@ -104,7 +104,7 @@ function CommitGraph({
       if (left === right) {
         straight.push(<path key={key} d={`M${left} ${start}V${y}`} stroke={palette[edge.color]} />)
       } else {
-        const d = `M${left} ${start}C${left} ${start + 15} ${right} ${y - 15} ${right} ${y}`
+        const d = `M${left} ${start}C${left} ${start + rowHeight * 0.55} ${right} ${y - rowHeight * 0.55} ${right} ${y}`
         curves.push(
           <g key={key}>
             {Math.abs(edge.from - edge.to) > 1 && (
@@ -150,7 +150,21 @@ function History({
   context,
   compare,
   setCompare,
+  selection,
+  select,
+  position,
+  tab,
+  setTab,
+  expanded,
+  maximize,
 }: {
+  selection: string
+  select: (hash: string) => void
+  position: DetailsPosition
+  tab: DetailTab
+  setTab: (value: DetailTab) => void
+  expanded: boolean
+  maximize: () => void
   scope: Scope
   state: State
   context: (e: React.MouseEvent, x: Ref) => void
@@ -160,20 +174,19 @@ function History({
   const [rows, setRows] = useState<Commit[]>([]),
     [more, next] = useState(true),
     [pos, scroll] = useState(0)
-  const [selection, select] = useState<Commit>(),
-    [base, parent] = useState(''),
-    [detail, show] = useState<Detail>(),
-    [f, choose] = useState<FileChange>()
+  const [wide, setWide] = useState(false)
+  const mode = useState(false)
+  const right = position === 'right' && wide
+  const rowHeight = right ? 44 : 27
   const [count, size] = useState(35),
     list = useRef<HTMLDivElement>(null)
   const pending = useRef(0),
-    details = useRef(0),
     append = useRef(false)
   const [maxWidth, setMaxWidth] = useState(220)
   const paged = more && !scope.query && !scope.file
   const lanes = useMemo(() => graph(rows, state.head, paged, palette.length), [rows, state.head, paged])
   const columns = Math.max(1, ...lanes.slice(Math.max(0, pos - 8), pos + count + 10).map((l) => l.width))
-  const width = Math.min(maxWidth, Math.max(76, (columns - 1) * 16 + 30))
+  const width = Math.min(maxWidth, Math.max(right ? 49 : 76, (columns - 1) * 16 + 30))
   const refs = useMemo(() => {
     const map = new Map<string, Ref[]>()
     for (const x of state.refs)
@@ -190,11 +203,7 @@ function History({
     sig = state.head + state.refs.map((x) => x.oid).join()
   useEffect(() => {
     setRows([])
-    select(undefined)
-    details.current = 0
-    parent('')
-    show(undefined)
-    choose(undefined)
+    select('')
     scroll(0)
     if (list.current) list.current.scrollTop = 0
     load(0)
@@ -202,30 +211,32 @@ function History({
   useEffect(() => {
     const el = list.current
     if (!el) return
+    const container = el.closest('.gsplit')!
     const observe = new ResizeObserver(() => {
+      if (!expanded) setWide(container.clientWidth >= 680)
+      if (!el.clientHeight) return
       size(Math.ceil(el.clientHeight / rowHeight) + 6)
       setMaxWidth(el.clientWidth <= 470 ? 90 : 220)
     })
     observe.observe(el)
+    observe.observe(container)
     return () => observe.disconnect()
-  }, [])
+  }, [rowHeight, expanded])
   useEffect(() => {
-    // A refreshed list can select the same SHA after the previous details were cleared.
-    if (selection) {
-      send('detail', { hash: selection.oid, base: base || compare, request: (details.current = request()) })
-    }
-  }, [selection, base, compare])
+    const el = list.current
+    if (!el || expanded) return
+    const top = rows.findIndex((c) => c.oid === selection) * rowHeight
+    if (top >= 0 && (top < el.scrollTop || top + rowHeight > el.scrollTop + el.clientHeight))
+      el.scrollTop = Math.max(0, top - el.clientHeight / 2)
+  }, [rowHeight, expanded])
   useMessages((m) => {
     if (m.request === pending.current) {
       pending.current = 0
       if (m.type === 'history') {
         setRows((old) => (append.current ? [...old, ...m.rows] : m.rows))
         next(m.rows.length === 160)
-        if (!append.current) select(m.rows[0])
+        if (!append.current) select(m.rows[0]?.oid || '')
       }
-    } else if (m.request === details.current && m.type === 'detail') {
-      show(m.detail)
-      choose(m.detail.files[0])
     }
   }, false)
   function pick(commit: Commit, e?: React.MouseEvent) {
@@ -233,15 +244,14 @@ function History({
       setCompare(commit.oid)
       return
     }
-    select(commit)
-    parent('')
+    select(commit.oid)
   }
   const from = Math.max(0, pos - 5),
     end = Math.min(rows.length, pos + count)
   const col = { '--graph-width': width + 'px' } as React.CSSProperties
   return (
-    <Split vertical start={0.53} id="timeline">
-      <div className="gcol gtimeline">
+    <Split vertical={!right} start={right ? 0.45 : 0.48} id={right ? 'timelineRight' : 'timeline'}>
+      <div className={'gcol gtimeline' + (right ? ' gcompact' : '')}>
         <div className="growHead" style={col}>
           <span>{tr('Graph')}</span>
           <span>{tr('Message')}</span>
@@ -268,9 +278,10 @@ function History({
                 <button
                   key={c.oid}
                   className={
-                    'gcommitRow ' + (selection?.oid === c.oid ? 'gsel' : compare === c.oid ? 'gpick' : '')
+                    'gcommitRow ' +
+                    ((selection === c.oid ? 'gsel ' : '') + (compare === c.oid ? 'gpick' : ''))
                   }
-                  style={{ ...col, top: i * rowHeight }}
+                  style={{ ...col, top: i * rowHeight, height: rowHeight }}
                   aria-description={tr('Ctrl+click to set the comparison base')}
                   onClick={(e) => pick(c, e)}
                   onContextMenu={(e) => context(e, { type: 'log', name: '', oid: c.oid })}
@@ -281,23 +292,37 @@ function History({
                     onMouseEnter={(e) => clippedTitle(e.currentTarget, c.subject)}
                     style={{ '--ref-color': palette[l.color] } as React.CSSProperties}
                   >
-                    {c.oid === state.head && (
-                      <em className="gheadRef" title="">
-                        HEAD
-                      </em>
+                    {right ? (
+                      <>
+                        <span>{c.subject}</span>
+                        <small>
+                          {compare === c.oid && <em className="gbaseMark">{tr('BASE')}</em>}
+                          {c.oid.slice(0, 8)} · {stamp.toTimeString().slice(0, 5)} ·{' '}
+                          {refs.get(c.oid)?.[0]?.name || c.author}
+                        </small>
+                      </>
+                    ) : (
+                      <>
+                        {compare === c.oid && <em className="gbaseMark">{tr('BASE')}</em>}
+                        {c.oid === state.head && (
+                          <em className="gheadRef" title="">
+                            HEAD
+                          </em>
+                        )}
+                        {refs.get(c.oid)?.map((x) => (
+                          <em
+                            key={x.type + x.name}
+                            className={x.type}
+                            onMouseEnter={(e) => clippedTitle(e.currentTarget, x.name)}
+                          >
+                            {x.type === 'remote' && icon('cloud')}
+                            {x.type === 'tag' && icon('tag')}
+                            {x.name}
+                          </em>
+                        ))}
+                        {c.subject}
+                      </>
                     )}
-                    {refs.get(c.oid)?.map((x) => (
-                      <em
-                        key={x.type + x.name}
-                        className={x.type}
-                        onMouseEnter={(e) => clippedTitle(e.currentTarget, x.name)}
-                      >
-                        {x.type === 'remote' && icon('cloud')}
-                        {x.type === 'tag' && icon('tag')}
-                        {x.name}
-                      </em>
-                    ))}
-                    {c.subject}
                   </span>
                   <span>{c.author}</span>
                   <span>
@@ -315,6 +340,7 @@ function History({
               end={end}
               width={width}
               columns={columns}
+              rowHeight={rowHeight}
             />
           </div>
           {more && rows.length > 0 && <button onClick={() => load(rows.length)}>{tr('Load More')}</button>}
@@ -326,56 +352,23 @@ function History({
           )}
         </div>
       </div>
-      <div className="gcol">
-        {detail && (
-          <>
-            <div className="gbar gflow">
-              <code>{detail.hash.slice(0, 8)}</code>
-              <b className="grow" title={detail.body + '\n' + detail.author + '\n' + detail.date}>
-                {detail.body.split('\n')[0]}
-              </b>
-              {detail.parents.length > 1 && (
-                <select
-                  value={detail.base}
-                  onChange={(e) => {
-                    setCompare('')
-                    parent(e.target.value)
-                  }}
-                >
-                  {detail.parents.map((p, i) => (
-                    <option key={p} value={p}>
-                      {tr('Parent {0}', i + 1)} · {p.slice(0, 7)}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button onClick={() => setCompare(compare ? '' : detail.hash)}>
-                {icon('git-compare')}
-                {compare ? tr('Clear Comparison · {0}', compare.slice(0, 8)) : tr('Set Comparison Base')}
-              </button>
-              <button
-                title={tr('Commit Actions')}
-                onClick={(e) => context(e, { type: 'log', name: '', oid: detail.hash })}
-              >
-                {icon('ellipsis')}
-              </button>
-            </div>
-            <Split id="changedFiles" start={0.26} min={135}>
-              <div className="gscroll">
-                <details className="gdetails">
-                  <summary>{detail.author}</summary>
-                  <small>{detail.date}</small>
-                  <p>{detail.body}</p>
-                  <code>{detail.hash}</code>
-                </details>
-                <div className="gbar">{tr('Changed Files ({0})', detail.files.length)}</div>
-                <FileList items={detail.files} select={choose} chosen={f} />
-              </div>
-              <Diff change={f} hash={detail.hash} base={detail.base} clear={() => choose(undefined)} />
-            </Split>
-          </>
-        )}
-      </div>
+      {!!rows.length && selection && (
+        <Inspector
+          key={selection}
+          mode={mode}
+          hash={selection}
+          repo={state.path.split(/[\\/]/).pop() || state.path}
+          refs={refs.get(selection) || []}
+          compare={compare}
+          clear={() => setCompare('')}
+          tab={tab}
+          setTab={setTab}
+          expanded={expanded}
+          maximize={maximize}
+          right={right && !expanded}
+          actions={(e) => context(e, { type: 'log', name: '', oid: selection })}
+        />
+      )}
     </Split>
   )
 }
@@ -442,14 +435,25 @@ export function Workbench() {
     [scope, filter] = useState<Scope>(empty),
     [query, search] = useState('')
   const [menu, popup] = useState<Menu>(),
-    [compare, setCompare] = useState(''),
+    [compare, pin] = useState(''),
+    [selection, select] = useState(''),
+    [tab, setTab] = useState<DetailTab>('Changes'),
+    [position, setPosition] = useState<DetailsPosition>('bottom'),
+    [expanded, expand] = useState(false),
     [plan, rebase] = useState<{ base: string; steps: Step[] }>()
   const [nav, setNav] = useState(() => navigationLayout())
+  function setCompare(hash: string) {
+    pin(hash)
+    if (hash) {
+      setTab('Changes')
+      expand(false)
+    }
+  }
   function go(s: Scope) {
     filter(s)
     search(s.query)
     working(false)
-    setCompare('')
+    expand(false)
   }
   useMessages((m) => {
     if (m.type === 'error') error(m.message)
@@ -463,6 +467,7 @@ export function Workbench() {
     }
     if (m.type === 'menu') act('menu')
     if (m.type === 'filterFile') go({ ...empty, file: m.file })
+    if (m.type === 'commitDetailsPosition') setPosition(m.position === 'right' ? 'right' : 'bottom')
     if (m.type === 'gitNavigation') setNav(navigationLayout(m.layout))
     if (m.type === 'rebase') rebase(m)
     if (m.type === 'rebased') rebase(undefined)
@@ -502,7 +507,7 @@ export function Workbench() {
   }
   return (
     <div
-      className="git gcol"
+      className={'git gcol' + (expanded && !work && selection ? ' gexpanded' : '')}
       onKeyDown={(e) => {
         if (e.key === 'Escape') popup(undefined)
       }}
@@ -524,7 +529,34 @@ export function Workbench() {
             click={() => act(s.toLowerCase())}
           />
         ))}
-        <span className="grow" />
+        {!work && (
+          <>
+            <span className="toolSeparator" aria-hidden="true" />
+            {compare ? (
+              <button
+                className="tool gbaseActive"
+                title={tr('Clear Comparison · {0}', compare.slice(0, 8))}
+                onClick={() => setCompare('')}
+              >
+                {icon('git-compare')}
+                <span>{tr('Base')}</span>
+                <code>{compare.slice(0, 8)}</code>
+                {icon('close')}
+              </button>
+            ) : (
+              <Button
+                name="git-compare"
+                title={tr('Set Comparison Base')}
+                label={tr('Set Comparison Base')}
+                disabled={!selection}
+                click={() => setCompare(selection)}
+              />
+            )}
+          </>
+        )}
+        <span className="grow gproject">
+          {icon('repo')} {state.path.split(/[\\/]/).pop()} · {state.host || tr('Local')}
+        </span>
         <Button
           name="account"
           title={[tr('Accounts and Access'), state.account].filter(Boolean).join(' · ')}
@@ -548,7 +580,21 @@ export function Workbench() {
         <Button name="refresh" title={tr('Refresh')} click={() => send('refresh')} />
         <Button name="terminal" title={tr('Open Terminal')} click={() => act('terminal')} />
         <Button name="pulse" title={tr('Git Activity')} click={() => act('activities')} />
-        <Button name="ellipsis" title={tr('More Git Actions')} click={() => act('menu')} />
+        <button
+          className="tool"
+          title={tr('More Git Actions')}
+          aria-expanded={menu?.kind === 'layout'}
+          onClick={(e) => {
+            e.stopPropagation()
+            popup(
+              menu?.kind === 'layout'
+                ? undefined
+                : { kind: 'layout', hash: '', x: 0, y: e.currentTarget.getBoundingClientRect().bottom + 3 },
+            )
+          }}
+        >
+          {icon('ellipsis')}
+        </button>
       </div>
       {errorBar}
       {state.operation && (
@@ -568,7 +614,10 @@ export function Workbench() {
             send('gitNavigation', { layout })
           }}
           work={work}
-          onWork={() => working(true)}
+          onWork={() => {
+            expand(false)
+            working(true)
+          }}
           onAll={() => go(empty)}
           all={!work && !scope.filter}
           selected={work ? undefined : scope.label}
@@ -593,6 +642,13 @@ export function Workbench() {
             <History
               scope={scope}
               state={state}
+              selection={selection}
+              select={select}
+              position={position}
+              tab={tab}
+              setTab={setTab}
+              expanded={expanded}
+              maximize={() => expand(!expanded)}
               compare={compare}
               setCompare={setCompare}
               context={context}
@@ -600,27 +656,48 @@ export function Workbench() {
           </>
         )}
       </Split>
-      {menu && (
-        <div className="gmenu" style={{ top: menu.y, left: menu.x }}>
-          {menu.hash && (
+      {menu?.kind === 'layout' ? (
+        <div className="gmenu gposition" style={{ top: menu.y, right: 8 }}>
+          <div>{tr('Commit Details Position')}</div>
+          {(['bottom', 'right'] as const).map((p) => (
             <button
-              onClick={() => {
-                working(false)
-                setCompare(menu.hash)
-              }}
+              key={p}
+              aria-pressed={p === position}
+              onClick={() => send('commitDetailsPosition', { position: p })}
             >
-              {tr('Set Comparison Base')}
-            </button>
-          )}
-          {(actions[menu.kind] || []).map(([id, label]) => (
-            <button key={id} onClick={() => act(id, { ref: menu.ref, hash: menu.hash })}>
-              {tr(label)}
+              {icon(p === 'bottom' ? 'layout-panel' : 'layout-sidebar-right')}
+              <span className="grow">{p === 'bottom' ? tr('Bottom') : tr('Right')}</span>
+              {p === position && icon('check')}
             </button>
           ))}
-          {menu.hash && (
-            <button onClick={() => send('copyHash', { hash: menu.hash })}>{tr('Copy Commit ID')}</button>
-          )}
+          <button onClick={() => act('menu')}>
+            {icon('ellipsis')}
+            {tr('More Git Actions')}
+          </button>
         </div>
+      ) : (
+        menu && (
+          <div className="gmenu" style={{ top: menu.y, left: menu.x }}>
+            {menu.hash && (
+              <button
+                onClick={() => {
+                  working(false)
+                  setCompare(menu.hash)
+                }}
+              >
+                {tr('Set Comparison Base')}
+              </button>
+            )}
+            {(actions[menu.kind] || []).map(([id, label]) => (
+              <button key={id} onClick={() => act(id, { ref: menu.ref, hash: menu.hash })}>
+                {tr(label)}
+              </button>
+            ))}
+            {menu.hash && (
+              <button onClick={() => send('copyHash', { hash: menu.hash })}>{tr('Copy Commit ID')}</button>
+            )}
+          </div>
+        )
       )}
       {plan && <Rebase {...plan} close={() => rebase(undefined)} />}
     </div>

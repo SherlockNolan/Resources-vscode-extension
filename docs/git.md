@@ -28,8 +28,11 @@ Open **Navigation Options** next to **Working Tree Changes** to show hidden sect
 
 1. Choose **All Commits** or click a branch to filter the history. Double-clicking a local branch switches branches.
 2. Search by commit message, abbreviated SHA, or author, such as `author:Lin`.
-3. Select a commit and then a file under **Changed Files**. The read-only diff appears beside the file list. Choose **Inline** or **Side by Side** and use the arrows to visit changes. The pencil opens the working file in an editor.
-4. To compare two commits, `Ctrl+click` the starting commit, then select the other commit. To inspect a merge against a particular parent, use the parent selector.
+3. Select a commit. **Commit** shows its message, author, parents, references and files. **Changes** opens the read-only diff. Choose **Inline** or **Side by Side** and use the arrows to visit changes. The pencil opens the working file in an editor.
+4. To compare two commits, select the starting commit and click **Set Comparison Base** next to **Stash**, or `Ctrl+click` the starting commit. Select the other commit. **Changes** shows the range from the marked base to the selected revision. Clear the base with **×** to return to the parent diff. For a merge, use the parent selector to compare against a specific parent.
+5. **File Tree** shows the selected revision, including unchanged files. Expand folders on demand and select a file to preview it without checking it out. **View in File Tree** and **View Changes** follow the same file across tabs when available. The comparison base only affects **Changes**.
+
+The inspector opens below history. Choose **… → Commit Details Position → Right** for a vertical history list with details beside it. This updates `personalResources.git.commitDetailsPosition` in VS Code Settings. Narrow groups temporarily place details below history. Each layout remembers its divider positions. Use the expand icon on the tab strip to focus on details and the restore icon to return.
 
 The outer ring marks **HEAD**. Hollow circles mark merges. Each branch label follows the color of its line. Branches that point at the same commit share a color. Green `+` counts inserted lines and red `−` counts deleted lines.
 

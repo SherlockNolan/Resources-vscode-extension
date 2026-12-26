@@ -245,6 +245,40 @@ test('empty, binary and renamed files, commits, branches and staged/unstaged par
   assert.match(await repo.diff(detail.files[1], detail.hash, detail.base), /rename/)
   await assert.rejects(repo.blob(detail.hash, 'binary'), /binary/i)
 })
+test('read-only snapshots enumerate one directory at a time and compare arbitrary revisions', async (t) => {
+  const { repo, git, root } = await fixture(t)
+  const dir = 'nested [one] 文件'
+  const sub = dir + '/part'
+  const file = sub + '/space name.ts'
+  await fs.mkdir(path.join(root, sub), { recursive: true })
+  await fs.writeFile(path.join(root, file), 'snapshot\n')
+  git('add', '.')
+  git('commit', '-qm', 'nested')
+  const first = git('rev-parse', 'HEAD')
+  await fs.writeFile(path.join(root, file), 'changed\n')
+  git('add', '.')
+  git('commit', '-qm', 'change')
+  git('rm', '-q', file)
+  git('commit', '-qm', 'delete')
+  const last = git('rev-parse', 'HEAD')
+  const entries = await repo.tree(first)
+  assert.deepEqual(
+    entries.map((e) => [e.type, e.name]),
+    [['tree', dir]],
+  )
+  assert.equal((await repo.tree(first, dir))[0].name, 'part')
+  const blob = (await repo.tree(first, sub))[0]
+  assert.equal(blob.type, 'blob')
+  assert.equal(blob.oid, git('rev-parse', first + ':' + file))
+  assert.equal(await repo.blob(first, file), 'snapshot\n')
+  assert.deepEqual(await repo.tree(last), [])
+  assert.equal((await repo.changedFiles(last, first))[0].kind, 'D')
+  assert.equal((await repo.changedFiles(first, last))[0].kind, 'A')
+  await assert.rejects(repo.tree('--all'), /Invalid/)
+  await assert.rejects(repo.tree(first, '../outside'), /Invalid/)
+  assert.equal(git('rev-parse', 'HEAD'), last)
+  assert.equal(git('status', '--porcelain'), '')
+})
 test('conflict stages, merge graph, linked worktree, stash, reword, squash, reset', async (t) => {
   const { repo, git, file, write, root, runner } = await fixture(t)
   const commit = async (value) => {
@@ -424,6 +458,15 @@ test(
     assert.equal(all[0].toString(), 'remote\n')
     assert.equal(all[1].toString(), 'remote\n')
     assert.deepEqual([...new Set(commands.map((x) => x[0]))].sort(), ['build', 'lab'])
+    const revision = git('rev-parse', 'HEAD')
+    await Promise.all(
+      ['lab', 'build'].map(async (h) => {
+        const repo = new Repository(loc(h), loc(h), loc(h), runner)
+        const entries = await repo.tree(revision)
+        assert.equal(entries[0].name, file)
+        assert.equal(await repo.blob(revision, entries[0].name), 'remote\n')
+      }),
+    )
     const blob = Buffer.from('zero\0binary\n')
     const hash = await run('lab', ['hash-object', '-w', '--stdin'], { input: blob.toString() })
     assert.deepEqual(await run('lab', ['cat-file', 'blob', hash.toString().trim()]), blob)
