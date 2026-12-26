@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.15.2
+
+- Resources 扩展图标与 README 海报中的图标底色统一为 `#3C79D4`。
+
 ## 0.15.1
 
 - 主插件和 Remote Helper 使用 Marketplace 发布者 `SherlockNolan`。从 `personal.resources` 切换时，请先禁用旧扩展。原有 `personalResources.*` 设置继续生效，扩展私有数据不会自动迁移。

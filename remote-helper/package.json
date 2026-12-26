@@ -3,7 +3,7 @@
   "publisher": "SherlockNolan",
   "displayName": "Resources Remote Helper",
   "description": "Monitor and Git for the active Resources Remote-SSH workspace.",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "private": true,
   "files": ["dist"],
   "license": "SEE LICENSE IN dist/LICENSE",

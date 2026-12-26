@@ -7,7 +7,7 @@
 
 **Manage files, Git repositories, compute, and SSH tunnels across machines in one VS Code window.**
 
-[![Project version](https://img.shields.io/badge/version-v0.15.1-2f80ed)](CHANGELOG.md#0151)
+[![Project version](https://img.shields.io/badge/version-v0.15.2-2f80ed)](CHANGELOG.md#0152)
 [![Install from VSIX](https://img.shields.io/badge/install-VSIX-2ea44f)](docs/getting-started.md#install-and-try-a-local-folder)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20Linux-0078D4)](#platform-support)
 [![Resources Noncommercial License](https://img.shields.io/badge/license-Resources%20Noncommercial-A42E2B)](LICENSE)
