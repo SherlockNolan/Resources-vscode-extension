@@ -48,6 +48,57 @@ async function fixture(t) {
   const repo = await Repository.open(runner, { host: '', path: root })
   return { repo, root, file, runner, write, git }
 }
+test('graph keeps independent tips separate until the common parent and colours tracks, not slots', () => {
+  const rows = [
+    { oid: 'd0eceae', parents: ['aa882fe'] },
+    { oid: '412667f', parents: ['aa882fe'] },
+    { oid: 'aa882fe', parents: ['648dc34', '4a70743'] },
+    { oid: '4a70743', parents: ['9b810c5'] },
+    { oid: '9b810c5', parents: ['c356fad'] },
+    { oid: '648dc34', parents: ['455652f'] },
+    { oid: '455652f', parents: ['5ba3d8b', 'c356fad'] },
+    { oid: 'c356fad', parents: ['base'] },
+    { oid: '5ba3d8b', parents: ['base'] },
+    { oid: 'base', parents: [] },
+  ]
+  const layout = graph(rows, 'd0eceae')
+  const [head, tip, fork, branch] = layout
+  assert.deepEqual(head.edges, [])
+  assert.equal(tip.index, 1)
+  assert.deepEqual(tip.edges, [{ from: 0, to: 0, color: head.color }])
+  assert.deepEqual(fork.edges, [
+    { from: 0, to: 0, color: head.color },
+    { from: 1, to: 0, color: tip.color },
+  ])
+  assert.equal(branch.index, tip.index)
+  assert.notEqual(branch.color, tip.color)
+  for (const i of [0, 2, 5, 6, 8, 9]) {
+    assert.equal(layout[i].index, 0)
+    assert.equal(layout[i].color, head.color)
+  }
+  for (const i of [3, 4, 5, 6, 7, 8, 9]) {
+    for (const edge of layout[i].edges) {
+      assert.equal(edge.color, edge.from || edge.to ? branch.color : head.color)
+    }
+  }
+  // Loading a subsequent page cannot change a track already on the screen.
+  assert.deepEqual(graph(rows.slice(0, 6), 'd0eceae', true), layout.slice(0, 6))
+})
+test('graph reserves the HEAD track and skips absent parents in filtered history', () => {
+  const rows = [
+    { oid: 'other', parents: ['base'] },
+    { oid: 'head', parents: ['base'] },
+    { oid: 'base', parents: [] },
+  ]
+  const [other, head, base] = graph(rows, 'head')
+  assert.equal(other.index, 1)
+  assert.equal(head.index, 0)
+  assert.equal(base.index, 0)
+  assert.equal(base.color, head.color)
+  assert.deepEqual(head.edges, [{ from: 1, to: 1, color: other.color }])
+  const filtered = graph(rows.slice(0, 2))
+  assert.ok(filtered.every((r) => r.edges.length === 0 && r.width === 1))
+})
 test('native multi-select retains old/new line numbers and patch indices across hunks', () => {
   const text = [
     '@@ -1,2 +1,3 @@',
