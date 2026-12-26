@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- README 首屏改用「Work locally. Run remotely.」海报。README 和用户指南新增 Light Modern 实例图，演示跨服务器文件管理、GPU 进程与选卡、同端口转发和 Git 历史对比。
+- README 首屏采用新标语「资源无处不在，管理尽在一处。」海报展示了在同一窗口管理本机 Git 仓库、远程文件和 GPU 的场景。
+- README 和用户指南新增 Light Modern 实例图，演示跨服务器文件管理、GPU 进程与选卡、同端口转发和 Git 历史对比。
 
 ## 0.15.0
 
