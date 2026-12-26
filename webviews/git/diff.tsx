@@ -65,7 +65,7 @@ export function Diff({
   }, [side])
   if (!f)
     return (
-      <div className="center">
+      <div className="resourcesEmptyState">
         {icon('diff')}
         {tr('Select a file to view its diff')}
       </div>
@@ -174,7 +174,7 @@ export function Diff({
       {visible ? (
         <div ref={root} className="gdiffEditor" />
       ) : (
-        <div className="center gdiffEmpty">
+        <div className="resourcesEmptyState gdiffEmpty">
           {data?.error || (data ? tr('No text changes') : tr('Loading…'))}
         </div>
       )}
@@ -283,7 +283,7 @@ export function Workspace({ state, drafted }: { state: State; drafted: (s: strin
               />
             )
           })}
-          {!state.files.length && <div className="center">{tr('Working tree clean')}</div>}
+          {!state.files.length && <div className="resourcesEmptyState">{tr('Working tree clean')}</div>}
         </div>
         <div className="gcol gcommit">
           <textarea

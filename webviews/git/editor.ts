@@ -106,7 +106,6 @@ export function create(root: HTMLElement, side: boolean) {
     hideUnchangedRegions: { enabled: true, contextLineCount: 3, minimumLineCount: 5 },
     minimap: { enabled: false },
     scrollBeyondLastLine: false,
-    lineNumbersMinChars: 3,
     glyphMargin: false,
     folding: false,
     renderLineHighlight: 'none',
@@ -132,6 +131,9 @@ export function create(root: HTMLElement, side: boolean) {
         original: editor.createModel(original, language(old || file)),
         modified: editor.createModel(modified, language(file)),
       }
+      // Leave a digit of space between the two inline line numbers even far down a folded file.
+      const lines = Math.max(current.original.getLineCount(), current.modified.getLineCount())
+      diff.updateOptions({ lineNumbersMinChars: Math.max(3, String(lines).length + 1) })
       diff.setModel(current)
       void diff.revealFirstDiff()
     },

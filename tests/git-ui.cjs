@@ -85,6 +85,22 @@ const detail = {
   parents: [sha(1)],
   files: files.map((f) => ({ ...f, area: 'history' })),
 }
+async function checkFoldedDiff(viewer) {
+  const modified = viewer.locator('.editor.modified')
+  const bars = modified.locator('.diff-hidden-lines .center')
+  const first = bars.filter({ hasText: '299' })
+  await first.waitFor()
+  await bars.nth(1).waitFor()
+  const change = await modified.locator('.view-line').filter({ hasText: 'autocast' }).boundingBox()
+  const above = await first.boundingBox()
+  const below = await bars.nth(1).boundingBox()
+  assert.ok(above.height <= 32 && below.height <= 32, 'Collapsed regions fit on a single row')
+  assert.ok(
+    above.y + above.height <= change.y && change.y + change.height <= below.y,
+    'Both fold controls leave the changed code visible',
+  )
+  return first
+}
 async function checkSnap(page, id) {
   const area = page.locator('[data-split="' + id + '"]')
   const handle = area.locator(':scope > .gdivider')
@@ -168,8 +184,11 @@ async function main() {
                 if (m.type === 'history') window.postMessage({ ...m, rows }, '*')
                 if (m.type === 'detail') window.postMessage({ ...m, detail }, '*')
                 if (m.type === 'diff') {
+                  const large = m.change.file === 'data.py'
                   const original =
-                    'def train(model, data):\n    model.train()\n    outputs = model(data)\n    return outputs\n'
+                    (large ? '# before\n'.repeat(300) : '') +
+                    'def train(model, data):\n    model.train()\n    outputs = model(data)\n    return outputs\n' +
+                    (large ? '# after\n'.repeat(420) : '')
                   const modified = original.replace(
                     '    outputs',
                     '    with torch.autocast("cuda"):\n        outputs',
@@ -216,9 +235,15 @@ async function main() {
           assert.equal((await requests()).at(-1).base, detail.base)
           await viewer.locator('.view-lines').first().waitFor()
           assert.equal(await viewer.count(), 1)
+          await checkFoldedDiff(viewer)
           await snap('git-embedded-split')
           await page.getByRole('button', { name: ui('Inline', '行内'), exact: true }).click()
+          await page.locator('.gdiffEditor .monaco-diff-editor:not(.side-by-side)').waitFor()
           await viewer.locator('.line-insert,.char-insert').first().waitFor()
+          const firstFold = await checkFoldedDiff(viewer)
+          await firstFold.locator('.default-control').click()
+          await firstFold.waitFor({ state: 'detached' })
+          assert.equal(await viewer.locator('.editor.modified .diff-hidden-lines').count(), 1)
           await send({ type: 'state', state })
           assert.equal(
             (await requests()).some((x) => x.type === 'native'),

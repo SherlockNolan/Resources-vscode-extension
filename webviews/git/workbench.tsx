@@ -321,7 +321,7 @@ function History({
           </div>
           {more && rows.length > 0 && <button onClick={() => load(rows.length)}>{tr('Load More')}</button>}
           {!rows.length && (
-            <div className="center">
+            <div className="resourcesEmptyState">
               {icon('git-commit')}
               {state.head ? tr('No matching commits') : tr('No commits yet')}
             </div>
@@ -481,7 +481,7 @@ export function Workbench() {
   const errorBar = <ErrorBar error={err} clear={() => error('')} />
   if (offline || !state)
     return (
-      <div className="git center">
+      <div className="git resourcesEmptyState">
         {errorBar}
         {offline ? (
           <>

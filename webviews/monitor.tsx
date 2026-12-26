@@ -390,7 +390,7 @@ export function Monitor() {
         </details>
       )}
       {!p || !model || !current.monitoring ? (
-        <div className="center">
+        <div className="resourcesEmptyState">
           {current.monitoring ? (
             current.paused ? (
               tr('Paused')

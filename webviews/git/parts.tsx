@@ -269,7 +269,7 @@ export function Activities() {
                 <small>{x.status === 'In Queue' ? tr(x.status) : duration(x)}</small>
               </button>
             ))}
-            {!rows.length && <div className="center">{tr('No Activities')}</div>}
+            {!rows.length && <div className="resourcesEmptyState">{tr('No Activities')}</div>}
           </div>
         </div>
         {t ? (
@@ -347,7 +347,7 @@ export function Activities() {
             </pre>
           </div>
         ) : (
-          <div className="center">
+          <div className="resourcesEmptyState">
             {icon('git-branch')} {tr('No Selected Activity')}
           </div>
         )}

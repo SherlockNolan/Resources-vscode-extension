@@ -373,7 +373,7 @@ export function Browser() {
   )
   if (!page || !folder || offline)
     return (
-      <div className="center">
+      <div className="resourcesEmptyState">
         {hostMenu}
         {error || (busy && tr('Reading folder…'))}
         {busy && !offline && <button onClick={() => send('abort')}>{tr('Cancel loading')}</button>}
@@ -700,7 +700,7 @@ export function Browser() {
             })}
           </div>
           {!items.length && !busy && !error && (
-            <div className="center">
+            <div className="resourcesEmptyState">
               {tr(
                 page.query
                   ? 'No results'

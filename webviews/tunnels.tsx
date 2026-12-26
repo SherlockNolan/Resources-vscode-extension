@@ -380,7 +380,7 @@ export function TunnelsPage() {
           </div>
         )}
         {!groups.length ? (
-          <section className="center tn-empty">
+          <section className="resourcesEmptyState tn-empty">
             {keyword ? (
               <>
                 {tr('No matching tunnels')}
