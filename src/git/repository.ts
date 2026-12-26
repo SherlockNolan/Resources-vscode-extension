@@ -34,6 +34,8 @@ export function relative(s: string, local: boolean) {
   return s
 }
 export function resolvePath(loc: Location, s: string) {
+  if (loc.host && /^\/[a-z]:\//i.test(loc.path) && /^[a-z]:[\\/]/i.test(s))
+    return { host: loc.host, path: '/' + s[0].toLowerCase() + s.slice(1).replaceAll('\\', '/') }
   const p = loc.host ? path.posix : path.win32
   return { host: loc.host, path: p.resolve(loc.path, s) }
 }

@@ -1,0 +1,15 @@
+{
+  "name": "resources-remote",
+  "publisher": "personal",
+  "displayName": "Resources Remote Helper",
+  "description": "Monitor and Git for the active Resources Remote-SSH workspace.",
+  "version": "0.9.0",
+  "private": true,
+  "files": ["dist"],
+  "license": "SEE LICENSE IN dist/THIRD-PARTY-NOTICES.md",
+  "engines": { "vscode": "^1.100.0" },
+  "extensionKind": ["workspace"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "activationEvents": ["onCommand:_personal.resources.remote.request"],
+  "main": "./dist/extension.js"
+}

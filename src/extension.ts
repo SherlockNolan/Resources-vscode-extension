@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { Connections, report, safely, settings } from './core/connections'
 import { configPath, message, Session } from './core/ssh'
+import { detectWorkspace } from './remote/client'
 import { cudaExportCommand } from './core/cuda'
 import { Storage, basename, contains, parent } from './files/storage'
 import { Tree, Item } from './files/tree'
@@ -106,7 +107,8 @@ export async function activate(ctx: v.ExtensionContext) {
   const tabs = new Set<Tab>(),
     boards = new Set<Board>()
   let visibleMonitor: Board | undefined
-  const sessions = new Connections((host) => transfers.disconnect(host))
+  const native = detectWorkspace(ctx)
+  const sessions = new Connections((host) => transfers.disconnect(host), native)
   const storage = new Storage((host) => sessions.get(host))
   const directories = new DirectoryListings(storage, () =>
     v.workspace.getConfiguration().get(directoryPageSetting, directoryPageSize),
@@ -173,7 +175,7 @@ export async function activate(ctx: v.ExtensionContext) {
     if (!tab.ready || !tab.panel.visible || !tab.roots || !tree.online(tab.folder)) return
     const quick: QuickAccess = {
       profile: tree.profiles.title(),
-      projects: tree.profiles.ordered(),
+      projects: tree.projectRoots(),
       recent: tree.profiles.recent,
       favorites: tree.pins,
     }
@@ -544,7 +546,7 @@ export async function activate(ctx: v.ExtensionContext) {
     status.tooltip = tr('Resources · Idle GPUs / total GPUs')
     status.show()
   }
-  function bindBoard(target: View, host?: string) {
+  function bindBoard(target: View, host = native?.host) {
     const board: Board = { target, host, ready: false }
     boards.add(board)
     if ('onDidChangeVisibility' in target) {
@@ -613,7 +615,8 @@ export async function activate(ctx: v.ExtensionContext) {
           if (!session?.online) return
           switch (m.type) {
             case 'files':
-              if (session.mode !== 'windows') browse({ host: session.host, path: session.home })
+              if (session.mode !== 'windows')
+                browse(session.workspace?.roots[0] ?? { host: session.host, path: session.home })
               break
             case 'pause':
               session.toggle()
@@ -623,10 +626,14 @@ export async function activate(ctx: v.ExtensionContext) {
               break
             case 'services':
             case 'cron':
-              if (session.mode === 'ssh') await ops[m.type as 'services' | 'cron'](session)
+              if (session.mode === 'ssh' || (session.workspace && !session.windows))
+                await ops[m.type as 'services' | 'cron'](session)
               break
             case 'terminal':
-              ops.terminal({ host: session.host, path: session.home }, session.mode === 'windows')
+              ops.terminal(
+                session.workspace?.roots[0] ?? { host: session.host, path: session.home },
+                session.mode === 'windows',
+              )
               break
             case 'kill':
             case 'attach': {
@@ -646,7 +653,7 @@ export async function activate(ctx: v.ExtensionContext) {
   function showMonitor(host?: string, explicit = false) {
     const target = panel('metrics', host === undefined ? 'Monitor' : 'Monitor · ' + (host || tr('Local')))
     bindBoard(target, host)
-    const s = sessions.monitor(host)
+    const s = sessions.monitor(host ?? native?.host)
     if (explicit && s?.online && !s.monitoring) s.startMonitor(interval(s))
     cadence()
   }
@@ -666,6 +673,11 @@ export async function activate(ctx: v.ExtensionContext) {
     v.window.onDidChangeWindowState(() => cadence()),
     v.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('personalResources.sshConfig')) safely(sessions.load())
+      if (native?.info && e.affectsConfiguration('personalResources.remote.autoMonitor')) {
+        const s = sessions.get(native.host)
+        if (settings().get('remote.autoMonitor', true)) s.startMonitor(interval(s))
+        else s.stopWorkspaceMonitor()
+      }
       if (e.affectsConfiguration(directoryPageSetting)) refresh()
       cadence()
     }),
@@ -754,7 +766,8 @@ export async function activate(ctx: v.ExtensionContext) {
     'reveal',
   ]
   for (const action of fileActions)
-    register(action, async (arg?: Item | { filesPane: 'workspace' | 'files' }, multi?: Item[]) => {
+    register(action, async (arg?: Item | { filesPane: 'workspace' | 'files' } | v.Uri, multi?: Item[]) => {
+      if (arg instanceof v.Uri) return browse(provider.locate(arg), action === 'search')
       const selection = arg && 'filesPane' in arg ? sidebar[arg.filesPane].selection : sidebar.selection
       const clicked = arg && 'kind' in arg ? arg : undefined
       if (action === 'explore' && clicked?.kind === 'host' && clicked.host) {
@@ -762,7 +775,7 @@ export async function activate(ctx: v.ExtensionContext) {
       }
       const item = clicked || selection[0]
       if (arg && 'filesPane' in arg && !item?.loc) return
-      const loc = item?.loc || localHome
+      const loc = item?.loc || native?.roots[0] || localHome
       if (
         action === 'terminal' &&
         !arg &&
@@ -782,6 +795,49 @@ export async function activate(ctx: v.ExtensionContext) {
         return
       await actions.run(action, folder, items)
     })
+  const attach = async () => {
+    if (!native) return
+    const available = await native.connect()
+    const s = sessions.attach()
+    if (s && available) {
+      if (settings().get('remote.autoMonitor', true) && !s.monitoring) s.startMonitor(interval(s))
+      await git.syncWorkspace()
+    }
+    refresh()
+    return available
+  }
+  const install = async () => {
+    if (!native) throw Error(tr('Open a folder with Remote-SSH first.'))
+    if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
+    const vsix = v.Uri.joinPath(ctx.extensionUri, 'dist', 'resources-remote.vsix')
+    await v.commands.executeCommand('workbench.extensions.installExtension', vsix)
+    if (!(await attach()))
+      void v.window.showInformationMessage(tr('Reload this SSH window to activate Resources Remote Helper.'))
+  }
+  register('installHelper', install)
+  const offer = async () => {
+    if (!native || !v.workspace.isTrusted || (await attach())) return
+    const button = tr('Install Remote Helper')
+    const answer = await v.window.showInformationMessage(
+      tr('Files is using VS Code. Install Resources Remote Helper on {0} for Monitor and Git?', native.host),
+      button,
+    )
+    if (answer === button) await install()
+  }
+  if (native) {
+    sessions.attach()
+    ctx.subscriptions.push(
+      v.workspace.onDidGrantWorkspaceTrust(() => safely(offer())),
+      v.workspace.onDidChangeWorkspaceFolders(() => {
+        refresh()
+        safely(git.syncWorkspace())
+      }),
+      v.extensions.onDidChange(() => {
+        if (!native.info && v.workspace.isTrusted) safely(attach())
+      }),
+    )
+    safely(offer())
+  }
   await sessions.load()
   if (ctx.extensionMode === v.ExtensionMode.Test)
     return {

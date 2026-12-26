@@ -4,6 +4,14 @@
 
 Resources runs in the local extension host. You can browse a local folder, open a remote repository, and monitor another machine in the same VS Code window.
 
+## Work in an existing Remote-SSH window
+
+Open a folder with VS Code Remote-SSH. The current host appears in Resources with a **VS Code** label. The folder is available in Files immediately. Other SSH hosts stay disconnected until you choose them.
+
+In a trusted window, choose **Install Remote Helper** when prompted or run **Resources: Install Remote Helper in Current SSH Window**. The UI ships with the matching helper VSIX. Install it on each host where you want Monitor and full-page Git. Reload that window if prompted. The helper runs commands as the current remote user over the VS Code connection. It does not need a separate SSH login.
+
+To keep only Files, dismiss the prompt. Without the helper you can browse folders and open files with VS Code. Streaming transfers, remote search and process commands require the helper. Port forwarding rules you explicitly start in Resources still use their own OpenSSH processes.
+
 ## Requirements
 
 | Task | What you need |

@@ -69,3 +69,21 @@ for (const folder of ['lib', 'prebuilds/win32-x64']) {
 }
 await copyFile('node_modules/node-pty/LICENSE', 'dist/pty/LICENSE')
 await import('../native/build.mjs')
+await build({
+  entryPoints: ['src/remote/helper.ts'],
+  outfile: 'remote-helper/dist/extension.js',
+  bundle: true,
+  platform: 'node',
+  target: 'node20',
+  format: 'cjs',
+  alias: { util: './scripts/util-compat.cjs' },
+  external: ['vscode'],
+  legalComments: 'eof',
+})
+for (const file of [
+  'resources-monitor.exe',
+  'resources-monitor-source.tar.gz',
+  'dispatcher.sh',
+  'process-snapshot.sh',
+])
+  await copyFile('dist/' + file, 'remote-helper/dist/' + file)

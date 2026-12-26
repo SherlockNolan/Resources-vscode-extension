@@ -59,6 +59,8 @@ export interface Activity extends Location {
 }
 export type Source = { type: 'gcm' | 'token' | 'agent' | 'server'; id?: string; name: string }
 export interface Binding extends Location {
+  push?: boolean
+  inherited?: string
   remote: string
   url: string
   source: Source
@@ -66,9 +68,17 @@ export interface Binding extends Location {
   scope: string
 }
 export interface AccountData {
+  defaults?: { global: string; hosts: Record<string, string>; repos: Record<string, string> }
   sources: Source[]
   bindings: Binding[]
-  repos: (Location & { key: string; identity: string; remotes: string[] })[]
+  repos: (Location & {
+    key: string
+    identity: string
+    remotes: string[]
+    workspace?: boolean
+    nativeFetch?: boolean
+    access?: Record<string, { fetch: string; push: string }>
+  })[]
 }
 export type Step = { oid: string; action: string; subject: string; message?: string }
 export type Hunk = { header: string; lines: string[]; start: number }

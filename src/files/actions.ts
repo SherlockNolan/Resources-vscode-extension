@@ -162,8 +162,9 @@ export class FileActions {
   async open(loc: Location): Promise<unknown> {
     const info = await this.fs.stat(loc, true)
     if (info.directory) return this.browse(loc)
-    const target = (await this.fs.stat(loc)).link ? await this.fs.real(loc) : loc
-    if (info.size > 32 * 1024 * 1024 && loc.host) {
+    const native = uri(loc).scheme === 'vscode-remote'
+    const target = !native && (await this.fs.stat(loc)).link ? await this.fs.real(loc) : loc
+    if (info.size > 32 * 1024 * 1024 && loc.host && !native) {
       const choice = await v.window.showQuickPick([tr('Preview Last 256 KiB'), tr('Download to Local')])
       if (choice === tr('Download to Local')) return this.run('download', parent(loc), [loc])
       if (!choice) return

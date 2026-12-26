@@ -4,7 +4,7 @@ import { tr } from '../i18n'
 import { Connections, safely } from '../core/connections'
 import { Tree, TaskTree, type Item } from './tree'
 import { closestRoot, locationId, type FileOrder, type ProjectOrder, type Profiles } from './profiles'
-import { RemoteFiles, scheme } from './provider'
+import { RemoteFiles } from './provider'
 import { basename, parent, paths, Storage } from './storage'
 import { Transfers } from './transfers'
 import type { Location } from '../types'
@@ -184,7 +184,6 @@ export class FilesSidebar {
     this.schedule()
   }
   private resource(u: v.Uri): Focus | undefined {
-    if (u.scheme !== 'file' && u.scheme !== scheme) return
     try {
       return { loc: this.provider.locate(u), file: true }
     } catch {
@@ -227,7 +226,7 @@ export class FilesSidebar {
     if (!focus || !this.tree.online(focus.loc)) return
     const { loc, file } = focus
     if (!explicit && this.followInBrowser(file ? parent(loc) : loc)) return
-    const inProfile = !!closestRoot(this.profiles.active.roots, loc)
+    const inProfile = !!closestRoot(this.tree.projectRoots(), loc)
     // Let native Explorer reveal files in the user's actual VS Code workspace.
     if (
       !explicit &&

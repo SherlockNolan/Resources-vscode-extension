@@ -13,6 +13,7 @@ Resources follows VS Code's display language. Run **Configure Display Language**
 | `personalResources.sshConfig` | `""` | Empty uses `~/.ssh/config`. To use another file, supply its local path. |
 | `personalResources.interval` | `1` | Seconds between samples when the target is visible in the focused window. Range 1–60. |
 | `personalResources.backgroundInterval` | `5` | Seconds between background samples. Range 1–120. |
+| `personalResources.remote.autoMonitor` | `true` | Start sampling the current trusted Remote-SSH host through the installed helper. |
 
 Changing the SSH configuration path can disconnect existing sessions. After editing aliases in the current file, run **Resources: Refresh**. Removing an alias from the list can close its session.
 
@@ -35,7 +36,7 @@ Changing the SSH configuration path can disconnect existing sessions. After edit
 | `personalResources.git.autoFetch` | `"periodic"` | Fetch on open and periodically. Use `"open"` for open only or `"manual"` to disable automatic fetches. |
 | `personalResources.git.fetchInterval` | `5` | Minutes between periodic fetches. Minimum 1. |
 | `personalResources.git.stallSeconds` | `30` | Seconds without output before Git Activity displays a notice. Minimum 1. The task continues. |
-| `personalResources.git.authorization` | `"local"` | Prefer local credentials. Use `"server"` to prefer the target's Git configuration. |
+| `personalResources.git.authorization` | `"auto"` | Use the target's Git configuration in the current Remote-SSH workspace and prefer local credentials elsewhere. Choose `"server"`, `"local"` or a saved HTTPS account in **Accounts and Access** to override it. |
 | `personalResources.git.hostOverrides` | `{}` | Git settings keyed by SSH alias or `local`. |
 | `personalResources.git.repositoryOverrides` | `{}` | Git settings keyed by host, a colon, and the absolute repository path. |
 

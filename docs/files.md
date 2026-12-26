@@ -6,6 +6,8 @@ Use the Explorer tree when you know where to go. For two folders side by side, r
 
 ## Workspace profiles
 
+An open Remote-SSH folder also appears as a temporary root. Opening and revealing files uses the original VS Code remote path. Changing windows leaves saved profiles intact. Use **Add Current Folder to Resources Workspace** to keep the folder in a profile.
+
 The three Resources views appear in Explorer by default.
 
 | View | What it holds |

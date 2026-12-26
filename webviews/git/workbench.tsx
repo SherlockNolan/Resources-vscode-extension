@@ -524,8 +524,8 @@ export function Workbench() {
         <span className="grow" />
         <Button
           name="account"
-          title={tr('Accounts and Access')}
-          label={state.account}
+          title={[tr('Accounts and Access'), state.account].filter(Boolean).join(' · ')}
+          label={tr('Account')}
           click={() => act('accounts')}
         />
         <div className="row gsearch">

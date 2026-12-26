@@ -1,3 +1,4 @@
+import type { WorkspaceClient } from '../remote/client'
 import { tr } from '../i18n'
 import * as v from 'vscode'
 import { hosts, Session, message, monitorSsh } from './ssh'
@@ -22,17 +23,40 @@ export class Connections {
   private frames = new v.EventEmitter<string>()
   readonly onFrame = this.frames.event
   private generation = 0
-  constructor(private stopped: (alias: string) => void) {}
+  constructor(
+    private stopped: (alias: string) => void,
+    readonly workspace?: WorkspaceClient,
+  ) {}
+  attach() {
+    const peer = this.workspace
+    if (!peer) return
+    const host = peer.host
+    let session = this.all.get(host)
+    if (!session) {
+      session = new Session(host, this.config, 'workspace', undefined, peer)
+      this.all.set(host, session)
+      session.on('state', () => this.events.fire(host))
+      session.on('sample', () => this.frames.fire(host))
+    }
+    session.useWorkspace(peer)
+    if (peer.info && !session.windows) void session.detectCapabilities().catch(() => {})
+    this.aliases = [host, ...this.aliases.filter((a) => a !== host)]
+    this.events.fire(host)
+    return session
+  }
   async load() {
     const generation = ++this.generation
     const config = settings().get<string>('sshConfig', '')
     const list = await hosts(config)
     if (generation !== this.generation) return
-    for (const [host] of this.all) if (config !== this.config || !list.includes(host)) this.close(host)
+    for (const [host] of this.all)
+      if (host !== this.workspace?.host && (config !== this.config || !list.includes(host))) this.close(host)
     for (const host of [...this.standalone.keys(), ...this.probes.keys()])
       if (host && (config !== this.config || !list.includes(host))) this.closeMonitor(host)
     this.config = config
-    this.aliases = list
+    this.aliases = this.workspace
+      ? [this.workspace.host, ...list.filter((x) => x !== this.workspace!.host)]
+      : list
     this.events.fire('')
   }
   list(): HostInfo[] {
@@ -126,7 +150,8 @@ export class Connections {
     if (standalone) {
       this.standalone.delete(host)
       standalone.dispose()
-    } else if (this.all.has(host)) return this.close(host)
+    } else if (this.workspace?.host === host) return this.all.get(host)?.stopWorkspaceMonitor()
+    else if (this.all.has(host)) return this.close(host)
     this.events.fire(host)
   }
   get(host: string) {
@@ -152,6 +177,7 @@ export class Connections {
     const host = alias || (await this.choose(false))
     if (!host) return
     if (!this.aliases.includes(host)) throw new Error(tr('Refresh the SSH configuration'))
+    if (this.workspace?.host === host) return this.all.get(host) ?? this.attach()
     const old = this.all.get(host)
     if (old?.online) return old
     if (old?.state === 'Connecting') return
@@ -184,6 +210,7 @@ export class Connections {
     }
   }
   close(host: string) {
+    if (this.workspace?.host === host) return this.all.get(host)?.stopWorkspaceMonitor()
     const previous = this.all.get(host)
     if (!previous) return
     this.all.delete(host)

@@ -6,6 +6,8 @@ Open **Monitor** in the Activity Bar. Choose **Local · Windows**, **Local · Li
 
 ## Switch machines or pause sampling
 
+In a trusted Remote-SSH folder, the [helper](getting-started.md#work-in-an-existing-remote-ssh-window) starts monitoring the current host by default. Disable `personalResources.remote.autoMonitor` to start manually. Stopping collection on a host marked **VS Code** keeps the window and its SSH connection open.
+
 Click the machine name at the top to switch targets. Each active target keeps up to 30 minutes of samples in memory. Choose **1 min**, **5 min**, **10 min**, or **30 min** to change the time span behind the cards.
 
 | Action | Effect |
@@ -14,7 +16,7 @@ Click the machine name at the top to switch targets. Each active target keeps up
 | Switch away, hide the panel, or unfocus the window | Continue sampling every 5 seconds by default |
 | **Pause Refreshing** | Suspend sampling and retain the current view. Select **Resume Refreshing** to continue. |
 | **Stop Monitoring** on the local machine | End local collection |
-| **Disconnect** on a server | Close the remote session, including any shared Linux Files connection |
+| **Disconnect** on a server connected through Resources | Close the remote session, including any shared Linux Files connection |
 
 To stop sampling while keeping remote files open, use **Pause Refreshing**. Reloading VS Code clears the session history.
 

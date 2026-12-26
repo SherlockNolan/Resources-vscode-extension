@@ -1,0 +1,123 @@
+const v = require('vscode')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const assert = require('node:assert/strict')
+const wait = async (predicate, label) => {
+  for (let i = 0; i < 160; i++) {
+    if (predicate()) return
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  throw Error('Timeout ' + label)
+}
+exports.run = async () => {
+  const results = path.resolve(__dirname, '../.test-output/remote-host-results.json')
+  const messages = []
+  const report = (msg) => {
+    messages.push(msg)
+    return fs.writeFile(results, JSON.stringify(messages, null, 2))
+  }
+  try {
+    const { app, repo, uri, start, prompts } = await v.extensions
+      .getExtension('personal.resources')
+      .activate()
+    const { sessions, git, storage, provider, tree } = app
+    const loc = provider.locate(uri)
+    assert.equal(loc.host, 'Current-Test')
+    assert.throws(() => provider.locate(uri.with({ authority: 'ssh-remote+other' })))
+    const peer = sessions.workspace
+    assert.equal(peer.uri(loc.path).toString(), uri.toString())
+    assert.equal(sessions.all.size, 1)
+    assert.equal(peer.info, undefined)
+    assert.ok(tree.projectRoots().some((x) => x.host === loc.host && x.path === loc.path))
+    assert.ok((await storage.list(loc)).some((x) => x.name === 'sample.txt'))
+    assert.equal(git.online(loc.host), false)
+    await report('Current folder auto-detected. Files works before helper install and no other host opens.')
+    await start()
+    const session = sessions.get(loc.host)
+    await wait(() => peer.info && session.monitoring, 'automatic helper handshake and sampling')
+    assert.equal(
+      (await v.commands.executeCommand('_personal.resources.remote.request', 'unknown')).error,
+      'Expired workspace request',
+    )
+    await v.commands.executeCommand('_personal.resources.ui.event', 'unknown', { type: 'repos', repos: [] })
+    await wait(
+      () => [...git.repos.values()].some((x) => x.state.branch === 'main'),
+      'repository ' + JSON.stringify(git.runner.history.slice(0, 2)),
+    )
+    const r = [...git.repos.values()][0]
+    assert.equal(r.loc.host, loc.host)
+    assert.equal(git.repos.size, 1)
+    assert.ok(peer.native(r.loc), JSON.stringify([peer.info.repos, r.loc]))
+    assert.equal(git.scm.controllers.size, 0)
+    git.scm.input(r).value = 'test draft'
+    await wait(() => repo.inputBox.value === 'test draft', 'draft to native SCM')
+    repo.inputBox.value = 'edited'
+    await wait(() => git.scm.input(r)?.value === 'edited', 'draft from native SCM')
+    await v.commands.executeCommand('personalResources.git.full', { rootUri: uri })
+    await wait(() => [...git.tabs].some((tab) => tab.ready && tab.repo === r), 'full Git')
+    await report('Real Git history, native SCM entry and two-way drafts share one repository.')
+    const file = { ...loc, path: loc.path + '/data.bin' }
+    const bytes = Buffer.alloc(150000, 0xff)
+    bytes[10] = 0
+    await storage.save(file, bytes, true, false)
+    assert.deepEqual(await storage.read(file), bytes)
+    await storage.remove(file)
+    const blob = await git.runner.run(loc, ['show', 'HEAD:sample.txt'])
+    assert.equal(blob.toString(), 'hello\n')
+    await report('Remote directory paging, binary reads and writes, Git output passed.')
+    const a = git.accounts,
+      url = 'https://example.invalid/path.git'
+    const scope = await a.authorize(loc, 'origin', url)
+    const original = r.state.remotes
+    r.state.remotes = ['origin']
+    const fetch = a.network
+    let attempts = 0
+    a.network = async () => {
+      attempts++
+    }
+    peer.native(r.loc).autoFetch = true
+    await git.autoFetch(r)
+    assert.equal(attempts, 0)
+    peer.native(r.loc).autoFetch = false
+    await git.autoFetch(r)
+    assert.equal(attempts, 1)
+    a.network = fetch
+    r.state.remotes = original
+    assert.equal(a.bindings[0].source.type, 'server')
+    assert.equal(prompts.length, 1)
+    await a.authorize(loc, 'origin', url)
+    assert.equal(prompts.length, 1)
+    assert.notEqual(scope, await a.scope(loc, 'origin', url, true))
+    assert.notEqual(scope, await a.scope(loc, 'origin', url + '2'))
+    assert.deepEqual(await a.login(scope, false), {})
+    await git.changePolicy({ target: 'global', value: 'local' })
+    await assert.rejects(a.login(scope, true))
+    await git.changePolicy({ target: 'hosts', key: loc.host, value: 'server' })
+    await a.authorize(loc, 'origin', url)
+    assert.equal(a.bindings[0].source.type, 'server')
+    await git.changePolicy({ target: 'repos', key: r.key, value: 'local' })
+    await a.authorize(loc, 'origin', url)
+    assert.equal(a.bindings[0].source.type, 'gcm')
+    await a.authorize(loc, 'origin', url, true)
+    assert.equal(a.bindings[0].source.type, 'server')
+    await git.changePolicy({ target: 'repos', key: r.key, value: '' })
+    assert.deepEqual(await a.login(scope, true), {})
+    await a.revoke(scope)
+    await assert.rejects(a.login(scope, true))
+    await report(
+      'Authorization precedence, explicit overrides, target changes, separate push and revocation passed without networking.',
+    )
+    await wait(() => session.model, 'monitor frame ' + session.error)
+    assert.equal(session.details.local, false)
+    session.toggle()
+    assert.equal(session.paused, true)
+    sessions.close(loc.host)
+    assert.equal(session.monitoring, false)
+    assert.equal(sessions.all.get(loc.host), session)
+    assert.equal(sessions.all.size, 1)
+    await report('Live monitor, pause and stop preserve VS Code connection.')
+  } catch (e) {
+    await report(String(e.stack || e))
+    throw e
+  }
+}

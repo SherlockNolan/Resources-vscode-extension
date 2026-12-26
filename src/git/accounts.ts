@@ -34,7 +34,8 @@ export class Accounts {
     private ctx: v.ExtensionContext,
     private runner: Runner,
     private endpoint: (h: string) => Promise<string>,
-    private localFirst: (loc: Location) => boolean,
+    private policy: (loc: Location) => string,
+    private current: (loc: Location) => boolean,
   ) {}
   get tokens() {
     return this.ctx.globalState.get<Source[]>('git.accounts', [])
@@ -100,22 +101,55 @@ export class Accounts {
     checkedURL(all[0])
     return all[0]
   }
-  async scope(loc: Location, remote: string, url: string) {
-    return JSON.stringify([repoKey(loc), remote, url, loc.host ? await this.endpoint(loc.host) : ''])
+  async scope(loc: Location, remote: string, url: string, push = false) {
+    return JSON.stringify([
+      repoKey(loc),
+      remote,
+      url,
+      loc.host ? await this.endpoint(loc.host) : '',
+      ...(push ? ['push'] : []),
+    ])
   }
-  async authorize(loc: Location, remote: string, url: string, select = false, signal?: AbortSignal) {
+  private grant(scope: string) {
+    return this.bindings.find(
+      (b) => b.scope === scope && b.approved && (b.inherited === undefined || b.inherited === this.policy(b)),
+    )
+  }
+  private preferred(loc: Location, protocol: ReturnType<typeof checkedURL>): Source {
+    const policy = this.policy(loc)
+    if (protocol === 'file' || policy === 'server' || (policy === 'auto' && this.current(loc)))
+      return server()
+    if (policy.startsWith('token:')) {
+      const token = this.tokens.find((t) => t.id === policy.slice(6))
+      if (protocol !== 'https' || !token)
+        throw Error(tr('Choose an available HTTPS account in Accounts and Access'))
+      return token
+    }
+    return protocol === 'https' ? gcm : agent()
+  }
+  async describe(repo: Repository, remote: string, push = false) {
+    try {
+      const url = await this.url(repo, remote, push, true)
+      const saved = this.grant(await this.scope(repo.loc, remote, url, push && checkedURL(url) !== 'file'))
+      if (saved) return saved.source.name
+      return this.preferred(repo.loc, checkedURL(url)).name + ' · ' + tr('Not authorized')
+    } catch {
+      return tr('Select Account')
+    }
+  }
+  async authorize(
+    loc: Location,
+    remote: string,
+    url: string,
+    select = false,
+    signal?: AbortSignal,
+    push = false,
+  ) {
     const protocol = checkedURL(url),
-      scope = await this.scope(loc, remote, url)
-    const previous = this.bindings.find((b) => b.scope === scope)
-    let source =
-      previous?.source ||
-      (!this.localFirst(loc)
-        ? server()
-        : protocol === 'https'
-          ? gcm
-          : protocol === 'ssh'
-            ? agent()
-            : server())
+      scope = await this.scope(loc, remote, url, push)
+    const previous = this.grant(scope)
+    const inherited = this.policy(loc)
+    let source = previous?.source ?? (select ? server() : this.preferred(loc, protocol))
     if (select) {
       const options = this.sources.filter(
         (x) =>
@@ -141,15 +175,31 @@ export class Accounts {
         [
           loc.host || tr('Local'),
           loc.path,
-          remote + ' · ' + url,
-          loc.host && source.type !== 'server'
-            ? authorizeText()
-            : tr('Authorization allows automatic fetch for this repository as configured.'),
-        ].join('\n'),
+          (push ? tr('Push Access') : tr('Read Access')) + ' · ' + remote + ' · ' + url,
+          loc.host && source.type !== 'server' ? authorizeText() : '',
+          this.current(loc) && source.type === 'agent'
+            ? tr(
+                'Remote-SSH must already expose your local agent. Resources cannot turn off forwarding for the VS Code connection.',
+              )
+            : '',
+          push ? '' : tr('Authorization allows automatic fetch for this repository as configured.'),
+        ]
+          .filter(Boolean)
+          .join('\n'),
         tr('Allow and Remember'),
       )
       signal?.throwIfAborted()
-      const binding: Binding = { host: loc.host, path: loc.path, scope, remote, url, source, approved: true }
+      const binding: Binding = {
+        host: loc.host,
+        path: loc.path,
+        scope,
+        remote,
+        url,
+        source,
+        approved: true,
+        push,
+        inherited: select ? undefined : inherited,
+      }
       await this.ctx.globalState.update('git.bindings', [
         binding,
         ...this.bindings.filter((b) => b.scope !== scope),
@@ -158,8 +208,8 @@ export class Accounts {
     return scope
   }
   async login(scope: string, background: boolean, signal?: AbortSignal): Promise<Login> {
-    const binding = this.bindings.find((b) => b.scope === scope)
-    if (!binding || scope !== (await this.scope(binding, binding.remote, binding.url)))
+    const binding = this.grant(scope)
+    if (!binding || scope !== (await this.scope(binding, binding.remote, binding.url, binding.push)))
       throw Error(tr('Authorization expired'))
     signal?.throwIfAborted()
     const { source, url } = binding
@@ -195,10 +245,11 @@ export class Accounts {
   ): Promise<string | undefined> {
     const label = tr({ fetch: 'Fetch', pull: 'Pull', push: 'Push', test: 'Test Access' }[op]) + ' ' + remote
     const url = await this.url(repo, remote, op === 'push', background, tr('{0} · Check URL', label))
-    const target = await this.scope(repo.loc, remote, url)
+    const push = op === 'push' && checkedURL(url) !== 'file'
+    const target = await this.scope(repo.loc, remote, url, push)
     if (op === 'push' && repo.state.branch === '(detached)')
       throw Error(tr('HEAD is detached. Create or switch branches first.'))
-    if (background && !this.bindings.some((b) => b.scope === target)) return
+    if (background && !this.grant(target)) return
     const args =
       op === 'test'
         ? ['ls-remote', '--symref', url, 'HEAD']
@@ -217,9 +268,9 @@ export class Accounts {
       write: op !== 'test',
       background,
       login: async (signal) => {
-        if (!background) await this.authorize(repo.loc, remote, url, false, signal)
+        if (!background) await this.authorize(repo.loc, remote, url, false, signal, push)
         const login = await this.login(target, background, signal)
-        if (login.agent || login.token) {
+        if (checkedURL(url) !== 'file') {
           const current = await repo.run(
             ['remote', 'get-url', ...(op === 'push' ? ['--push'] : []), '--all', remote],
             {
@@ -230,7 +281,7 @@ export class Accounts {
               background,
             },
           )
-          if (current.trim() !== url || !this.bindings.some((b) => b.scope === target))
+          if (current.trim() !== url || !this.grant(target))
             throw Error(tr('The authorization or remote changed. Select it again.'))
         }
         return login

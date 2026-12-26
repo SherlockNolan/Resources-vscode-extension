@@ -1,3 +1,4 @@
+import { workspace } from '../remote/client'
 import { tr } from '../i18n'
 import * as v from 'vscode'
 import { createHash } from 'node:crypto'
@@ -12,6 +13,7 @@ export const authority = (host: string) =>
   '-' +
   createHash('sha256').update(host).digest('hex').slice(0, 12)
 export function uri(loc: Location) {
+  if (workspace?.host === loc.host) return workspace.uri(loc.path)
   return loc.host
     ? v.Uri.from({ scheme, authority: authority(loc.host), path: loc.path })
     : v.Uri.file(loc.path)
@@ -31,6 +33,7 @@ export class RemoteFiles implements v.FileSystemProvider {
     private refresh: () => void,
   ) {}
   locate(resource: v.Uri): Location {
+    if (workspace?.matches(resource)) return { host: workspace.host, path: resource.path }
     if (resource.scheme === 'file') return { host: '', path: resource.fsPath }
     const host = this.active().find((h) => authority(h) === resource.authority)
     if (!host || resource.scheme !== scheme || !resource.path.startsWith('/'))

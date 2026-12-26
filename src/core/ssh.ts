@@ -1,3 +1,4 @@
+import type { WorkspaceClient } from '../remote/client'
 import { tr } from '../i18n'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { EventEmitter } from 'node:events'
@@ -181,10 +182,29 @@ export class Session extends EventEmitter {
   constructor(
     readonly host: string,
     readonly config: string,
-    readonly mode: 'ssh' | 'local' | 'windows' = 'ssh',
+    readonly mode: 'ssh' | 'local' | 'windows' | 'workspace' = 'ssh',
     private readonly approve: Approve = async () => false,
+    readonly workspace?: WorkspaceClient,
   ) {
     super()
+    if (workspace) {
+      this.useWorkspace(workspace)
+      this.children.add(
+        workspace.onEvent((event) => {
+          if (this.disposed) return
+          if (event.type === 'frame' && this.monitor && !this.paused) {
+            this.details = { ...this.details, ...event.details, local: false }
+            this.warnings = event.warnings
+            this.record(event.model)
+          }
+          if (event.type === 'error') {
+            this.error = event.message
+            this.emit('state')
+          }
+        }),
+      )
+      return
+    }
     if (mode === 'local') {
       if (host || !['win32', 'linux'].includes(process.platform))
         throw Error(tr('Unsupported local operating system'))
@@ -224,6 +244,29 @@ export class Session extends EventEmitter {
       this.emit('state')
     })
   }
+  useWorkspace(client: WorkspaceClient) {
+    this.state = 'Connected'
+    this.home = client.info?.home || client.base.path
+    this.details = { platform: client.info?.platform === 'win32' ? 'windows' : 'linux', local: false }
+  }
+  private syncWorkspace() {
+    const client = this.workspace
+    if (!client || !client.info) return
+    void client.request({ type: 'monitor', interval: this.interval, paused: this.paused }).catch((e) => {
+      this.error = message(e)
+      this.warnings = [this.error]
+      this.emit('state')
+    })
+  }
+  stopWorkspaceMonitor() {
+    if (this.workspace && this.monitor) {
+      this.paused = true
+      this.syncWorkspace()
+      this.monitor = undefined
+      this.paused = false
+      this.emit('state')
+    }
+  }
   args(...options: string[]) {
     const config = this.config ? ['-F', configPath(this.config)] : []
     return [
@@ -244,6 +287,7 @@ export class Session extends EventEmitter {
   info(): HostInfo {
     return {
       host: this.host,
+      workspace: !!this.workspace,
       platform: this.details.platform,
       local: this.details.local,
       status: this.state,
@@ -272,6 +316,7 @@ export class Session extends EventEmitter {
   exec(command: string, args: string[] = [], options: object = {}): Promise<Output> {
     if (this.windows) return Promise.reject(new Error(tr('This action requires Linux')))
     if (!this.online) return Promise.reject(new Error(tr('{0} is not connected', this.host)))
+    if (this.workspace) return this.workspace.exec(command, args, options)
     return this.transport.execFile(command, args, options)
   }
   async detectCapabilities() {
@@ -287,6 +332,7 @@ export class Session extends EventEmitter {
     this.emit('state')
   }
   files() {
+    if (this.workspace) return this.workspace
     if (!this.online || this.mode !== 'ssh') throw new Error(tr('Connect to {0} first', this.host))
     if (!this.sftp) {
       const channel = new Sftp(
@@ -374,6 +420,22 @@ export class Session extends EventEmitter {
       return
     }
     this.interval = interval
+    if (this.workspace) {
+      if (!this.workspace.info) throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
+      this.monitor = {
+        pause: () => this.syncWorkspace(),
+        resume: () => this.syncWorkspace(),
+        updateConfig: () => this.syncWorkspace(),
+        stop: async (row: import('../types').ProcessRow) => {
+          await this.workspace!.request({ type: 'stopProcess', key: row.processKey! })
+          return true
+        },
+        dispose: () => this.stopWorkspaceMonitor(),
+      }
+      this.syncWorkspace()
+      this.emit('state')
+      return
+    }
     if (this.windows) {
       this.state = 'Connecting'
       this.monitor = new WindowsCollector(

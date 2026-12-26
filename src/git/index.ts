@@ -1,4 +1,5 @@
 import { tr } from '../i18n'
+import { workspace } from '../remote/client'
 import * as v from 'vscode'
 import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
@@ -69,12 +70,17 @@ export class Git {
         return { exe: sshExe, args: (...options) => s.args(...options) }
       },
       () => this.showActivity(),
+      (host) => (host === workspace?.host ? workspace : undefined),
     )
     this.accounts = new Accounts(
       ctx,
       this.runner,
       async (host) => {
         const s = sessions.get(host)
+        if (s.workspace) {
+          if (!s.workspace.info) throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
+          return JSON.stringify(['vscode-remote', s.workspace.base.authority, s.workspace.info.endpoint])
+        }
         const { stdout } = await promisify(execFile)(sshExe, s.args('-G'), {
           windowsHide: true,
           timeout: 10000,
@@ -84,7 +90,8 @@ export class Git {
           .filter((x) => /^(hostname|port|user|proxyjump|proxycommand|hostkeyalias) /i.test(x))
         return createHash('sha256').update(endpoint.join('\n')).digest('hex')
       },
-      (loc) => option<string>(loc, 'authorization', 'local') === 'local',
+      (loc) => option<string>(loc, 'authorization', 'auto'),
+      (loc) => workspace?.host === loc.host,
     )
     this.scm = new SCM(ctx, () => {
       for (const r of this.repos.values()) if (this.online(r.loc.host)) this.scm.sync(r)
@@ -185,14 +192,19 @@ export class Git {
       }),
       sessions.onChange((host) => this.changed(host)),
       v.workspace.onDidSaveTextDocument((d) => {
-        if (!['resources-ssh', 'file'].includes(d.uri.scheme)) return
+        if (!['resources-ssh', 'file'].includes(d.uri.scheme) && !workspace?.matches(d.uri)) return
         for (const r of this.repos.values())
           if (d.uri.toString().startsWith(uri(r.loc).toString() + '/')) safely(this.refresh(r, false, d.uri))
       }),
       v.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('personalResources.git')) {
           for (const host of ['', ...sessions.online().map((s) => s.host)]) safely(this.discover(host))
-          for (const r of this.repos.values()) this.schedule(r)
+          for (const r of this.repos.values()) {
+            this.schedule(r)
+            if (this.online(r.loc.host)) safely(this.refresh(r))
+          }
+          this.sendAccounts()
+          safely(this.syncWorkspace())
         }
       }),
     )
@@ -217,12 +229,46 @@ export class Git {
     }, 500)
     sub.push({ dispose: () => clearInterval(timer) })
     void this.scm.link()
+    if (workspace)
+      sub.push(
+        workspace.onEvent((e) => {
+          if (e.type === 'repos') safely(this.syncWorkspace())
+        }),
+      )
     safely(this.discover(''))
+  }
+  private workspaceRoots = new Set<string>()
+  async syncWorkspace() {
+    const peer = workspace
+    if (!peer?.info || !v.workspace.isTrusted || this.disposed) return
+    const roots = peer.info.repos.map((x) => ({ host: peer.host, path: x.path }))
+    for (const loc of peer.roots) {
+      if (
+        !roots.some((r) => r.path === loc.path) &&
+        (await this.fs.existing(child(loc, '.git')).catch(() => undefined))
+      )
+        roots.push(loc)
+    }
+    for (const r of this.repos.values())
+      if (r.loc.host === peer.host) {
+        this.scm.sync(r)
+      }
+    const previous = this.workspaceRoots
+    this.workspaceRoots = new Set(
+      roots.filter((loc) => option(loc, 'autoRepositoryDetection', true)).map(repoKey),
+    )
+    for (const loc of roots) {
+      if (previous.has(repoKey(loc)) || !option(loc, 'autoRepositoryDetection', true)) continue
+      await this.load(loc).catch(report)
+    }
+    this.tree.refresh()
+    this.sendAccounts()
   }
   dispose() {
     this.disposed = true
   }
   online(host: string) {
+    if (host === workspace?.host) return !!workspace.info
     return !host || !!this.sessions.all.get(host)?.online
   }
   valid(loc: Location) {
@@ -352,8 +398,12 @@ export class Git {
             })
           : field === 'authorization'
             ? await choose(tr('Default authentication'), {
+                auto: tr('Auto'),
                 local: tr('Prefer local credentials'),
                 server: tr('Use Git configuration on the target'),
+                ...Object.fromEntries(
+                  this.accounts.tokens.map((t) => ['token:' + t.id, t.name + ' · HTTPS']),
+                ),
               })
             : Number(
                 await ask(
@@ -441,8 +491,13 @@ export class Git {
     )
   }
   private async autoFetch(r: Repository) {
+    if (workspace?.native(r.loc)?.autoFetch) return
     const remote = remoteOf(r)
-    if (!remote || !this.accounts.bindings.some((b) => repoKey(b) === r.key && b.remote === remote)) return
+    if (
+      !remote ||
+      !this.accounts.bindings.some((b) => !b.push && repoKey(b) === r.key && b.remote === remote)
+    )
+      return
     try {
       await this.accounts.network(r, 'fetch', remote, [], true)
       await this.refresh(r)
@@ -452,6 +507,8 @@ export class Git {
   }
   async load(loc: Location) {
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
+    if (workspace?.host === loc.host && !workspace.info)
+      throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
     if (!this.valid(loc) || !this.online(loc.host)) throw Error(tr('Connect to the server first'))
     const active = this.repos.get(repoKey(loc))
     if (active) return active
@@ -506,9 +563,17 @@ export class Git {
         ]
         r.state.operation = markers.find(([name]) => entries.some((e) => e.name === name))?.[1] || ''
       }
-      r.state.account =
-        this.accounts.bindings.find((b) => repoKey(b) === r.key && b.remote === remoteOf(r))?.source.name ||
-        tr('Account')
+      if (full || !r.state.account) {
+        const access: Record<string, { fetch: string; push: string }> = Object.create(null)
+        for (const remote of r.state.remotes) {
+          access[remote] = {
+            fetch: await this.accounts.describe(r, remote),
+            push: await this.accounts.describe(r, remote, true),
+          }
+        }
+        this.access.set(r, access)
+        r.state.account = access[remoteOf(r)]?.fetch || tr('Account')
+      }
       const rev = JSON.stringify({ ...r.state, draft: '' })
       if (full || this.revision.get(r) !== rev) {
         this.revision.set(r, rev)
@@ -579,14 +644,52 @@ export class Git {
         tasks: tasks.map((t) => (t.id === this.detailId ? t : { ...t, output: '' })),
       })
   }
+  private access = new WeakMap<Repository, Record<string, { fetch: string; push: string }>>()
+  private async changePolicy(m: { target: string; key: string; value: string }) {
+    if (!['global', 'hosts', 'repos'].includes(m.target)) throw Error(tr('Invalid content'))
+    const valid = ['auto', 'server', 'local', ...this.accounts.tokens.map((t) => 'token:' + t.id)]
+    if (!(m.value === '' && m.target !== 'global') && !valid.includes(m.value))
+      throw Error(tr('Invalid content'))
+    if (m.target === 'global') return config().update('authorization', m.value, v.ConfigurationTarget.Global)
+    const byHost = m.target === 'hosts'
+    const name = byHost ? 'hostOverrides' : 'repositoryOverrides'
+    const current = { ...config().get<Record<string, any>>(name, {}) }
+    if (byHost && m.key !== 'local' && !this.sessions.aliases.includes(m.key))
+      throw Error(tr('Invalid host alias'))
+    const repo = this.repos.get(m.key)
+    if (!byHost && !repo) throw Error(tr('Open a repository first'))
+    const key = byHost ? m.key : settingsKey(repo!.loc)
+    const entry = { ...current[key] }
+    if (m.value) entry.authorization = m.value
+    else delete entry.authorization
+    if (Object.keys(entry).length)
+      Object.defineProperty(current, key, { value: entry, enumerable: true, configurable: true })
+    else delete current[key]
+    await config().update(name, current, v.ConfigurationTarget.Global)
+  }
   private sendAccounts() {
     if (!this.account) return
+    const c = config()
+    const hostPolicies = c.get<Record<string, any>>('hostOverrides', {})
+    const repoPolicies = c.get<Record<string, any>>('repositoryOverrides', {})
     const data: AccountData = {
+      defaults: {
+        global: c.get('authorization', 'auto'),
+        hosts: Object.fromEntries(
+          ['local', ...this.sessions.aliases].map((h) => [h, hostPolicies[h]?.authorization ?? '']),
+        ),
+        repos: Object.fromEntries(
+          [...this.repos.values()].map((r) => [r.key, repoPolicies[settingsKey(r.loc)]?.authorization ?? '']),
+        ),
+      },
       sources: this.accounts.sources,
       bindings: this.accounts.bindings,
       repos: [...this.repos.values()].map((r) => ({
         ...r.loc,
         key: r.key,
+        workspace: r.loc.host === workspace?.host,
+        nativeFetch: workspace?.native(r.loc)?.autoFetch,
+        access: this.access.get(r),
         identity: r.state.identity,
         remotes: r.state.remotes,
       })),
@@ -615,18 +718,27 @@ export class Git {
     })
     this.bind(panel.webview, 'gitAccounts', async (m) => {
       if (m.type === 'token') await this.accounts.saveToken(m.id)
+      if (m.type === 'policy') await this.changePolicy(m)
       if (m.type === 'remove') await this.accounts.remove(m.id)
       if (m.type === 'revoke') await this.accounts.revoke(m.scope)
       if (m.type === 'settings') await this.command('settings', [])
       if (m.type === 'open') await this.command('open', [])
-      if (m.key) {
+      if (m.key && m.type !== 'policy') {
         const r = this.repos.get(m.key)
         if (!r) throw Error(tr('Open a repository first'))
         if (m.type === 'identity') await this.action(r, { id: 'identity' })
         if (m.type === 'select' || m.type === 'test') {
           if (!r.state.remotes.includes(m.remote)) throw Error(tr('Choose a remote'))
           const url = await this.accounts.url(r, m.remote, m.push === true)
-          if (m.type === 'select') await this.accounts.authorize(r.loc, m.remote, url, true)
+          if (m.type === 'select')
+            await this.accounts.authorize(
+              r.loc,
+              m.remote,
+              url,
+              true,
+              undefined,
+              m.push === true && checkedURL(url) !== 'file',
+            )
           else {
             await this.accounts.network(r, 'test', m.remote)
             void v.window.showInformationMessage(tr('Successfully connected to {0}', m.remote))
@@ -853,6 +965,8 @@ export class Git {
       if (m.id === 'rebaseApply') this.post(r, { type: 'rebased' })
     } finally {
       this.filesChanged()
+      if (workspace?.native(r.loc))
+        await workspace.request({ type: 'status', path: r.loc.path }).catch(report)
       if (this.online(r.loc.host)) await this.refresh(r)
     }
   }

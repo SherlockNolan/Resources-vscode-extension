@@ -334,7 +334,16 @@ async function main() {
                 { type: 'agent', name: ui('Local SSH Agent', '本机 SSH Agent') },
                 { type: 'token', id: 'account-example', name: 'lab' },
               ],
-              repos: [{ ...state, key: 'repo' }],
+              defaults: { global: 'auto', hosts: { 'Lab-GPU': 'server' }, repos: { repo: '' } },
+              repos: [
+                {
+                  ...state,
+                  key: 'repo',
+                  workspace: true,
+                  nativeFetch: true,
+                  access: { origin: { fetch: 'lab', push: 'server' } },
+                },
+              ],
               bindings: [
                 {
                   ...loc,
@@ -348,6 +357,23 @@ async function main() {
           })
           await page.getByText(ui('Revoke Access', '撤销授权')).waitFor()
           await snap('git-accounts')
+          await page.locator('select:has(option[value="auto"])').first().selectOption('local')
+          await page.waitForFunction(() =>
+            window.calls.some((x) => x.type === 'policy' && x.target === 'global' && x.value === 'local'),
+          )
+          await page.locator('select:has(option[value="Lab-GPU"])').first().selectOption('Lab-GPU')
+          await page.locator('select:has(option[value="auto"])').last().selectOption('token:account-example')
+          await page.waitForFunction(() =>
+            window.calls.some(
+              (x) =>
+                x.type === 'policy' &&
+                x.target === 'repos' &&
+                x.key === 'repo' &&
+                x.value === 'token:account-example',
+            ),
+          )
+          await page.getByText(ui('Push Access', '推送授权')).click()
+          await page.waitForFunction(() => window.calls.some((x) => x.type === 'select' && x.push === true))
           await page.getByText(ui('Select Account', '选择账号')).click()
           await page.waitForFunction(() =>
             window.calls.some((x) => x.type === 'select' && x.remote === 'origin'),

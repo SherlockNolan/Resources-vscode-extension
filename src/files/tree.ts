@@ -78,9 +78,14 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   online(loc: Location) {
     return !loc.host || !!this.sessions.all.get(loc.host)?.online
   }
+  projectRoots() {
+    const saved = this.profiles.ordered()
+    const roots = this.sessions.workspace?.roots ?? []
+    return [...roots.filter((r) => !saved.some((x) => locationId(x) === locationId(r))), ...saved]
+  }
   private projectItems(parent?: Item): Item[] {
     const profile = this.profiles.active
-    const folders = this.profiles.ordered()
+    const folders = this.projectRoots()
     if (profile.grouped && !parent) {
       return [...new Set(folders.map((f) => f.host))].map((host) => ({
         kind: 'serverGroup',
@@ -149,7 +154,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     if (!this.online(loc)) return
     let node: Item | undefined
     if (workspace) {
-      const folder = closestRoot(this.profiles.active.roots, loc)
+      const folder = closestRoot(this.projectRoots(), loc)
       if (!folder) return
       const group = this.profiles.active.grouped
         ? this.projectItems().find((i) => i.host === loc.host)
@@ -209,7 +214,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   refresh() {
     this.localRoots = undefined
     const profile = this.profiles.active
-    const projectBranches = new Set(profile.roots.map((root) => 'project/' + locationId(root)))
+    const projectBranches = new Set(this.projectRoots().map((root) => 'project/' + locationId(root)))
     for (const [key, watch] of this.directoryReads) {
       const { item } = watch
       if (
@@ -273,7 +278,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
         active?.online ? 'vm-connect' : active ? 'sync~spin' : 'vm',
         active?.online ? new v.ThemeColor('testing.iconPassed') : undefined,
       )
-      row.description = active ? tr(active.state) : undefined
+      row.description = active?.workspace ? 'VS Code · Remote-SSH' : active ? tr(active.state) : undefined
       row.id = 'ssh/' + item.host
       if (!active?.online)
         row.command = { command: command('connect'), title: tr('Connect'), arguments: [item] }
@@ -282,6 +287,14 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
         const host = item.loc.host || tr('Local')
         if (this.profiles.active.prefix) row.label = host + ' / ' + item.label
         else row.description = host
+      }
+      if (
+        item.kind === 'project' &&
+        this.sessions.workspace?.roots.some((x) => locationId(x) === locationId(item.loc!)) &&
+        !this.profiles.active.roots.some((x) => locationId(x) === locationId(item.loc!))
+      ) {
+        row.description = 'VS Code · ' + item.loc.host
+        row.contextValue = 'root'
       }
       row.tooltip = (item.loc.host || tr('Local')) + ' · ' + item.loc.path
       if (item.kind === 'pin' || item.kind === 'visit') row.description = item.loc.host || tr('Local')
@@ -331,13 +344,16 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     if (parent.kind === 'connected') {
       const { host, path } = parent.loc
       const last = this.profiles.last(host)?.path
-      const roots: Item[] = [...new Set([path, '/'])].map((dir) => ({
+      const workspace = this.sessions.workspace
+      const roots: Item[] = [
+        ...new Set([...(workspace?.host === host ? workspace.roots.map((x) => x.path) : []), path, '/']),
+      ].map((dir) => ({
         label: dir,
         loc: { host, path: dir },
         parent,
         kind: 'root',
       }))
-      if (last && last !== path && last !== '/')
+      if (last && !roots.some((root) => root.loc?.path === last))
         roots.unshift({
           label: tr('Last folder · {0}', last),
           kind: 'visit',
@@ -411,10 +427,16 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     const list = await data.get('text/uri-list')?.asString()
     if (list)
       this.transfers.add(
-        list
-          .split(/\r?\n/)
-          .filter((s) => s.startsWith('file:'))
-          .map((raw) => ({ host: '', path: v.Uri.parse(raw).fsPath })),
+        list.split(/\r?\n/).flatMap((raw) => {
+          if (!raw || raw.startsWith('#')) return []
+          const u = v.Uri.parse(raw)
+          const ws = this.sessions.workspace
+          return u.scheme === 'file'
+            ? [{ host: '', path: u.fsPath }]
+            : ws?.matches(u)
+              ? [{ host: ws.host, path: u.path }]
+              : []
+        }),
         folder,
       )
   }

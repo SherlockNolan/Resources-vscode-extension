@@ -292,12 +292,14 @@ export function Monitor() {
               >
                 {icon('server')}
                 <span className="grow">{h.host}</span>
-                <small className={h.status === 'Connected' ? 'live' : ''}>{tr(h.status)}</small>
+                <small className={h.status === 'Connected' ? 'live' : ''}>
+                  {h.workspace ? 'VS Code' : tr(h.status)}
+                </small>
               </button>
               {h.status !== 'Not Connected' && (
                 <Button
-                  name="debug-disconnect"
-                  title={tr('Disconnect')}
+                  name={h.workspace ? 'debug-stop' : 'debug-disconnect'}
+                  title={h.workspace ? tr('Stop Monitoring') : tr('Disconnect')}
                   click={() => send('disconnect', { host: h.host })}
                 />
               )}
@@ -323,7 +325,10 @@ export function Monitor() {
         >
           {icon(current.local ? 'device-desktop' : 'server')}
           <strong className="grow">
-            {current.local ? localLabel : host + (current.platform === 'windows' ? ' · Windows' : '')}
+            {current.local
+              ? localLabel
+              : host +
+                (current.workspace ? ' · VS Code' : current.platform === 'windows' ? ' · Windows' : '')}
           </strong>
           {icon('chevron-down')}
         </button>
@@ -333,14 +338,16 @@ export function Monitor() {
           current.paused ? tr('Resume Refreshing') : tr('Pause Refreshing'),
         )}
         {tool('full', 'open-preview', tr('Open in Editor'))}
-        {current.local
+        {current.local || current.workspace
           ? tool('disconnect', 'debug-stop', tr('Stop Monitoring'))
           : tool('disconnect', 'debug-disconnect', tr('Disconnect'))}
       </header>
       <div className="row monitorTools">
-        {(current.local || current.platform !== 'windows') && tool('files', 'files', tr('Browse Files'))}
+        {(current.local || current.workspace || current.platform !== 'windows') &&
+          tool('files', 'files', tr('Browse Files'))}
         {tool('terminal', 'terminal', current.local ? tr('Open Terminal') : tr('SSH Terminal'))}
-        {!current.local && tool('forward', 'radio-tower', tr('SSH Tunnels'), page.tunnels ? String(page.tunnels) : undefined)}
+        {!current.local &&
+          tool('forward', 'radio-tower', tr('SSH Tunnels'), page.tunnels ? String(page.tunnels) : undefined)}
         {!current.local && current.platform !== 'windows' && (
           <>
             {tool(
@@ -382,7 +389,7 @@ export function Monitor() {
           ))}
         </details>
       )}
-      {!p || !model ? (
+      {!p || !model || !current.monitoring ? (
         <div className="center">
           {current.monitoring ? (
             current.paused ? (

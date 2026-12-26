@@ -2,7 +2,7 @@
 
 **Files, Git, and system monitoring for local and SSH hosts in one VS Code window.**
 
-Keep a local project open while you edit a training script on one server, copy a checkpoint to another, and check which GPUs are free. Resources uses your system OpenSSH configuration. **You choose which hosts to connect to and which machines to monitor.** Restoring a window leaves SSH sessions offline.
+Keep a local project open while you edit a training script on one server, copy a checkpoint to another, and check which GPUs are free. Resources uses your system OpenSSH configuration. **You choose which hosts to connect to.** In a Remote-SSH folder, Files uses the current VS Code connection. Install the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) in that window for Monitor and Git. Other hosts stay offline until you connect.
 
 <!-- repository-preview -->
 [Getting started](docs/getting-started.md) · [User guide](docs/README.md) · [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)

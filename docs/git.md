@@ -6,6 +6,8 @@ Git commands run on the computer that holds the working tree. Use a trusted VS C
 
 ## Open a repository
 
+In a Remote-SSH window with the [helper](getting-started.md#work-in-an-existing-remote-ssh-window), Resources discovers the current working trees and shares commit drafts with the built-in Git provider. If VS Code manages automatic fetch for the repository, Resources skips its own scheduled fetch. Commands started by the built-in Git extension use its own authorization and output.
+
 - **From Files**, open the project folder and select **Open Git Repository**.
 - **From Source Control → Repositories**, right-click a repository and choose **Open Full-Page Git in Resources**. If the list is hidden, enable **Repositories** in the Source Control view menu.
 - **From the Command Palette**, run **Resources Git: Open Git Repository**. Choose **Local** or a connected server. For a remote repository, enter a path such as `~/training`.
@@ -49,7 +51,7 @@ Right-click a branch, commit, tag, stash, worktree, or submodule for actions spe
 The SSH login to a computer and the Git credentials for a repository's remote are separate. For example, connecting to `lab-gpu` lets you open a checkout there. Fetching from its `origin` can still require authorization.
 
 1. Open **Resources Git: Accounts and Access**. Locate the repository under **Servers and Repositories**.
-2. Choose **Select Account** for the remote. Use **Push Access** to configure a separate push URL when needed.
+2. Choose **Select Account** for read access. **Push Access** has a separate grant for network remotes, even when the URL is the same.
 3. Review the host, repository path, remote name, URL, and credential source. Choose **Allow and Remember** only for a trusted target.
 4. Use **Test Connection**. Set **Commit Identity** separately if you need to change the author name and email.
 
@@ -57,8 +59,10 @@ The SSH login to a computer and the Git credentials for a repository's remote ar
 | --- | --- |
 | Git Credential Manager | Uses local HTTPS credentials for the selected remote. |
 | **Add HTTPS Token** | Saves the token in local VS Code SecretStorage. Select the saved account for the repository. |
-| Local SSH Agent | Uses keys loaded in your local agent. Remote SSH Git operations require the server to allow agent forwarding. |
+| Local SSH Agent | Resources forwards the agent per task on its own SSH connections. In a VS Code SSH window, the existing connection must already expose matching agent identities. VS Code controls the lifetime of that forwarding. |
 | Use Git configuration on the target | Uses the Git environment on the machine running the command. This also works for public repositories that require no credentials. |
+
+**Auto** uses the remote Git environment for the current Remote-SSH host. Elsewhere it prefers local Git Credential Manager for HTTPS and the local agent for SSH. You can change the global default, filter the panel to one server to override it, or choose a policy on a repository. **Inherit** clears an override. A saved selection for a particular remote takes priority until revoked. Changing the effective inherited policy, server identity or remote URL requires fresh approval. Background fetch skips targets without a matching read grant.
 
 During an authorized remote operation, processes on the server may have access to a token or be able to request signatures from the forwarded agent. Resources does not copy your private keys. **Saved Permissions → Revoke Access** removes the local approval. Revoke any exposed token at the Git hosting provider as well.
 

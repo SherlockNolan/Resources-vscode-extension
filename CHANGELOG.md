@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.9.0
+
+- Files 自动识别当前 Remote-SSH 窗口和工作区目录，沿用原生文件地址。其他服务器保持手动连接。
+- 新增随包提供的 Resources Remote Helper，使用当前 VS Code 连接运行 Monitor 和 Git，支持原生 Git 提交草稿同步并避免重复自动 Fetch。
+- Git 账号与授权新增自动策略、全局和按服务器、仓库的设置，网络远端的读取和推送分别授权。
+
 - Added an English overview and illustrated guides for Files, Monitor, Git, and SSH tools. The VSIX includes the guides for offline use.
 
 ## 0.8.0

@@ -1,3 +1,4 @@
+import { workspace } from './remote/client'
 import { tr } from './i18n'
 import * as v from 'vscode'
 import path from 'node:path'
@@ -23,6 +24,20 @@ export class Operations {
     ctx.subscriptions.push(this.output)
   }
   terminal(loc: Location, login = false, attach?: { type: string; id: string }) {
+    if (workspace?.host === loc.host) {
+      const terminal = v.window.createTerminal({
+        name: 'VS Code · ' + loc.host,
+        cwd: workspace.uri(loc.path),
+      })
+      terminal.show()
+      if (attach)
+        terminal.sendText(
+          attach.type === 'tmux'
+            ? 'tmux attach-session -t ' + quote('=' + attach.id)
+            : 'screen -x ' + quote(attach.id),
+        )
+      return
+    }
     const session = loc.host && !login ? this.connections.get(loc.host) : undefined
     if (login && !this.connections.aliases.includes(loc.host)) throw new Error(tr('Invalid host alias'))
     const sshConfig = this.connections.config

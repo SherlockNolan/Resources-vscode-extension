@@ -586,8 +586,20 @@ body[data-view^='git'] #root {
   margin: 10px 0 16px;
 }
 .grepo > .row {
+  flex-wrap: wrap;
   padding: 5px;
   background: var(--gitsoft);
+}
+.gaccounts select {
+  max-width: min(100%, 290px);
+}
+.gaccounts .grepo .grow {
+  min-width: min(220px, 100%);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gaccounts .grepo .grow small {
+  display: block;
 }
 @media (max-width: 730px) {
   .gsearch {

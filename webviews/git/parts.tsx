@@ -308,7 +308,41 @@ export function AccountsPage() {
     if (m.type === 'accounts') set(m.data)
     if (m.type === 'error') error(m.message)
   })
-  const hosts = [...new Set([...data.repos, ...data.bindings].map((x) => x.host || tr('Local')))]
+  const defaults = data.defaults
+  const hosts = [
+    ...new Set([
+      ...Object.keys(defaults?.hosts ?? {}).map((h) => (h === 'local' ? tr('Local') : h)),
+      ...[...data.repos, ...data.bindings].map((x) => x.host || tr('Local')),
+    ]),
+  ]
+  const policy = (target: 'global' | 'hosts' | 'repos', key: string, label: string) => {
+    if (!defaults) return null
+    const value = target === 'global' ? defaults.global : (defaults[target][key] ?? '')
+    const tokens = data.sources.filter((t) => t.type === 'token')
+    return (
+      <select
+        value={value}
+        aria-label={label}
+        title={label}
+        onChange={(e) => send('policy', { target, key, value: e.target.value })}
+      >
+        {target !== 'global' && <option value="">{tr('Inherit')}</option>}
+        <option value="auto">{tr('Auto')}</option>
+        <option value="local">{tr('Prefer local credentials')}</option>
+        <option value="server">{tr('Use Git configuration on the target')}</option>
+        {tokens.map((t) => (
+          <option key={t.id} value={'token:' + t.id}>
+            HTTPS · {t.name} · {t.id?.slice(0, 6)}
+          </option>
+        ))}
+        {value.startsWith('token:') && !tokens.some((t) => 'token:' + t.id === value) && (
+          <option value={value} disabled>
+            {tr('Token removed')}
+          </option>
+        )}
+      </select>
+    )
+  }
   return (
     <div className="git gaccounts">
       <div className="gaccountPage">
@@ -356,12 +390,35 @@ export function AccountsPage() {
             )}
           </div>
         ))}
+        {defaults && (
+          <>
+            <h3>{tr('Default authentication')}</h3>
+            <div className="gaccountRow">
+              <b className="grow">{tr('Global')}</b>
+              {policy('global', '', tr('Global'))}
+            </div>
+            <small>
+              {tr(
+                'Auto uses the current Remote-SSH environment and prefers local credentials elsewhere. Explicit remote grants take priority.',
+              )}
+            </small>
+            {data.repos.some((r) => r.workspace) && (
+              <small>
+                {tr(
+                  'Remote-SSH must already expose your local agent. Resources cannot turn off forwarding for the VS Code connection.',
+                )}
+              </small>
+            )}
+          </>
+        )}
         <h3 className="row">
           <span className="grow">{tr('Servers and Repositories')}</span>
           <select aria-label={tr('Server')} value={host} onChange={(e) => filter(e.target.value)}>
             <option value="">{tr('All Servers')}</option>
             {hosts.map((h) => (
-              <option key={h}>{h}</option>
+              <option key={h} value={h}>
+                {h}
+              </option>
             ))}
           </select>
           <Button
@@ -371,23 +428,36 @@ export function AccountsPage() {
             click={() => send('open')}
           />
         </h3>
+        {defaults && (
+          <div className="gaccountRow">
+            <span className="grow">{host || tr('Select a server to override its default')}</span>
+            {host && policy('hosts', host === tr('Local') ? 'local' : host, tr('Server authentication'))}
+          </div>
+        )}
         {data.repos
           .filter((r) => !host || (r.host || tr('Local')) === host)
           .map((r) => (
             <div key={r.key} className="grepo">
               <div className="row">
                 <strong className="grow">
-                  {r.host || tr('Local')}　{r.path}
+                  {r.host || tr('Local')}　{r.path} {r.workspace && ' · VS Code'}
                 </strong>
+                {policy('repos', r.key, tr('Repository authentication'))}
                 <button onClick={() => send('identity', { key: r.key })}>
                   {icon('edit')} {r.identity || tr('Set Commit Identity')}
                 </button>
               </div>
+              {r.nativeFetch && <small>{tr('VS Code manages automatic fetch')}</small>}
               {!r.remotes.length && <small>{tr('No remote configured')}</small>}
               {r.remotes.map((remote) => (
                 <div key={remote} className="gaccountRow">
                   <span className="grow">
                     {icon('cloud')} {remote}
+                    {r.access?.[remote] && (
+                      <small>
+                        ↓ {r.access[remote].fetch}　↑ {r.access[remote].push}
+                      </small>
+                    )}
                   </span>
                   <button onClick={() => send('select', { key: r.key, remote })}>
                     {tr('Select Account')}
@@ -410,7 +480,7 @@ export function AccountsPage() {
               <div className="grow" title={b.url}>
                 {b.host || tr('Local')} · {b.path}
                 <small>
-                  {b.remote}　{b.url}
+                  {b.push ? '↑' : '↓'} {b.remote}　{b.url} {b.inherited && ' · ' + tr('Inherited')}
                 </small>
               </div>
               <b>{b.source.name}</b>

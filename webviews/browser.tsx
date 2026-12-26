@@ -365,6 +365,7 @@ export function Browser() {
       {hosts.map((h) => (
         <option key={h.host} value={h.host}>
           {h.host}
+          {h.workspace ? ' · VS Code' : ''}
           {h.status === 'Connected' ? '' : tr(' · Connect')}
         </option>
       ))}

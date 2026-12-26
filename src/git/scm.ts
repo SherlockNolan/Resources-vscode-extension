@@ -1,4 +1,5 @@
 import { tr } from '../i18n'
+import { workspace } from '../remote/client'
 import * as v from 'vscode'
 import { uri } from '../files/provider'
 import { basename } from '../files/storage'
@@ -46,6 +47,20 @@ export class SCM implements v.TextDocumentContentProvider {
       : undefined
   }
   input(r: Repository) {
+    const peer = workspace
+    const native = peer?.native(r.loc)
+    if (peer && native)
+      return {
+        get value() {
+          return native.draft
+        },
+        set value(value: string) {
+          native.draft = value
+          void peer
+            .request({ type: 'draft', path: r.loc.path, value })
+            .catch((e) => v.window.showErrorMessage(String(e)))
+        },
+      }
     return this.builtin(r)?.inputBox || this.controllers.get(r.key)?.scm.inputBox
   }
   find(arg: any) {
@@ -68,7 +83,7 @@ export class SCM implements v.TextDocumentContentProvider {
       const entry = this.content.get(u.toString())
       if (entry?.r === r && ['HEAD', ':', ':1', ':2', ':3'].includes(entry.rev)) this.events.fire(u)
     }
-    if (this.builtin(r)) {
+    if (workspace?.native(r.loc) || this.builtin(r)) {
       this.close(r)
       return
     }
@@ -175,7 +190,10 @@ export class RepoTree implements v.TreeDataProvider<Node> {
     this.changes.dispose()
   }
   getChildren(node?: Node): Node[] {
-    if (!node) return ['', ...this.hosts()].map((host) => ({ host }))
+    if (!node)
+      return [...new Set([...(workspace ? [workspace.host] : []), '', ...this.hosts()])].map((host) => ({
+        host,
+      }))
     return node.loc
       ? []
       : this.recent()
@@ -204,7 +222,14 @@ export class RepoTree implements v.TreeDataProvider<Node> {
     } else {
       row.iconPath = new v.ThemeIcon(host ? (online ? 'vm-connect' : 'vm') : 'device-desktop')
       row.contextValue = online ? 'gitHost' : 'gitOffline'
-      row.description = host ? (online ? tr('Connected') : tr('Disconnected')) : ''
+      row.description =
+        host === workspace?.host
+          ? 'VS Code · Remote-SSH'
+          : host
+            ? online
+              ? tr('Connected')
+              : tr('Disconnected')
+            : ''
     }
     return row
   }

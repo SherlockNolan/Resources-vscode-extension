@@ -40,6 +40,7 @@ export type Action =
   | 'reveal'
 export type HostStatus = 'Not Connected' | 'Connecting' | 'Connected' | 'Disconnected'
 export interface HostInfo {
+  workspace?: boolean
   host: string
   platform?: 'windows' | 'linux'
   local?: boolean

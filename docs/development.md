@@ -48,6 +48,7 @@ Run these checks from the project root after building.
 | `node tests/webviews.cjs --english` | Files and Monitor with English labels |
 | `pnpm run test:files-host` | Files inside an isolated VS Code instance on Windows |
 | `pnpm run test:git-host` | Git Source Control, accounts, and activity inside an isolated VS Code instance on Windows |
+| `pnpm run test:remote-host` | Run the UI and helper bundles with a simulated Remote-SSH folder inside an isolated VS Code instance. Uses a temporary Git repository, real VS Code commands, and the Windows collector. |
 
 The Windows host tests use PowerShell 7 and `code.cmd` on `PATH`. The separate `tests/vscode.cjs` extension-host suite stays offline unless you set `RESOURCES_TEST_HOST`.
 

@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import type { Location } from '../types'
+import type { WorkspaceClient } from '../remote/client'
 import type { Activity } from './model'
 
 export interface Login {
@@ -202,6 +203,7 @@ export class Runner {
   constructor(
     private remote: (host: string) => Remote,
     private notify: () => void = () => {},
+    private workspace?: (host: string) => WorkspaceClient | undefined,
   ) {}
   private changed() {
     if (!this.timer)
@@ -321,32 +323,19 @@ export class Runner {
           encodeURIComponent(login.token),
           Buffer.from((login.user || 'oauth2') + ':' + login.token).toString('base64'),
         ]
-      const spec = launch(loc, argv, opt, login, loc.host ? this.remote(loc.host) : undefined)
+      const peer = loc.host ? this.workspace?.(loc.host) : undefined
+      if (peer && login.agent) await peer.verifyAgent(signal)
       info.status = 'Running'
       info.last = Date.now()
       this.changed()
       return await new Promise<Buffer>((resolve, reject) => {
-        const child = spawn(spec.exe, spec.args, { ...spec.options, windowsHide: true, stdio: 'pipe' })
         const chunks: Buffer[] = []
         let size = 0,
           over = false,
           err = '',
           killTimer: NodeJS.Timeout | undefined
         const decoder = new StringDecoder('utf8')
-        t.stop = () => {
-          if (child.exitCode !== null || killTimer) return
-          if (loc.host) child.stdin.end('cancel\n')
-          else if (process.platform === 'win32' && child.pid)
-            spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
-              windowsHide: true,
-              stdio: 'ignore',
-            }).on('error', () => child.kill())
-          else child.kill()
-          killTimer = setTimeout(() => child.kill('SIGKILL'), 3500)
-        }
-        child.stdin.on('error', () => {})
-        child.on('error', reject)
-        child.stdout.on('data', (b: Buffer) => {
+        const stdout = (b: Buffer) => {
           info.last = Date.now()
           size += b.length
           if (size > (opt.limit || 64 * 1024 * 1024)) {
@@ -357,8 +346,8 @@ export class Runner {
           chunks.push(b)
           if (!opt.quiet && !opt.sensitive && !login.token && info.output.length < 31000)
             append(b.toString().replaceAll('\0', ' '))
-        })
-        child.stderr.on('data', (b: Buffer) => {
+        }
+        const stderr = (b: Buffer) => {
           info.last = Date.now()
           const s = decoder.write(b)
           err = (err + s).slice(-32000)
@@ -368,8 +357,8 @@ export class Runner {
             info.output = clean(err.replace(/[^\r\n]*$/, ''), secrets)
             this.changed()
           }
-        })
-        child.on('close', (code) => {
+        }
+        const finish = (code: number | null) => {
           clearTimeout(killTimer)
           info.code = code ?? undefined
           const result = Buffer.concat(chunks)
@@ -398,7 +387,47 @@ export class Runner {
             append(opt.sensitive ? tr('Credentials retrieved') : '\n' + tr('Returned {0} bytes', size))
           info.status = 'Succeeded'
           resolve(result)
-        })
+        }
+        if (peer) {
+          t.stop = () => t.controller.abort()
+          void peer
+            .request<number | null>(
+              {
+                type: 'git',
+                cwd: loc.path,
+                args: argv,
+                login,
+                input: opt.input,
+                env: opt.env,
+                limit: opt.limit || 64 * 1024 * 1024,
+              },
+              signal,
+              (key, data) => (key === 'stdout' ? stdout : stderr)(data),
+            )
+            .then(finish, (error) => {
+              if (opt.write) info.status = 'Result unknown'
+              reject(error)
+            })
+          return
+        }
+        const spec = launch(loc, argv, opt, login, loc.host ? this.remote(loc.host) : undefined)
+        const child = spawn(spec.exe, spec.args, { ...spec.options, windowsHide: true, stdio: 'pipe' })
+        t.stop = () => {
+          if (child.exitCode !== null || killTimer) return
+          if (loc.host) child.stdin.end('cancel\n')
+          else if (process.platform === 'win32' && child.pid)
+            spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+              windowsHide: true,
+              stdio: 'ignore',
+            }).on('error', () => child.kill())
+          else child.kill()
+          killTimer = setTimeout(() => child.kill('SIGKILL'), 3500)
+        }
+        child.stdin.on('error', () => {})
+        child.on('error', reject)
+        child.stdout.on('data', stdout)
+        child.stderr.on('data', stderr)
+        child.on('close', finish)
         if (loc.host) child.stdin.write(spec.input)
         else child.stdin.end(spec.input)
       })
