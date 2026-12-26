@@ -7,7 +7,7 @@
 
 **Manage files, Git repositories, compute, and SSH tunnels across machines in one VS Code window.**
 
-[![Project version](https://img.shields.io/badge/version-v0.15.3-2f80ed)](CHANGELOG.md#0153)
+[![Project version](https://img.shields.io/badge/version-v0.15.4-2f80ed)](CHANGELOG.md#0154)
 [![Install Resources from Visual Studio Marketplace](https://img.shields.io/badge/VS%20Marketplace-Install-0078D4)](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20Linux-0078D4)](#platform-support)
 [![Resources Noncommercial License](https://img.shields.io/badge/license-Resources%20Noncommercial-A42E2B)](LICENSE)

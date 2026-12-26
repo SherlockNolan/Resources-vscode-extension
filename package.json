@@ -13,7 +13,7 @@
     "url": "https://github.com/SherlockNolan/Resources-vscode-extension/issues"
   },
   "description": "Files and Git over SSH with on-demand Windows and Linux monitoring on local and remote hosts",
-  "version": "0.15.3",
+  "version": "0.15.4",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -1404,6 +1404,21 @@
           "scope": "application",
           "description": "%git.stallSeconds.description%",
           "minimum": 1
+        },
+        "personalResources.git.activityHistoryThreshold": {
+          "type": "integer",
+          "default": 100,
+          "scope": "application",
+          "description": "%git.activityHistoryThreshold.description%",
+          "minimum": 0,
+          "maximum": 350
+        },
+        "personalResources.git.activityRetentionMinutes": {
+          "type": "integer",
+          "default": 10,
+          "scope": "application",
+          "description": "%git.activityRetentionMinutes.description%",
+          "minimum": 0
         },
         "personalResources.git.hostOverrides": {
           "type": "object",

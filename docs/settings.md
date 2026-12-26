@@ -36,6 +36,8 @@ Changing the SSH configuration path can disconnect existing sessions. After edit
 | `personalResources.git.autoFetch` | `"periodic"` | Fetch on open and periodically. Use `"open"` for open only or `"manual"` to disable automatic fetches. |
 | `personalResources.git.fetchInterval` | `5` | Minutes between periodic fetches. Minimum 1. |
 | `personalResources.git.stallSeconds` | `30` | Seconds without output before Git Activity displays a notice. Minimum 1. The task continues. |
+| `personalResources.git.activityHistoryThreshold` | `100` | Keep this many recently finished activities per window regardless of age. Range 0–350. Use 0 to expire all finished activities by age. |
+| `personalResources.git.activityRetentionMinutes` | `10` | Minutes since completion before entries beyond the threshold expire. Use 0 to trim immediately. Each window holds at most 350 finished entries. |
 | `personalResources.git.authorization` | `"auto"` | Use the target's Git configuration in the current Remote-SSH workspace and prefer local credentials elsewhere. Choose `"server"`, `"local"` or a saved HTTPS account in **Accounts and Access** to override it. |
 | `personalResources.git.hostOverrides` | `{}` | Git settings keyed by SSH alias or `local`. |
 | `personalResources.git.repositoryOverrides` | `{}` | Git settings keyed by host, a colon, and the absolute repository path. |

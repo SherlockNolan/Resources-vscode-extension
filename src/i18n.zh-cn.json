@@ -751,6 +751,7 @@
   "User": "用户",
   "Background": "后台",
   "No Activities": "暂无活动",
+  "Clear completed activities in this view": "清除当前筛选下已结束的活动",
   "Copy Command": "复制命令",
   "Cancel Task": "取消任务",
   "Check the repository and remote before continuing. This write will not be replayed automatically.": "请检查仓库和远端状态后再操作。此次写入不会自动重放。",

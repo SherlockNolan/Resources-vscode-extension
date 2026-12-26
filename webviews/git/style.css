@@ -676,6 +676,29 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
 .git [data-state='Running'] {
   color: var(--accent);
 }
+.gactivityBar strong {
+  white-space: nowrap;
+}
+.gactivityBar .tool {
+  margin-left: auto;
+}
+.gactivityEmpty {
+  height: 100%;
+  min-height: 0;
+  text-align: center;
+  gap: 7px;
+  overflow: auto;
+  justify-content: safe center;
+}
+.gactivityEmpty > .codicon {
+  font-size: 28px;
+}
+@media (max-width: 520px) {
+  .gactivityBar strong,
+  .gactivityBar .tool span {
+    display: none;
+  }
+}
 .gtabs {
   height: 35px;
   justify-content: center;

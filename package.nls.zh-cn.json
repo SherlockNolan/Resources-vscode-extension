@@ -75,6 +75,8 @@
   "git.autoFetch.description": "仅自动更新已打开且有授权的仓库。",
   "git.fetchInterval.description": "定时 Fetch 间隔（分钟）。",
   "git.stallSeconds.description": "活动中心无输出提醒（秒）。",
+  "git.activityHistoryThreshold.description": "当前窗口始终保留的最近已结束 Git 活动条数。设为 0 时，所有已结束的活动都按时间清理。",
+  "git.activityRetentionMinutes.description": "超出记录阈值的 Git 活动在结束多少分钟后清理。设为 0 时立即清理超出部分。每个窗口最多保留 350 条已结束的活动。",
   "git.hostOverrides.description": "按 SSH 别名或 local 设置覆盖项，例如 {\"Lab-GPU\":{\"scanRepositories\":[\"/home/lab\"],\"autoFetch\":\"open\"}}。",
   "git.repositoryOverrides.description": "按 主机:绝对路径 覆盖 Git 设置。也可从仓库树右键配置。",
   "remote.install.title": "在当前 SSH 窗口安装远程辅助扩展",

@@ -21,6 +21,7 @@ import { patchChoices, type FileChange, type AccountData } from './model'
 const prefix = 'personalResources.git.'
 const config = () => v.workspace.getConfiguration('personalResources.git')
 const positionSetting = 'commitDetailsPosition'
+const activitySettings = ['activityHistoryThreshold', 'activityRetentionMinutes']
 const detailsPosition = () => ({ type: positionSetting, position: config().get(positionSetting, 'bottom') })
 const settingsKey = (loc: Location) => (loc.host || 'local') + ':' + loc.path
 export function option<T>(loc: Location, key: string, fallback: T): T {
@@ -76,6 +77,14 @@ export class Git {
       () => this.showActivity(),
       (host) => (host === workspace?.host ? workspace : undefined),
     )
+    const configureHistory = () => {
+      const c = config()
+      this.runner.setActivityRetention(
+        c.get<number>('activityHistoryThreshold'),
+        c.get<number>('activityRetentionMinutes'),
+      )
+    }
+    configureHistory()
     this.accounts = new Accounts(
       ctx,
       this.runner,
@@ -155,6 +164,8 @@ export class Git {
             this.activity = view
             this.bind(view.webview, 'gitActivity', async (m) => {
               if (m.type === 'activityDetail') this.detailId = m.id
+              if (m.type === 'clearActivities' && Array.isArray(m.ids))
+                return this.runner.clearActivities(new Set<number>(m.ids))
               if (m.type === 'cancel') this.runner.cancel(m.id)
               if (m.type === 'retry') {
                 const row = this.runner.history.find((t) => t.id === m.id)
@@ -201,10 +212,19 @@ export class Git {
           if (d.uri.toString().startsWith(uri(r.loc).toString() + '/')) safely(this.refresh(r, false, d.uri))
       }),
       v.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration(prefix + positionSetting)) {
+        const changed = (key: string) => e.affectsConfiguration(prefix + key)
+        const historyChanged = activitySettings.some(changed)
+        if (historyChanged) configureHistory()
+        if (changed(positionSetting)) {
           for (const tab of this.tabs) if (tab.ready) void tab.p.webview.postMessage(detailsPosition())
-          // A layout preference alone must not trigger discovery or reschedule fetches.
-          if (!Object.keys(config()).some((k) => k !== positionSetting && e.affectsConfiguration(prefix + k)))
+        }
+        if (historyChanged || changed(positionSetting)) {
+          // View and history preferences must not trigger discovery or reschedule fetches.
+          if (
+            !Object.keys(config()).some(
+              (k) => k !== positionSetting && !activitySettings.includes(k) && changed(k),
+            )
+          )
             return
         }
         if (e.affectsConfiguration('personalResources.git')) {
@@ -221,6 +241,7 @@ export class Git {
     let beat = 0
     const timer = setInterval(() => {
       beat++
+      if (beat % 20 === 0) this.runner.pruneActivities()
       for (const r of this.repos.values()) {
         if (!this.online(r.loc.host)) continue
         const draft = this.scm.input(r)?.value

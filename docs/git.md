@@ -89,6 +89,8 @@ During an authorized remote operation, processes on the server may have access t
 
 Open **Resources Git: Show Git Activity**. Filter by host and repository, select a task, and inspect the command, live output, elapsed time, and exit code. You can cancel a running or queued task and retry eligible operations. Output is bounded, and some operations record only a summary.
 
+**Clear** removes finished activities matching the current server, repository, and All/User/Background filters. Queued, running, and authorization requests stay in the list. Each window keeps the latest 100 finished activities. Older entries expire 10 minutes after they finish, with a hard limit of 350 finished entries. Search Settings for `personalResources.git.activity` to adjust the [threshold and retention time](settings.md#git).
+
 If a connection drops during a write, **Result unknown** means the command might have completed on the remote host. Reconnect and refresh the repository before deciding whether to retry. Resources does not automatically replay the write.
 
 Closing a Git tab leaves the repository registered. Use **Close Repository** in **Resources Repositories** to stop its background refresh and scheduled fetches. See [automatic fetch settings](settings.md#git) to change the schedule.

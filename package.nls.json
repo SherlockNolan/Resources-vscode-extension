@@ -75,6 +75,8 @@
   "git.autoFetch.description": "Automatically fetch only for open repositories with authorization.",
   "git.fetchInterval.description": "Interval between scheduled fetches in minutes.",
   "git.stallSeconds.description": "Seconds without output before Git Activity shows a notice.",
+  "git.activityHistoryThreshold.description": "Number of most recently finished Git activities to keep in this window regardless of age. Set to 0 to expire all finished activities by age.",
+  "git.activityRetentionMinutes.description": "Minutes after completion before activities beyond the history threshold expire. Set to 0 to remove excess records immediately. The window holds up to 350 finished activities.",
   "git.hostOverrides.description": "Override settings by SSH alias or by the local key. Example {\"Lab-GPU\":{\"scanRepositories\":[\"/home/lab\"],\"autoFetch\":\"open\"}}.",
   "git.repositoryOverrides.description": "Override Git settings by host and absolute path. The repository tree context menu also opens these settings.",
   "remote.install.title": "Install Remote Helper in Current SSH Window",

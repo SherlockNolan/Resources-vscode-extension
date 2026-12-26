@@ -338,7 +338,6 @@ export function TunnelsPage() {
                   {icon('radio-tower')}
                   <span>{tr('Select a server to connect and forward a port.')}</span>
                   <button className="primary" onClick={() => add()}>
-                    {icon('add')}
                     {tr('Forward a Port')}
                   </button>
                 </>

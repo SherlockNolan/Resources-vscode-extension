@@ -187,6 +187,8 @@ interface Task {
   resolve: (x: Buffer) => void
   reject: (e: Error) => void
 }
+// Each entry can hold 32k of output and a retry closure. Keep the original memory bound.
+const maxCompleted = 350
 export class Runner {
   private serial = 0
   private repeats = new AsyncLocalStorage<() => Promise<unknown>>()
@@ -196,6 +198,8 @@ export class Runner {
   private tasks = new Map<number, Task>()
   private archive = new Map<number, () => Promise<unknown>>()
   history: Activity[] = []
+  private keep = maxCompleted
+  private retentionMs = 0
   private groups = new Set<string>()
   private running = 0
   private timer?: NodeJS.Timeout
@@ -211,6 +215,33 @@ export class Runner {
         this.timer = undefined
         this.notify()
       }, 90)
+  }
+  setActivityRetention(threshold = 100, minutes = 10) {
+    if (Number.isInteger(threshold) && threshold >= 0) this.keep = Math.min(threshold, maxCompleted)
+    if (Number.isInteger(minutes) && minutes >= 0) this.retentionMs = minutes * 60_000
+    this.pruneActivities()
+  }
+  pruneActivities(now = Date.now()) {
+    if (this.history.length - this.tasks.size <= this.keep) return
+    // A long-running command can finish after many newer entries in the queue.
+    const completed = this.history.filter((x) => x.ended !== undefined).sort((a, b) => b.ended! - a.ended!)
+    const expired = completed
+      .slice(this.keep)
+      .filter((x, i) => i + this.keep >= maxCompleted || now - x.ended! >= this.retentionMs)
+    if (expired.length) this.clearActivities(new Set(expired.map((x) => x.id)))
+  }
+  clearActivities(ids: ReadonlySet<number>) {
+    this.history = this.history.filter((x) => {
+      if (x.ended === undefined || !ids.has(x.id)) return true
+      this.archive.delete(x.id)
+      return false
+    })
+    this.changed()
+  }
+  private finishTask(t: Task) {
+    t.info.ended = Date.now()
+    this.tasks.delete(t.info.id)
+    this.pruneActivities(t.info.ended)
   }
   run(loc: Location, argv: string[], opt: Options = {}) {
     if (this.disposed) return Promise.reject(Error(tr('The Git service is closed')))
@@ -253,11 +284,6 @@ export class Runner {
     this.history.unshift(info)
     if (info.retry)
       this.archive.set(info.id, repeat || (() => this.run(loc, argv, { ...opt, background: false })))
-    for (const old of this.history.slice(350))
-      if (old.ended) {
-        this.archive.delete(old.id)
-        this.history.splice(this.history.indexOf(old), 1)
-      }
     if (opt.signal) {
       const cancel = () => this.cancel(info.id)
       if (opt.signal.aborted) cancel()
@@ -288,8 +314,7 @@ export class Runner {
       void this.execute(t)
         .then(t.resolve, t.reject)
         .finally(() => {
-          t.info.ended = Date.now()
-          this.tasks.delete(t.info.id)
+          this.finishTask(t)
           this.running--
           this.groups.delete(t.group)
           this.changed()
@@ -445,9 +470,8 @@ export class Runner {
     t.canceled = true
     t.controller.abort()
     if (!t.info.started) {
-      this.tasks.delete(id)
       t.info.status = 'Canceled'
-      t.info.ended = Date.now()
+      this.finishTask(t)
       t.reject(Error(tr('Canceled')))
     } else t.stop?.()
     this.changed()

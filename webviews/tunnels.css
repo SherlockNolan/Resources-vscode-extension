@@ -53,8 +53,11 @@
   text-align: center;
   gap: 7px;
 }
-.tn-empty .codicon {
+.tn-empty > .codicon {
   font-size: 26px;
+}
+.tn-empty .primary {
+  padding: 2px 10px;
 }
 .tn-form,
 .tn-notice {
