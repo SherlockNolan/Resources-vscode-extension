@@ -139,7 +139,10 @@ async function checkSelection(page, language) {
   assert.equal(await color(all), native)
   await branch.hover()
   assert.equal(await color(branch), 'rgb(242, 242, 242)')
+  const previousRow = await selected.elementHandle()
   await branch.click()
+  // Filtering replaces the history rows asynchronously, even for the same commit IDs.
+  await page.waitForFunction((row) => !row.isConnected, previousRow)
   assert.equal(await color(branch), native)
   const badge = selected.locator('.gsubject em').first()
   const badgeColor = await textColor(badge)
@@ -390,6 +393,52 @@ async function checkNavigation(page, send, ui) {
   await page.locator('.gdiffEditor .monaco-diff-editor').waitFor()
   await page.locator('.gsearch input').focus()
 }
+async function checkMenus(page, ui, snap) {
+  const trigger = page.locator('.gtop [aria-haspopup="menu"]')
+  const menu = page.getByRole('menu')
+  const style = await page.addStyleTag({
+    content:
+      'body{--vscode-menu-background:#fff;--vscode-menu-selectionBackground:#0060c0;--vscode-menu-selectionForeground:#fff;--vscode-menu-border:#ccc;--vscode-menu-separatorBackground:#ddd}',
+  })
+  await trigger.click()
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
+  const anchor = await trigger.boundingBox()
+  const box = await menu.boundingBox()
+  assert.equal(box.x + box.width, anchor.x + anchor.width)
+  assert.equal(box.y, anchor.y + anchor.height)
+  assert.equal(await menu.locator('.codicon').count(), 1)
+  const checked = menu.getByRole('menuitemradio', { checked: true })
+  assert.equal(await checked.innerText(), ui('Commit Details at Bottom', '在底部显示提交详情'))
+  assert.equal((await checked.boundingBox()).height, 24)
+  assert.ok(
+    (await checked.locator('.codicon-check').boundingBox()).x <
+      (await checked.locator('span').boundingBox()).x,
+  )
+  assert.ok((await menu.getByRole('separator').boundingBox()).width >= box.width - 2)
+  assert.equal(await menu.evaluate((el) => getComputedStyle(el).borderRadius), '8px')
+  await snap('git-menu')
+  await checked.hover()
+  assert.equal(await checked.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(0, 96, 192)')
+  await page.keyboard.press('Escape')
+  assert.ok(await trigger.evaluate((el) => document.activeElement === el))
+  await trigger.press('ArrowDown')
+  assert.ok(await checked.evaluate((el) => document.activeElement === el))
+  await page.keyboard.press('ArrowUp')
+  assert.ok(await menu.getByRole('menuitem').evaluate((el) => document.activeElement === el))
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
+  assert.ok(
+    await menu.getByRole('menuitemradio', { checked: false }).evaluate((el) => document.activeElement === el),
+  )
+  await trigger.click()
+  await menu.waitFor({ state: 'hidden' })
+  const actions = page.locator('.gdetailBar [aria-haspopup="menu"]')
+  await actions.click()
+  assert.ok(await menu.getByText(ui('Copy Commit ID', '复制提交 ID')).isVisible())
+  await page.locator('.gsearch input').click()
+  await menu.waitFor({ state: 'hidden' })
+  await style.evaluate((el) => el.remove())
+}
 async function checkInspector(page, ui, snap) {
   const tab = (i) => page.locator('.gdetailTabs button').nth(i).click()
   const row = (n) => page.locator('.gcommitRow').nth(n)
@@ -555,6 +604,7 @@ async function checkHistoryLayout(page, width) {
     return {
       height: bar.offsetHeight,
       navigation: document.querySelector('.gnav').offsetWidth,
+      names: [...bar.querySelectorAll('button > .grow')].map((el) => el.offsetWidth),
       buttons: [...bar.querySelectorAll(':scope > button')]
         .map(rect)
         .map((r) => [r.left, r.right, r.top, r.height]),
@@ -567,7 +617,10 @@ async function checkHistoryLayout(page, width) {
     }
   })
   const narrow = width <= 560
-  assert.equal(layout.buttons.length, 10)
+  assert.equal(layout.buttons.length, 11)
+  assert.ok(layout.names.length === 2 && layout.names.every((n) => n >= 26), 'Labels at ' + width)
+  assert.ok(layout.buttons[0][1] <= layout.buttons[1][0])
+  assert.ok(layout.buttons[0][1] - layout.buttons[0][0] <= 132)
   assert.ok(layout.navigation >= Math.min(210, Math.floor(width * 0.35)))
   for (const [left, right, top, h] of layout.buttons) {
     assert.ok(
@@ -575,7 +628,7 @@ async function checkHistoryLayout(page, width) {
       'Toolbar at ' + width + ' ' + JSON.stringify([left, right, top, h]),
     )
   }
-  assert.equal(layout.labels, width > 900 ? 5 : 0)
+  assert.equal(layout.labels, width > 900 ? 6 : 1)
   assert.equal(layout.height, narrow ? 73 : 42)
   assert.equal(layout.search.y > 30, narrow)
   assert.ok(layout.search.width >= 90)
@@ -814,6 +867,25 @@ async function main() {
           } of counts)
             assert.ok(added ? green > Math.max(red, blue) : red > Math.max(green, blue))
           const fetch = page.getByRole('button', { name: ui('Fetch', '提取'), exact: true })
+          const project = page.locator('.gtop > .gproject:first-child')
+          assert.ok(await project.locator('.codicon-repo:first-child').isVisible())
+          assert.equal(await project.locator('.codicon-chevron-down').count(), 0)
+          assert.ok(await page.locator('.gbranch .codicon-chevron-down').isVisible())
+          const background = (button) => button.evaluate((el) => getComputedStyle(el).backgroundColor)
+          await page.mouse.move(0, 0)
+          assert.equal(await background(project), 'rgba(0, 0, 0, 0)')
+          assert.equal(await project.evaluate((el) => getComputedStyle(el).borderColor), 'rgba(0, 0, 0, 0)')
+          await project.hover()
+          const highlight = await background(project)
+          await fetch.hover()
+          assert.equal(highlight, await background(fetch))
+          assert.notEqual(highlight, await background(project))
+          assert.equal(await project.innerText(), 'training')
+          assert.equal(await project.getAttribute('aria-label'), ui('Switch Repository', '切换仓库'))
+          assert.ok((await project.getAttribute('title')).endsWith('Lab-GPU · /home/lab/training'))
+          assert.equal(await page.locator('.gproject + .gbranch').count(), 1)
+          await project.click()
+          assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'switchRepository' })
           await fetch.hover()
           assert.equal(await fetch.evaluate((el) => el.title), '')
           const terminal = page
@@ -837,6 +909,7 @@ async function main() {
               'body{background:white;--vscode-editor-background:white;--vscode-sideBar-background:#f8f8f8;--vscode-foreground:#333;--vscode-panel-border:#ddd;--vscode-input-background:white;--vscode-input-border:#ccc;--vscode-dropdown-background:white}',
           })
           await checkHistoryLayout(page, 1290)
+          await checkMenus(page, ui, snap)
           await checkSelection(page, language)
           assert.equal(
             await page.locator('.gnav').evaluate((el) => getComputedStyle(el).backgroundColor),
@@ -854,9 +927,18 @@ async function main() {
           assert.equal(await page.locator('.gnav').evaluate((el) => getComputedStyle(el).fontSize), '15px')
           await contrast.evaluate((el) => el.remove())
           const longBranch = 'feature/a-long-branch-name-in-a-split-editor'
-          await send({ type: 'state', state: { ...state, branch: longBranch, ahead: '+1 -0' } })
+          await send({
+            type: 'state',
+            state: {
+              ...state,
+              path: '/home/lab/training-with-a-very-long-name',
+              branch: longBranch,
+              ahead: '+1 -0',
+            },
+          })
           await page.locator('.gbranch').getByText(longBranch).waitFor()
-          for (const width of [1290, 901, 810, 730, 561, 480, 610]) await checkHistoryLayout(page, width)
+          for (const width of [1290, 901, 810, 730, 561, 480, 441, 390, 320, 610])
+            await checkHistoryLayout(page, width)
           await page.mouse.move(0, 0)
           await fetch.hover()
           assert.equal(await fetch.evaluate((el) => el.title), ui('Fetch', '提取'))
@@ -926,8 +1008,22 @@ async function main() {
           await page.setViewportSize({ width: 720, height: 600 })
           await snap('git-small')
           assert.ok(await terminal.isVisible())
+          await page.locator('.gsearch input').fill('old-repo-only')
+          const next = { host: '', path: 'D:\\Code\\Inkfront' }
+          await send({ type: 'repositoryChanged', loc: next })
+          await page.waitForFunction(() => window.calls.filter((m) => m.type === 'ready').length === 2)
+          await send({ type: 'state', state: { ...state, ...next, branch: 'main' } })
+          await project.getByText('Inkfront').waitFor()
+          assert.equal(await page.locator('.gsearch input').inputValue(), '')
+          assert.equal(await page.locator('.gbranch .grow').innerText(), 'main')
+          assert.equal(await page.locator('.gcommit textarea').count(), 0)
+          assert.deepEqual(await page.evaluate(() => window.saved.loc), next)
           await send({ type: 'offline', loc })
           await page.getByText(ui('Connect to Server', '连接服务器')).waitFor()
+          await page.getByText(ui('Switch Repository', '切换仓库')).click()
+          assert.ok(
+            await page.evaluate(() => window.calls.filter((m) => m.type === 'switchRepository').length === 2),
+          )
           assert.equal(await terminal.count(), 0)
           assert.ok(await page.evaluate(() => !window.calls.some((m) => m.type === 'connect')))
         } else if (kind === 'gitActivity') {

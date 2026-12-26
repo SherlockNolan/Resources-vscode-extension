@@ -3,6 +3,7 @@ import { tr } from '../../src/i18n'
 import type { Ref, State } from '../../src/git/model'
 import { navigationLayout, type Section, type NavigationLayout, type Weights } from '../../src/git/navigation'
 import { Button, icon, send, useMessages } from '../common'
+import { MenuItem, MoreMenu } from '../menu'
 import { act, request } from './diff'
 import { clippedTitle } from './parts'
 import { navigationRefs, type Folder } from './refs'
@@ -240,56 +241,19 @@ function SectionDivider({
   )
 }
 
-type Popup = { anchor: HTMLElement; section?: Section }
 function Options({
-  menu,
+  section: key,
   layout,
   change,
-  close,
 }: {
-  menu: Popup
+  section?: Section
   layout: NavigationLayout
   change: (p: Partial<NavigationLayout>) => void
-  close: () => void
 }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const panel = ref.current!
-    const box = menu.anchor.getBoundingClientRect()
-    panel.style.left =
-      Math.max(0, Math.min(box.right - panel.offsetWidth, innerWidth - panel.offsetWidth)) + 'px'
-    panel.style.top = Math.max(0, Math.min(box.bottom, innerHeight - panel.offsetHeight)) + 'px'
-    panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
-    const outside = (e: Event) => {
-      if (!panel.contains(e.target as Node) && !menu.anchor.contains(e.target as Node)) close()
-    }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('focusin', outside, true)
-    window.addEventListener('resize', close)
-    return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('focusin', outside, true)
-      window.removeEventListener('resize', close)
-    }
-  }, [menu])
-  const { section: key } = menu
   const { order, hidden, sort, flat } = layout
   const visible = order.filter((k) => !hidden.includes(k))
   const item = (title: string, patch: Partial<NavigationLayout>, checked?: boolean, disabled = false) => (
-    <button
-      key={title}
-      role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => {
-        close()
-        menu.anchor.focus()
-        change(patch)
-      }}
-    >
-      <span>{checked && icon('check')}</span>
-      {title}
-    </button>
+    <MenuItem key={title} label={title} checked={checked} disabled={disabled} run={() => change(patch)} />
   )
   const step = (k: Section, direction: number) => {
     const index = order.indexOf(k),
@@ -299,29 +263,7 @@ function Options({
     return item(tr(direction === 1 ? 'Move Down' : 'Move Up'), { order: next }, undefined, dest < 0)
   }
   return (
-    <div
-      className="gmenu gnavMenu"
-      role="menu"
-      ref={ref}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          close()
-          menu.anchor.focus()
-          return
-        }
-        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-        e.preventDefault()
-        const buttons = Array.from(
-          e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
-        )
-        buttons[
-          (buttons.indexOf(document.activeElement as HTMLButtonElement) +
-            (e.key === 'ArrowDown' ? 1 : -1) +
-            buttons.length) %
-            buttons.length
-        ]?.focus()
-      }}
-    >
+    <>
       {key ? (
         <>
           {step(key, -1)}
@@ -343,7 +285,7 @@ function Options({
           {item(tr('Reset Navigation Layout'), navigationLayout())}
         </>
       )}
-    </div>
+    </>
   )
 }
 
@@ -368,7 +310,6 @@ export function GitNavigation(props: Props) {
       layout.sort,
     ],
   )
-  const [menu, popup] = useState<Popup>()
   const [drag, start] = useState<Section>()
   const [target, mark] = useState<Section>()
   const visible = order.filter((k) => !hidden.includes(k))
@@ -381,18 +322,9 @@ export function GitNavigation(props: Props) {
   const more = (section?: Section) => {
     const title = section ? tr('{0} Options', tr(info[section].title)) : tr('Navigation Options')
     return (
-      <button
-        className="tool"
-        title={title}
-        aria-label={title}
-        aria-haspopup="menu"
-        aria-expanded={!!menu && menu.section === section}
-        onClick={(e) =>
-          popup(menu?.anchor === e.currentTarget ? undefined : { anchor: e.currentTarget, section })
-        }
-      >
-        {icon('ellipsis')}
-      </button>
+      <MoreMenu title={title} className="gnavMenu">
+        <Options section={section} layout={layout} change={change} />
+      </MoreMenu>
     )
   }
   const finish = () => {
@@ -505,7 +437,6 @@ export function GitNavigation(props: Props) {
           })}
         </div>
       </div>
-      {menu && <Options menu={menu} layout={layout} change={change} close={() => popup(undefined)} />}
     </>
   )
 }

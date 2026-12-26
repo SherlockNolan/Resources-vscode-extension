@@ -39,6 +39,11 @@ export class SCM implements v.TextDocumentContentProvider {
       this.refresh()
     } catch {}
   }
+  localRoots(): Location[] {
+    return (this.native?.repositories ?? [])
+      .filter((x) => x.rootUri.scheme === 'file')
+      .map((x) => ({ host: '', path: x.rootUri.fsPath }))
+  }
   private builtin(r: Repository) {
     return !r.loc.host
       ? this.native?.repositories.find(

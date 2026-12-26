@@ -5,6 +5,7 @@ import { Button, icon, send, useMessages } from '../common'
 import { Split, clippedTitle } from './parts'
 import { Diff, FileList, request } from './diff'
 import { Snapshot } from './snapshot'
+import { MoreMenu } from '../menu'
 import './inspector.css'
 
 export type DetailTab = 'Commit' | 'Changes' | 'File Tree'
@@ -31,7 +32,7 @@ type Props = {
   maximize: () => void
   tab: DetailTab
   setTab: (tab: DetailTab) => void
-  actions: (e: React.MouseEvent) => void
+  actions: React.ReactNode
   mode: [boolean, (value: boolean) => void]
 }
 
@@ -151,9 +152,7 @@ export function Inspector({
             {hash.slice(0, 8)}
           </code>
         </span>
-        <button className="tool" title={tr('Commit Actions')} onClick={actions}>
-          {icon('ellipsis')}
-        </button>
+        <MoreMenu title={tr('Commit Actions')}>{actions}</MoreMenu>
         <Button
           name={expanded ? 'screen-normal' : 'screen-full'}
           title={expanded ? tr('Restore Layout') : tr('Maximize Details')}

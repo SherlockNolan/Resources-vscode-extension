@@ -14,7 +14,9 @@ In a Remote-SSH window with the [helper](getting-started.md#work-in-an-existing-
 
 Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Initialize Repository** for an existing folder, or **Resources Git: Scan Folders** to find repositories under a chosen directory. Scanning records entries in **Source Control → Resources Repositories**. Open one to load its status.
 
-Press `Ctrl+Shift+G` to return to Source Control. Star a repository in **Resources Repositories** to keep it in favorites. Each open repository has its own tab, identified by host and root path. Reopening it focuses the existing tab.
+Press `Ctrl+Shift+G` to return to Source Control. Star a repository in **Resources Repositories** to keep it in favorites. Opening a repository from Source Control focuses its existing tab or creates one.
+
+To switch repositories in the current tab, click the repository name to the left of the branch selector. Search by name, host, or path, or choose **Open Repository…** to browse for another checkout. The list includes local repositories and connected servers. Switching leaves other tabs and checked-out branches unchanged.
 
 Drag a divider to resize a pane. Drag it to either edge to collapse that side. Pull the thin strip inward or double-click it to restore the previous size. Double-click an open divider to reset the split. With the divider focused, use the arrow keys to resize, Home or End to collapse a side, and Enter to restore it.
 
@@ -32,7 +34,7 @@ Open **Navigation Options** next to **Working Tree Changes** to show hidden sect
 4. To compare two commits, select the starting commit and click **Set Comparison Base** in the commit details header, just before the commit ID. In a narrow pane, look for the compare icon. You can also `Ctrl+click` the starting commit. Select the other commit. **Changes** shows the range from the marked base to the selected revision. Click **×** on the base button to return to the parent diff. For a merge, the diff starts with the first parent. Click the left commit ID below the diff to choose another parent.
 5. **File Tree** shows the selected revision, including unchanged files. Expand folders on demand and select a file to preview it without checking it out. **View in File Tree** and **View Changes** follow the same file across tabs when available. The comparison base only affects **Changes**.
 
-The inspector opens below history. Choose **… → Commit Details Position → Right** for a vertical history list with details beside it. This updates `personalResources.git.commitDetailsPosition` in VS Code Settings. Narrow groups temporarily place details below history. Each layout remembers its divider positions. Use the expand icon on the tab strip to focus on details and the restore icon to return.
+The inspector opens below history. Choose **… → Commit Details on Right** for a vertical history list with details beside it. This updates `personalResources.git.commitDetailsPosition` in VS Code Settings. Narrow groups temporarily place details below history. Each layout remembers its divider positions. Use the expand icon on the tab strip to focus on details and the restore icon to return.
 
 The outer ring marks **HEAD**. Hollow circles mark merges. Each branch label follows the color of its line. Branches that point at the same commit share a color. Green `+` counts inserted lines and red `−` counts deleted lines.
 

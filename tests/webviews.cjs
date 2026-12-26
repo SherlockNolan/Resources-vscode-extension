@@ -345,6 +345,14 @@ async function test() {
           'config.yaml',
         )
         await snap('files')
+        await page.getByText('config.yaml', { exact: true }).click({ button: 'right' })
+        const fileMenu = page.getByRole('menu')
+        assert.ok(await fileMenu.getByText('Ctrl+C', { exact: true }).isVisible())
+        await page.keyboard.press('End')
+        assert.equal(await fileMenu.locator('button:focus kbd').innerText(), 'Delete')
+        await page.keyboard.press('Escape')
+        await fileMenu.waitFor({ state: 'hidden' })
+        assert.ok(await page.locator('.item.selected').getByText('config.yaml', { exact: true }).isVisible())
         const big = Array.from({ length: 10000 }, (_, i) => {
           const name = 'dataset-' + String(i).padStart(5, '0')
           return { ...items[7], name, path: folder.path + '/' + name }
