@@ -19,6 +19,33 @@ export interface Folder {
   entries: Entry[]
 }
 
+export const refKey = (ref: Ref) => ref.type + ':' + ref.name
+export const isBranch = (ref: Ref) => ref.type === 'branch' || ref.type === 'remote'
+
+// Match RefTree's order, including section moves and collapsed folders. During
+// a collapse animation the DOM still contains rows that are no longer selectable.
+export function branchRange(
+  roots: Record<Section, Folder>,
+  layout: NavigationLayout,
+  anchor: string,
+  target: Ref,
+) {
+  const rows: Ref[] = []
+  const closed = new Set(layout.folders)
+  function visit(folder: Folder) {
+    for (const child of folder.folders.values()) if (!closed.has(child.id)) visit(child)
+    for (const entry of folder.entries) rows.push(entry.ref)
+  }
+  for (const section of layout.order) {
+    if (section !== 'branch' && section !== 'remote') continue
+    if (!layout.hidden.includes(section) && !layout.closed.includes(section)) visit(roots[section])
+  }
+  const from = rows.findIndex((x) => refKey(x) === anchor)
+  const to = rows.indexOf(target)
+  if (from < 0 || to < 0) return [target]
+  return rows.slice(Math.min(from, to), Math.max(from, to) + 1)
+}
+
 function folder(id: string, label: string, remote = false): Folder {
   return { id, label, remote, count: 0, folders: new Map(), entries: [] }
 }

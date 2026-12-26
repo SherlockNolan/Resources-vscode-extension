@@ -32,7 +32,7 @@ Open **Navigation Options** next to **Working Tree Changes** to show hidden sect
 
 ## Compare revisions
 
-1. Choose **All Commits** or click a branch to filter the history. Double-clicking a local branch switches branches.
+1. Click a branch to filter history. Use `Ctrl+click` (`Cmd+click` on macOS) to add or remove local and remote branches. `Shift+click` selects a range of visible branches, skipping collapsed folders. Hold `Ctrl` or `Cmd` with `Shift` to add a range. The graph shows shared commits once. Remove a branch with its **×** or choose **All Commits** to reset the filters. Double-click a local branch to switch to it.
 2. Search by commit message, abbreviated SHA, or author, such as `author:Maya`.
 3. Select a commit. **Commit** shows its message, author, parents, references and files. **Changes** opens the read-only diff. Choose **Inline** or **Side by Side** and use the arrows to visit changes. The pencil opens the working file in an editor.
 4. To compare two commits, select the starting commit and click **Set Comparison Base** in the commit details header, just before the commit ID. In a narrow pane, look for the compare icon. You can also `Ctrl+click` the starting commit. Select the other commit. **Changes** shows the range from the marked base to the selected revision. Click **×** on the base button to return to the parent diff. For a merge, the diff starts with the first parent. Click the left commit ID below the diff to choose another parent.

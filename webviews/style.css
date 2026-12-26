@@ -154,6 +154,7 @@ footer {
     footer,
     .suggestions [role='listbox'],
     .gscroll,
+    .gfilterItems,
     .gerror,
     .gactivityEmpty,
     .gpad,

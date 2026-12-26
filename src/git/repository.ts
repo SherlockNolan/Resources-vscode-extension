@@ -6,6 +6,7 @@ import { Runner, type Options, quote } from './runner'
 import {
   parseLog,
   parseStatus,
+  isCommitQuery,
   changes,
   selectedPatch,
   type FileChange,
@@ -148,22 +149,29 @@ export class Repository {
     }
     Object.assign(this.state, next)
   }
-  async history(skip: number, filter: string, query: string, file: string, limit = 160) {
+  async history(skip: number, filter: string | string[], query: string, file: string, limit = 160) {
     const args = ['log', logFormat, '-z', '--topo-order', '--skip=' + Math.max(0, skip | 0), '-n' + limit]
     if (file) args.push('--follow')
     if (query) {
       if (query.startsWith('author:')) args.push('-i', '--fixed-strings', '--author=' + query.slice(7))
-      else if (/^[0-9a-f]{7,64}$/i.test(query)) filter = query
+      else if (isCommitQuery(query)) filter = query
       else args.push('-i', '--fixed-strings', '--grep=' + query)
     }
-    if (filter) args.push(valid(filter))
+    const tips = Array.isArray(filter) ? [...new Set(filter.map(oid))] : filter ? [valid(filter)] : []
+    // One traversal gives the union in topological order, with shared ancestors
+    // counted once. Read large selections via stdin to avoid argv length limits.
+    let input: string | undefined
+    if (tips.length > 1) {
+      args.push('--stdin')
+      input = tips.join('\n') + '\n'
+    } else if (tips.length) args.push(tips[0])
     else if (!file) {
       args.push('--all')
       if (this.state.head) args.push('HEAD')
     } else if (!this.state.head) return []
     args.push('--')
     if (file) args.push(relative(file, !this.loc.host))
-    return parseLog(await this.run(args, { label: tr('Read Commit History'), quiet: true }))
+    return parseLog(await this.run(args, { label: tr('Read Commit History'), quiet: true, input }))
   }
   async extra(type: 'log' | 'module'): Promise<Ref[]> {
     if (type === 'module') {

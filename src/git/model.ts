@@ -31,6 +31,7 @@ export interface Ref {
   type: 'branch' | 'remote' | 'tag' | 'stash' | 'worktree' | 'log' | 'module'
   note?: string
 }
+export const isCommitQuery = (query: string) => /^[0-9a-f]{7,64}$/i.test(query)
 export interface Commit {
   oid: string
   parents: string[]

@@ -112,6 +112,29 @@ body[data-view^='git'] #root {
 .gflow {
   flex-wrap: wrap;
 }
+.gfilterItems {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-height: 78px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.git .gfilterChip {
+  max-width: min(100%, 28ch);
+  min-height: 22px;
+  padding: 0 5px;
+  gap: 4px;
+  color: var(--vscode-inputOption-activeForeground, inherit);
+  background: var(--vscode-inputOption-activeBackground, var(--hover));
+  border-color: var(--vscode-contrastBorder, var(--vscode-inputOption-activeBorder, transparent));
+}
+.gfilterChip .codicon-close {
+  font-size: 13px;
+}
 .git .gtop {
   background: var(--surface);
   border-color: var(--pane-border);

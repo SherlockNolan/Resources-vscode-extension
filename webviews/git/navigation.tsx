@@ -6,7 +6,7 @@ import { Button, icon, send, useMessages } from '../common'
 import { MenuItem, MoreMenu } from '../menu'
 import { act, request } from './diff'
 import { clippedTitle } from './parts'
-import { navigationRefs, type Folder } from './refs'
+import { branchRange, isBranch, navigationRefs, refKey, type Folder } from './refs'
 
 const info: Record<Section, { title: string; empty: string; action?: string }> = {
   worktree: { title: 'Worktrees', empty: 'No worktrees.', action: 'addTree' },
@@ -27,9 +27,8 @@ type Props = {
   onWork: () => void
   all: boolean
   onAll: () => void
-  selected?: string
-  kind?: Section
-  choose: (x: Ref) => void
+  selected: Ref[]
+  choose: (refs: Ref[]) => void
   context: (e: React.MouseEvent, x: Ref) => void
 }
 
@@ -90,8 +89,12 @@ function Disclosure({
   )
 }
 
-function RefTree({ root, props, depth = 0 }: { root: Folder; props: Props; depth?: number }) {
-  const { layout, update, context, choose, selected, kind } = props
+type TreeProps = Pick<Props, 'layout' | 'update' | 'context'> & {
+  selected: ReadonlyMap<string, Ref>
+  choose: (ref: Ref, event: React.MouseEvent) => void
+}
+function RefTree({ root, props, depth = 0 }: { root: Folder; props: TreeProps; depth?: number }) {
+  const { layout, update, context, choose, selected } = props
   const style = { paddingLeft: 6 + depth * 14 }
   return (
     <>
@@ -119,13 +122,14 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: Props; depth
         )
       })}
       {root.entries.map(({ ref: x, current, glyph, detail, label }, index) => {
-        const active = kind === x.type && selected === x.name
+        const active = selected.has(refKey(x))
         return (
           <button
             key={x.type === 'log' ? index : x.name}
             className={'gref ' + (active ? 'gsel' : '')}
             style={x.type === 'branch' || x.type === 'remote' ? { paddingLeft: 26 + depth * 14 } : style}
             data-ref={x.name}
+            aria-pressed={isBranch(x) ? active : undefined}
             aria-current={current || undefined}
             onContextMenu={(e) => context(e, x)}
             onClick={(e) =>
@@ -133,10 +137,11 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: Props; depth
                 ? act('tree', { ref: x.name })
                 : x.type === 'module'
                   ? context(e, x)
-                  : choose(x)
+                  : choose(x, e)
             }
-            onDoubleClick={() => {
-              if (x.type === 'branch' && !current) act('switch', { ref: x.name })
+            onDoubleClick={(e) => {
+              if (x.type === 'branch' && !current && !e.ctrlKey && !e.metaKey && !e.shiftKey)
+                act('switch', { ref: x.name })
             }}
             onMouseEnter={(e) => {
               const el = e.currentTarget
@@ -311,6 +316,29 @@ export function GitNavigation(props: Props) {
     ],
   )
   const [drag, start] = useState<Section>()
+  const anchor = useRef('')
+  const selected = new Map(props.selected.map((x) => [refKey(x), x]))
+  function choose(ref: Ref, event: React.MouseEvent) {
+    const key = refKey(ref)
+    const additive = event.ctrlKey || event.metaKey
+    if (!isBranch(ref) || (!additive && !event.shiftKey)) {
+      anchor.current = key
+      return props.choose([ref])
+    }
+    const next = new Map<string, Ref>()
+    if (additive) {
+      for (const [id, item] of selected) if (isBranch(item)) next.set(id, item)
+    }
+    if (!selected.has(anchor.current)) anchor.current = [...selected.keys()].at(-1) || ''
+    if (event.shiftKey && selected.has(anchor.current)) {
+      for (const x of branchRange(roots, layout, anchor.current, ref)) next.set(refKey(x), x)
+    } else {
+      if (!event.shiftKey && next.has(key)) next.delete(key)
+      else next.set(key, ref)
+      anchor.current = next.has(key) ? key : [...next.keys()].at(-1) || ''
+    }
+    props.choose([...next.values()])
+  }
   const [target, mark] = useState<Section>()
   const visible = order.filter((k) => !hidden.includes(k))
   const flexible = visible.filter((k) => open(k) && (roots[k].entries.length || roots[k].folders.size))
@@ -421,7 +449,10 @@ export function GitNavigation(props: Props) {
                 <Disclosure open={expanded}>
                   {group.entries.length || group.folders.size ? (
                     <div className="gscroll gsectionBody">
-                      <RefTree root={group} props={props} />
+                      <RefTree
+                        root={group}
+                        props={{ layout, update, context: props.context, selected, choose }}
+                      />
                     </div>
                   ) : failed[k] ? (
                     <button onClick={() => load(k)}>

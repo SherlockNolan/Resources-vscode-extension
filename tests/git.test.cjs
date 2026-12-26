@@ -279,6 +279,29 @@ test('read-only snapshots enumerate one directory at a time and compare arbitrar
   assert.equal(git('rev-parse', 'HEAD'), last)
   assert.equal(git('status', '--porcelain'), '')
 })
+test('branch filters page one union, excluding unrelated heads and duplicate ancestors', async (t) => {
+  const { repo, git } = await fixture(t)
+  const commit = (message) => {
+    git('commit', '--allow-empty', '-qm', message)
+    return git('rev-parse', 'HEAD')
+  }
+  const base = commit('base')
+  git('switch', '-qc', 'feature')
+  const feature = commit('selected feature')
+  git('switch', '-q', 'main')
+  const main = commit('selected main')
+  commit('unrelated')
+  const tips = [main, feature, main]
+  const history = (skip = 0, text = '') => repo.history(skip, tips, text, '', 2)
+  const rows = [...(await history()), ...(await history(2))]
+  assert.equal(rows.length, 3)
+  assert.deepEqual(new Set(rows.map((r) => r.oid)), new Set([main, feature, base]))
+  assert.equal(rows[2].oid, base)
+  assert.equal((await history(0, 'selected')).length, 2)
+  assert.deepEqual(await history(0, 'unrelated'), [])
+  assert.equal((await repo.history(0, [feature, feature], '', ''))[0].oid, feature)
+  await assert.rejects(repo.history(0, [main, '--all'], '', ''))
+})
 test('conflict stages, merge graph, linked worktree, stash, reword, squash, reset', async (t) => {
   const { repo, git, file, write, root, runner } = await fixture(t)
   const commit = async (value) => {

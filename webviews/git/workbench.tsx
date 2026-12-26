@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { send, Button, icon, useMessages } from '../common'
 import {
   graph,
+  isCommitQuery,
   type Ref,
   type Commit,
   type State,
@@ -14,6 +15,7 @@ import { act, request, Workspace } from './diff'
 import { navigationLayout } from '../../src/git/navigation'
 import { Inspector, type DetailTab } from './inspector'
 import { GitNavigation } from './navigation'
+import { isBranch, refKey } from './refs'
 import { atPointer, Menu, MenuItem, MoreMenu, type MenuTarget } from '../menu'
 const actions: Record<string, string[][]> = {
   branch: [
@@ -61,8 +63,15 @@ const palette = [
   'var(--vscode-scmGraph-foreground3, #994f00)',
   'var(--vscode-scmGraph-foreground5, #b66dff)',
 ]
-type Scope = { filter: string; query: string; file: string; label?: string; kind?: Ref['type'] }
-const empty: Scope = { filter: '', query: '', file: '' }
+type Scope = { refs: Ref[]; query: string; file: string }
+const empty: Scope = { refs: [], query: '', file: '' }
+
+function refreshScope(scope: Scope, state: State): Scope {
+  if (!scope.refs.length) return scope
+  const current = new Map(state.refs.map((x) => [refKey(x), x]))
+  const refs = scope.refs.flatMap((x) => current.get(refKey(x)) ?? (isBranch(x) ? [] : [x]))
+  return { ...scope, refs }
+}
 function GitActions({ item, compare }: { item: Ref; compare: (hash: string) => void }) {
   const { name: ref, oid: hash, type } = item
   const commands = actions[type === 'log' ? 'commit' : type] || []
@@ -210,11 +219,11 @@ function History({
   }, [state.refs])
   const load = (skip: number) => {
     append.current = skip > 0
-    const filter =
-      state.refs.find((x) => x.type === scope.kind && x.name === scope.label)?.oid || scope.filter
-    send('history', { ...scope, filter, skip, request: (pending.current = request()) })
+    const { refs, query, file } = scope
+    const filter = [...new Set(refs.map((x) => x.oid))]
+    send('history', { filter, query, file, skip, request: (pending.current = request()) })
   }
-  const key = JSON.stringify(scope),
+  const key = JSON.stringify([scope.query, scope.file, scope.refs.map(refKey)]),
     sig = state.head + state.refs.map((x) => x.oid).join()
   useEffect(() => {
     setRows([])
@@ -482,6 +491,11 @@ function RepositoryView() {
     working(false)
     expand(false)
   }
+  // A SHA starts its own history walk. Don't show branch chips for a query
+  // that replaces the branch tips.
+  function submitSearch() {
+    go({ ...scope, query, refs: isCommitQuery(query) ? [] : scope.refs })
+  }
   useMessages((m) => {
     if (m.type === 'error') error(m.message)
     if (m.type === 'location') remember(m.loc)
@@ -490,6 +504,7 @@ function RepositoryView() {
     if (m.type === 'state') {
       off('')
       set(m.state)
+      filter((previous) => refreshScope(previous, m.state))
       remember({ host: m.state.host, path: m.state.path })
     }
     if (m.type === 'menu') act('menu')
@@ -560,11 +575,11 @@ function RepositoryView() {
             value={query}
             onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') go({ ...scope, query })
+              if (e.key === 'Enter') submitSearch()
               if (e.key === 'Escape') go(empty)
             }}
           />
-          <Button name="search" title={tr('Search')} click={() => go({ ...scope, query })} />
+          <Button name="search" title={tr('Search')} click={submitSearch} />
         </div>
         <span className="toolSeparator" aria-hidden="true" />
         <Button name="refresh" title={tr('Refresh')} click={() => send('refresh')} />
@@ -607,24 +622,42 @@ function RepositoryView() {
             working(true)
           }}
           onAll={() => go(empty)}
-          all={!work && !scope.filter}
-          selected={work ? undefined : scope.label}
-          kind={scope.kind}
-          choose={(x) => go({ ...empty, filter: x.oid, label: x.name, kind: x.type })}
+          all={!work && !scope.refs.length}
+          selected={work ? [] : scope.refs}
+          choose={(refs) =>
+            go({ ...empty, refs, query: work || isCommitQuery(scope.query) ? '' : scope.query })
+          }
           context={context}
         />
         {work ? (
           <Workspace state={state} drafted={(draft) => set({ ...state, draft })} />
         ) : (
           <>
-            {(scope.filter || scope.file || scope.query) && (
+            {(scope.refs.length > 0 || scope.file || scope.query) && (
               <div className="gbar">
-                <span className="grow">
-                  {icon('filter')} {scope.label || scope.filter} {scope.file} {scope.query}
-                </span>
-                <button onClick={() => go(empty)}>
-                  {icon('close')} {tr('Clear Filters')}
-                </button>
+                {icon('filter')}
+                <div className="gfilterItems">
+                  {scope.refs.map((ref) => (
+                    <button
+                      key={refKey(ref)}
+                      className="gfilterChip"
+                      aria-label={tr('Remove filter: {0}', ref.name)}
+                      onClick={() => go({ ...scope, refs: scope.refs.filter((x) => x !== ref) })}
+                    >
+                      {isBranch(ref) && icon(ref.type === 'remote' ? 'cloud' : 'git-branch')}
+                      <span className="grow" onMouseEnter={(e) => clippedTitle(e.currentTarget, ref.name)}>
+                        {ref.name}
+                      </span>
+                      {icon('close')}
+                    </button>
+                  ))}
+                  {(scope.file || scope.query) && (
+                    <span>
+                      {scope.file} {scope.query}
+                    </span>
+                  )}
+                </div>
+                <button onClick={() => go(empty)}>{tr('Clear All')}</button>
               </div>
             )}
             <History
