@@ -7,13 +7,12 @@
 
 **Manage files, Git repositories, compute, and SSH tunnels across machines in one VS Code window.**
 
-[![Project version](https://img.shields.io/badge/version-v0.15.2-2f80ed)](CHANGELOG.md#0152)
+[![Project version](https://img.shields.io/badge/version-v0.15.3-2f80ed)](CHANGELOG.md#0153)
 [![Install from VSIX](https://img.shields.io/badge/install-VSIX-2ea44f)](docs/getting-started.md#install-and-try-a-local-folder)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20Linux-0078D4)](#platform-support)
 [![Resources Noncommercial License](https://img.shields.io/badge/license-Resources%20Noncommercial-A42E2B)](LICENSE)
 
-<!-- repository-preview -->
-[Releases](https://github.com/SherlockNolan/Resources-vscode-extension/releases) · [Getting started](docs/getting-started.md) · [User guide](docs/README.md) · [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)
+[GitHub](https://github.com/SherlockNolan/Resources-vscode-extension) · [Report an issue](https://github.com/SherlockNolan/Resources-vscode-extension/issues) · [Releases](https://github.com/SherlockNolan/Resources-vscode-extension/releases) · [Getting started](docs/getting-started.md) · [User guide](docs/README.md) · [Settings](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)
 
 <div align="center">
 <img src="docs/images/overview.png" width="75%" alt="Resources everywhere. Managed in one place. A local Git repository alongside files and GPU activity on lab-gpu." title="资源无处不在，管理尽在一处。">
@@ -29,7 +28,7 @@ Review a local Git commit, edit `train.py` on `lab-gpu`, check which GPUs are fr
 2. Open **Explorer → Resources Locations**. Try **Local**, or select a Linux host under **SSH Servers** from your `~/.ssh/config`.
 3. Right-click a folder and choose **Open File Browser**. Double-click a file to edit it, or choose **Open Terminal Here** to work in that directory.
 
-**Try it offline.** Run **Resources: Quick Start** from the Command Palette for six interactive examples. The tour uses sample data and leaves your hosts disconnected. The interface follows the VS Code display language and supports English and Simplified Chinese.
+**Try it offline.** Run **Resources: Quick Start** from the Command Palette for six interactive examples. The tour uses sample data and leaves your hosts disconnected. Choose **Read the user guide** in the tour to open the illustrated guide bundled with the extension. The interface follows the VS Code display language and supports English and Simplified Chinese.
 
 Already in a Remote-SSH window? Files uses the current connection. Install the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) there for Monitor and Git. For a Windows SSH target, [start in Monitor](docs/monitor.md#windows-collector-and-sensors).
 

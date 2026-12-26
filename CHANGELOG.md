@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.3
+
+- 主扩展和 Remote Helper 补充作者、GitHub 仓库、主页和问题反馈地址。
+- Marketplace 详情页保留 README 的海报、四组功能截图和文档链接，安装包继续提供离线图文指南。
+
 ## 0.15.2
 
 - Resources 扩展图标与 README 海报中的图标底色统一为 `#3C79D4`。

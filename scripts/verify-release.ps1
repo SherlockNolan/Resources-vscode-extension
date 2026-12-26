@@ -18,6 +18,23 @@ try {
         throw 'Installed extension does not match the release manifest.'
     }
     $helper = Get-Content -Raw -LiteralPath "$root/remote-helper/package.json" | ConvertFrom-Json
+    $repo = $pkg.repository.url -replace '\.git$', ''
+    foreach ($package in $manifest, $helper) {
+        if ($package.author -ne $pkg.publisher -or $package.repository.url -ne "$repo.git" -or
+            $package.homepage -ne "$repo#readme" -or $package.bugs.url -ne "$repo/issues") {
+            throw "Missing or inconsistent Marketplace metadata for $($package.name)"
+        }
+    }
+    $details = Get-Content -Raw -LiteralPath "$installed/readme.md"
+    if (!$details.Contains("$repo/blob/main/docs/README.md") -or !(Test-Path -LiteralPath "$installed/docs/README.md")) {
+        throw 'Missing online or bundled user guide.'
+    }
+    foreach ($image in 'overview','files-explorer','monitor','ssh-tunnels','git') {
+        $path = "docs/images/$image.png"
+        if (!$details.Contains("$repo/raw/main/$path") -or !(Test-Path -LiteralPath "$installed/$path")) {
+            throw "Missing Marketplace or offline image ($path)"
+        }
+    }
     $helperVsix = "$root/$($helper.publisher).$($helper.name)-$version.vsix"
     if ((Get-FileHash -LiteralPath "$installed/dist/resources-remote.vsix").Hash -ne (Get-FileHash -LiteralPath $helperVsix).Hash) {
         throw 'Bundled Remote Helper does not match the standalone build.'
