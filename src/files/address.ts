@@ -1,7 +1,7 @@
 import { tr, displayLanguage } from '../i18n'
 import { homedir } from 'node:os'
 import { child, paths, type Storage } from './storage'
-import { type Location, type PathChoice } from '../types'
+import type { Location, PathChoice } from '../types'
 import { DirectoryListings, type DirectoryLease } from './directories'
 import { locationId } from './profiles'
 

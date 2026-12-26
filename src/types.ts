@@ -58,6 +58,11 @@ export interface TransferInfo {
   status: 'Queued' | 'In Progress' | 'Completed' | 'Failed' | 'Canceled'
   error?: string
 }
+export interface SearchOptions {
+  caseSensitive: boolean
+  wholeWord: boolean
+  regex: boolean
+}
 export interface FilePage {
   folder: Location
   items: Entry[]

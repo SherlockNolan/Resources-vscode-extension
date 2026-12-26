@@ -21,7 +21,7 @@ import {
 } from './files/directories'
 import { locationId } from './files/profiles'
 import { Operations } from './operations'
-import type { Action, Location, TransferInfo, MonitorPage, FilePage } from './types'
+import type { Action, Location, TransferInfo, MonitorPage, FilePage, SearchOptions } from './types'
 import { Git } from './git'
 import { TunnelPanel } from './tunnels'
 const id = 'personalResources.'
@@ -42,7 +42,7 @@ interface Tab {
   abort?: AbortController
   directory?: DirectoryLease
   directoryShown?: boolean
-  search?: { text: string; content: boolean }
+  search?: { text: string; content: boolean; options: SearchOptions }
   ready: boolean
 }
 function render(web: v.Webview, root: v.Uri, kind: string) {
@@ -206,7 +206,9 @@ export async function activate(ctx: v.ExtensionContext) {
         })
         await tab.directory.listing.ensure()
       }
-      const results = query ? await storage.search(loc, query.text, query.content, request.signal) : undefined
+      const results = query
+        ? await storage.search(loc, query.text, query.content, request.signal, query.options)
+        : undefined
       const roots = await (drives ??= storage.roots())
       if (serial !== tab.serial) return
       tab.folder = loc
@@ -326,14 +328,21 @@ export async function activate(ctx: v.ExtensionContext) {
                 m.folder,
               )
               break
-            case 'search':
+            case 'search': {
+              const options = {
+                caseSensitive: m.caseSensitive === true,
+                wholeWord: m.wholeWord === true,
+                regex: m.regex === true,
+              }
+              const text = typeof m.text === 'string' ? m.text : ''
               await loadTab(
                 tab,
                 'search',
                 tab.folder,
-                m.text ? { text: m.text, content: m.content } : undefined,
+                text ? { text, content: m.content === true, options } : undefined,
               )
               break
+            }
             case 'abort':
               if (tab.directory) tab.directory.listing.cancel()
               else tab.abort?.abort()

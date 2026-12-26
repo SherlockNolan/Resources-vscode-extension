@@ -1,6 +1,6 @@
 import { tr } from '../i18n'
 import * as v from 'vscode'
-import { Connections, report } from '../core/connections'
+import { Connections } from '../core/connections'
 import { basename, child, paths, Storage } from './storage'
 import { closestRoot, locationId, orderEntries, Profiles } from './profiles'
 import { uri } from './provider'

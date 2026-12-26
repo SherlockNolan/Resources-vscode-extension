@@ -116,6 +116,84 @@ async function test() {
           'config.yaml',
         )
         await snap('files')
+        const big = Array.from({ length: 10000 }, (_, i) => {
+          const name = 'dataset-' + String(i).padStart(5, '0')
+          return { ...items[7], name, path: folder.path + '/' + name }
+        })
+        const more = page.getByRole('button', { name: label('Load more', '加载更多'), exact: true })
+        const cancel = page.getByRole('button', { name: label('Cancel loading', '取消加载'), exact: true })
+        await send({ type: 'directoryPage', items: big, directory: { more: true, loading: false } })
+        await more.click()
+        await page.waitForFunction(() => window.calls.some((m) => m.type === 'loadMore'))
+        await send({ type: 'directoryPage', items: big, directory: { more: true, loading: true } })
+        await cancel.click()
+        await page.waitForFunction(() => window.calls.some((m) => m.type === 'abort'))
+        await send({ type: 'directoryPage', items: big, directory: { more: true, loading: false } })
+        await page.getByRole('button', { name: label('Icon View', '图标视图') }).click()
+        await page.locator('.tile').first().waitFor()
+        assert.ok((await page.locator('.tile').count()) < 1000)
+        await page.locator('.listing').evaluate((el) => (el.scrollTop = el.scrollHeight))
+        await page.getByText('dataset-09999', { exact: true }).waitFor()
+        await page.getByRole('button', { name: label('Details View', '详细信息') }).click()
+        await send({ type: 'files', page: body, reason: 'refresh' })
+        await more.waitFor({ state: 'hidden' })
+        // A theme with an explicit input border must still draw just one search field.
+        const query = page.locator('.query')
+        const search = query.locator('input')
+        await query.evaluate((el) => el.style.setProperty('--vscode-input-border', '#cecece'))
+        assert.equal(await query.evaluate((el) => getComputedStyle(el).borderLeftWidth), '1px')
+        assert.equal(await search.evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px')
+        await page.keyboard.press('Control+f')
+        assert.ok(await search.evaluate((el) => el === document.activeElement))
+        assert.equal(await query.evaluate((el) => getComputedStyle(el).outlineWidth), '1px')
+        assert.equal(await search.evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
+        await search.fill('train')
+        await search.press('Enter')
+        const content = page.getByTitle(label('Search by Content', '按内容搜索'))
+        const submit = page.getByTitle(label('Start Search', '开始搜索'))
+        assert.equal(await query.getByRole('button').count(), 3)
+        for (const name of [
+          label('Match Case', '区分大小写'),
+          label('Match Whole Word', '全字匹配'),
+          label('Use Regular Expression', '使用正则表达式'),
+        ]) {
+          const option = query.getByRole('button', { name })
+          await option.click()
+          assert.equal(await option.getAttribute('aria-pressed'), 'true')
+          assert.ok(await search.evaluate((el) => el === document.activeElement))
+        }
+        await search.fill('[')
+        await search.press('Enter')
+        await page.getByRole('alert').waitFor()
+        assert.ok(await submit.isDisabled())
+        await search.fill('train[0-9]+')
+        await submit.click()
+        await content.click()
+        await submit.click()
+        const enabled = { caseSensitive: true, wholeWord: true, regex: true }
+        assert.deepEqual(await page.evaluate(() => window.calls.filter((m) => m.type === 'search')), [
+          {
+            type: 'search',
+            text: 'train',
+            content: false,
+            caseSensitive: false,
+            wholeWord: false,
+            regex: false,
+          },
+          { type: 'search', text: 'train[0-9]+', content: false, ...enabled },
+          { type: 'search', text: 'train[0-9]+', content: true, ...enabled },
+        ])
+        await send({ type: 'files', page: { ...body, query: 'train[0-9]+' }, reason: 'search' })
+        const exit = page.getByTitle(label('Exit Search', '退出搜索'))
+        await exit.waitFor()
+        for (const shortcut of ['Alt+c', 'Alt+w', 'Alt+r']) await search.press(shortcut)
+        assert.equal(await query.locator('[aria-pressed=true]').count(), 0)
+        assert.equal(await page.evaluate(() => window.calls.filter((m) => m.type === 'search').length), 6)
+        await exit.click()
+        await send({ type: 'files', page: body, reason: 'push' })
+        await submit.waitFor()
+        await content.click()
+        await query.evaluate((el) => el.style.removeProperty('--vscode-input-border'))
         await page.getByText('models', { exact: true }).dblclick()
         await page.waitForFunction(() =>
           window.calls.some((m) => m.type === 'go' && m.folder.path.endsWith('/models')),

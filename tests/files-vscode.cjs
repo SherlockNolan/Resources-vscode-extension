@@ -93,12 +93,19 @@ exports.run = async () => {
     )
     assert.equal(sessions.all.size, 0)
     // Simulate only the remote directory listing. No system SSH aliases are contacted.
-    const list = api.storage.list
+    const directory = api.storage.directory.bind(api.storage)
     try {
       for (const host of ['a', 'b']) sessions.all.set(host, { host, online: true, home: '/home/lab' })
-      api.storage.list = async (folder) => [
-        { ...folder, path: folder.path + '/train.py', name: 'train.py', directory: false },
-      ]
+      await conf.update('directoryPageSize', 2, v.ConfigurationTarget.Global)
+      api.storage.directory = async function* (folder, signal) {
+        if (!folder.host) return yield* directory(folder, signal)
+        yield ['train.py', 'config.json', 'last.txt'].map((name) => ({
+          ...folder,
+          path: folder.path + '/' + name,
+          name,
+          directory: false,
+        }))
+      }
       tree.refresh()
       for (const host of ['b', 'a']) {
         await sidebar.reveal({ loc: { host, path: '/home/lab/train/train.py' }, file: true }, true)
@@ -107,12 +114,22 @@ exports.run = async () => {
           'grouped remote target',
         )
         assert.equal(selection().parent.parent.host, host)
+        const project = selection().parent
+        const first = await tree.projects.getChildren(project)
+        assert.equal(first.filter((item) => item.kind === 'file').length, 2)
+        const more = first.find((item) => item.kind === 'loadDirectory')
+        assert.equal(tree.getTreeItem(more).command.command, 'personalResources.directoryAction')
+        await command('directoryAction', more)
+        const all = await tree.projects.getChildren(project)
+        assert.equal(all.length, 3)
+        assert.ok(all.some((item) => item.label === 'last.txt'))
       }
     } finally {
       sessions.all.clear()
-      api.storage.list = list
+      api.storage.directory = directory
+      await conf.update('directoryPageSize', undefined, v.ConfigurationTarget.Global)
     }
-    await report('Same path on two simulated servers selected independently')
+    await report('Same path on two simulated servers selected and paged independently')
     await profiles.select(first)
     tree.refresh()
     assert.equal(profiles.active.order, 'name')
