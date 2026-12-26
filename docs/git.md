@@ -14,7 +14,9 @@ In a Remote-SSH window with the [helper](getting-started.md#work-in-an-existing-
 
 Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Initialize Repository** for an existing folder, or **Resources Git: Scan Folders** to find repositories under a chosen directory. Scanning records entries in **Source Control → Resources Repositories**. Open one to load its status.
 
-Press `Ctrl+Shift+G` to return to Source Control. Star a repository in **Resources Repositories** to keep it in favorites. Each open repository has its own tab, identified by host and root path. Reopening it focuses the existing tab. Drag a divider to resize a pane, hover over it to reveal the collapse control, or double-click to reset the split.
+Press `Ctrl+Shift+G` to return to Source Control. Star a repository in **Resources Repositories** to keep it in favorites. Each open repository has its own tab, identified by host and root path. Reopening it focuses the existing tab.
+
+Drag a divider to resize a pane. Drag it to either edge to collapse that side. Pull the thin strip inward or double-click it to restore the previous size. Double-click an open divider to reset the split. With the divider focused, use the arrow keys to resize, Home or End to collapse a side, and Enter to restore it.
 
 ![Git history, branch colors, changed files, and an inline diff for train.py](images/git.png)
 

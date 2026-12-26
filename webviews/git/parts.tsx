@@ -12,6 +12,10 @@ export function remember(loc: any) {
   current = loc
   persist({ loc, layout })
 }
+// Measure on demand because pane widths and graph columns can change while the row is mounted.
+export function clippedTitle(el: HTMLElement, text: string, detail?: string) {
+  el.title = detail || (el.scrollWidth > el.clientWidth ? text : '')
+}
 export function Split({
   id,
   start,
@@ -25,70 +29,121 @@ export function Split({
   vertical?: boolean
   children: [React.ReactNode, React.ReactNode]
 }) {
-  const box = useRef<HTMLDivElement>(null),
-    [frac, set] = useState(layout[id] ?? start)
+  // Old layouts used 0.996 to leave room for the handle at the far edge.
+  const read = () => (layout[id] === 0.996 ? 1 : (layout[id] ?? start))
+  const [frac, set] = useState(read)
+  const drag = useRef<{
+    pointer: number
+    origin: number
+    offset: number
+    length: number
+    before: number
+    restore: number
+  }>(undefined)
+  const restoreKey = id + 'Open'
+  const expanded = (value: number) => value > 0 && value < 1
+  const previous = () => (expanded(frac) ? frac : (layout[restoreKey] ?? start))
   useMessages((m) => {
-    if (m.type === 'layout') set(layout[id] ?? start)
+    if (m.type === 'layout' && !drag.current) set(read())
   }, false)
-  const apply = (n: number, save = true) => {
-    layout[id] = n
-    set(n)
+  const commit = (value: number, before = previous()) => {
+    const restore = expanded(value) ? value : before
+    layout[restoreKey] = restore
+    layout[id] = value
+    set(value)
     remember(current)
-    if (save) send('layout', { id, value: n })
+    send('layout', { id, value, restore })
   }
-  const resize = (e: React.PointerEvent<HTMLDivElement>) => {
-    const rect = box.current!.getBoundingClientRect(),
-      length = vertical ? rect.height : rect.width
-    const raw = vertical ? e.clientY - rect.top : e.clientX - rect.left
-    const bound = Math.min(0.35, min / length)
-    apply(Math.max(bound, Math.min(1 - bound, raw / length)), false)
+  const coordinate = (e: React.PointerEvent) => (vertical ? e.clientY : e.clientX)
+  const begin = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !e.isPrimary || drag.current) return
+    const handle = e.currentTarget
+    const box = handle.parentElement!.getBoundingClientRect()
+    const rect = handle.getBoundingClientRect()
+    const length = vertical ? box.height - rect.height : box.width - rect.width
+    if (length <= 0) return
+    handle.setPointerCapture(e.pointerId)
+    drag.current = {
+      pointer: e.pointerId,
+      origin: coordinate(e),
+      length,
+      offset: vertical ? rect.top - box.top : rect.left - box.left,
+      before: frac,
+      restore: previous(),
+    }
+  }
+  const move = (e: React.PointerEvent<HTMLDivElement>, finish = false) => {
+    const d = drag.current
+    if (!d || d.pointer !== e.pointerId) return
+    const delta = coordinate(e) - d.origin
+    const offset = d.offset + delta
+    const snap = Math.min(36, d.length * 0.1)
+    const lower = Math.min(0.35, min / d.length)
+    let next = d.before
+    if (Math.abs(delta) >= 2) {
+      // A short inward pull restores the last open position. Continue dragging
+      // past that position to resize with the same gesture.
+      if (d.before === 0 && delta < 10) next = 0
+      else if (d.before === 1 && delta > -10) next = 1
+      else if (d.before !== 0 && offset <= snap) next = 0
+      else if (d.before !== 1 && offset >= d.length - snap) next = 1
+      else if (d.before === 0 && offset <= d.restore * d.length) next = d.restore
+      else if (d.before === 1 && offset >= d.restore * d.length) next = d.restore
+      else next = Math.max(lower, Math.min(1 - lower, offset / d.length))
+    }
+    if (!finish) return set(next)
+    drag.current = undefined
+    if (next === d.before) set(next)
+    else commit(next, d.restore)
+  }
+  const cancel = () => {
+    if (!drag.current) return
+    set(drag.current.before)
+    drag.current = undefined
   }
   return (
-    <div ref={box} className={'gsplit ' + (vertical ? 'gvert' : '')}>
+    <div className={'gsplit ' + (vertical ? 'gvert' : '')} data-split={id}>
       <div
         className="gpane"
+        hidden={frac === 0}
         style={{
-          flex: '0 0 ' + frac * 100 + '%',
-          minWidth: !vertical && frac > 0 ? 'min(35%, ' + min + 'px)' : undefined,
+          flex: frac,
+          minWidth: !vertical && expanded(frac) ? 'min(35%, ' + min + 'px)' : undefined,
         }}
       >
-        {frac > 0 && children[0]}
+        {children[0]}
       </div>
       <div
         className="gdivider"
         role="separator"
         tabIndex={0}
+        aria-label={tr('Resize panes')}
         aria-orientation={vertical ? 'horizontal' : 'vertical'}
-        title={tr('Drag to resize · Double-click to reset')}
-        onDoubleClick={() => apply(start)}
-        onPointerDown={(e) => {
-          if (e.target === e.currentTarget) e.currentTarget.setPointerCapture(e.pointerId)
-        }}
-        onLostPointerCapture={() => send('layout', { id, value: layout[id] })}
-        onPointerMove={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) resize(e)
-        }}
+        aria-valuenow={Math.round(frac * 100)}
+        onDoubleClick={() => commit(expanded(frac) ? start : previous())}
+        onPointerDown={begin}
+        onPointerMove={(e) => move(e)}
+        onPointerUp={(e) => move(e, true)}
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
         onKeyDown={(e) => {
-          if (e.key.startsWith('Arrow'))
-            apply(
-              Math.max(
-                0.08,
-                Math.min(0.92, frac + (['ArrowRight', 'ArrowDown'].includes(e.key) ? 0.04 : -0.04)),
-              ),
-            )
+          if (e.key === 'Escape') return cancel()
+          if (drag.current) return
+          const back = vertical ? 'ArrowUp' : 'ArrowLeft'
+          const forward = vertical ? 'ArrowDown' : 'ArrowRight'
+          if (e.key === 'Home') commit(0)
+          else if (e.key === 'End') commit(1)
+          else if (e.key === 'Enter') commit(expanded(frac) ? 0 : previous())
+          else if (e.key === back || e.key === forward) {
+            const direction = e.key === back ? -1 : 1
+            if (expanded(frac)) commit(Math.min(0.92, Math.max(0.08, frac + direction * 0.04)))
+            else if ((frac === 0) === (direction === 1)) commit(previous())
+          } else return
+          e.preventDefault()
         }}
-      >
-        <button title={tr('Toggle First Pane')} onClick={() => apply(frac === 0 ? start : 0)}>
-          {icon('chevron-' + (vertical ? (frac ? 'up' : 'down') : frac ? 'left' : 'right'))}
-        </button>
-        <button title={tr('Toggle Second Pane')} onClick={() => apply(frac === 0.996 ? start : 0.996)}>
-          {icon(
-            'chevron-' + (vertical ? (frac === 0.996 ? 'up' : 'down') : frac === 0.996 ? 'left' : 'right'),
-          )}
-        </button>
-      </div>
-      <div className="gpane" style={{ flex: 1 }}>
-        {frac !== 0.996 && children[1]}
+      />
+      <div className="gpane" hidden={frac === 1} style={{ flex: 1 - frac }}>
+        {children[1]}
       </div>
     </div>
   )

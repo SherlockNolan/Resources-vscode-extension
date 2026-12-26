@@ -41,6 +41,15 @@ export function Button({
     <button
       aria-label={title}
       title={title}
+      onMouseEnter={
+        label === title
+          ? (e) => {
+              // Compact toolbars hide labels and still need an icon tooltip.
+              const text = e.currentTarget.querySelector('span')
+              e.currentTarget.title = text?.offsetWidth && text.scrollWidth <= text.clientWidth ? '' : title
+            }
+          : undefined
+      }
       className={'tool ' + (active ? 'active' : '')}
       onClick={click}
       disabled={disabled}

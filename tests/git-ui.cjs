@@ -85,6 +85,48 @@ const detail = {
   parents: [sha(1)],
   files: files.map((f) => ({ ...f, area: 'history' })),
 }
+async function checkSnap(page, id) {
+  const area = page.locator('[data-split="' + id + '"]')
+  const handle = area.locator(':scope > .gdivider')
+  const stacked = (await handle.getAttribute('aria-orientation')) === 'horizontal'
+  const axis = stacked ? 'y' : 'x'
+  const box = await area.boundingBox()
+  const before = (await handle.boundingBox())[axis]
+  const dragTo = async (target) => {
+    const h = await handle.boundingBox()
+    const x = h.x + h.width / 2,
+      y = h.y + h.height / 2
+    await page.mouse.move(x, y)
+    assert.equal(await handle.getAttribute('title'), null)
+    assert.equal(await handle.locator('button').count(), 0)
+    await page.mouse.down()
+    await page.mouse.move(stacked ? x : target, stacked ? target : y, { steps: 4 })
+    await page.mouse.up()
+  }
+  for (const side of [0, 1]) {
+    const edge = box[axis] + side * (stacked ? box.height : box.width)
+    const direction = side ? -1 : 1
+    await dragTo(edge + 4 * direction)
+    const pane = area.locator(':scope > .gpane').nth(side)
+    await pane.waitFor({ state: 'hidden' })
+    const saved = await page.evaluate((id) => window.saved.layout[id + 'Open'], id)
+    assert.ok(saved > 0 && saved < 1)
+    assert.deepEqual(await page.evaluate(() => window.calls.filter((m) => m.type === 'layout').at(-1)), {
+      type: 'layout',
+      id,
+      value: side,
+      restore: saved,
+    })
+    await dragTo(edge + 19 * direction)
+    await pane.waitFor({ state: 'visible' })
+    assert.equal(await page.evaluate((id) => window.saved.layout[id], id), saved)
+    assert.ok(Math.abs((await handle.boundingBox())[axis] - before) < 1)
+  }
+  await handle.press('Home')
+  await area.locator(':scope > .gpane').first().waitFor({ state: 'hidden' })
+  await handle.dblclick()
+  assert.ok(Math.abs((await handle.boundingBox())[axis] - before) < 1)
+}
 async function main() {
   await fs.mkdir(root, { recursive: true })
   const browser = await chromium.launch({
@@ -217,7 +259,9 @@ async function main() {
             rgb: [red, green, blue],
           } of counts)
             assert.ok(added ? green > Math.max(red, blue) : red > Math.max(green, blue))
-          await page.getByRole('button', { name: ui('Fetch', '提取'), exact: true }).waitFor()
+          const fetch = page.getByRole('button', { name: ui('Fetch', '提取'), exact: true })
+          await fetch.hover()
+          assert.equal(await fetch.evaluate((el) => el.title), '')
           const terminal = page
             .locator('.gtop')
             .getByRole('button', { name: ui('Open Terminal', '打开终端'), exact: true })
@@ -233,6 +277,9 @@ async function main() {
           )
           await snap('git-history')
           await page.setViewportSize({ width: 610, height: 790 })
+          await page.mouse.move(0, 0)
+          await fetch.hover()
+          assert.equal(await fetch.evaluate((el) => el.title), ui('Fetch', '提取'))
           assert.ok((await page.locator('.gtop').boundingBox()).height < 50)
           await snap('git-beside')
           await page.setViewportSize({ width: 1290, height: 790 })
@@ -242,6 +289,15 @@ async function main() {
           await page.mouse.move(split.x + 55, split.y + 40)
           await page.mouse.up()
           assert.ok(await page.evaluate(() => window.saved.layout.navigation > 0.2))
+          await checkSnap(page, 'navigation')
+          await checkSnap(page, 'timeline')
+          await viewer.waitFor()
+          const firstCommit = page.locator('.gcommitRow').first()
+          assert.equal(await firstCommit.getAttribute('title'), null)
+          assert.equal(await firstCommit.locator('code').getAttribute('title'), rows[0].oid)
+          const branch = page.locator('.gref .grow').first()
+          await branch.hover()
+          assert.equal(await branch.evaluate((el) => el.title), '')
           await page
             .locator('.gcommitRow')
             .nth(1)
@@ -325,6 +381,13 @@ async function main() {
           await page.waitForFunction(() => window.calls.some((x) => x.type === 'cancel' && x.id === 0))
           await page.getByText(ui('Background', '后台'), { exact: false }).first().click()
           assert.equal(await page.locator('.gjob').count(), 3)
+          // Old installations used a fraction just under 1 to hide the second pane.
+          await send({ type: 'layout', layout: { activity: 0.996, activityOpen: 0.41 } })
+          const divider = page.locator('[data-split="activity"] > .gdivider')
+          await page.locator('.gmeta').waitFor({ state: 'hidden' })
+          await divider.press('Enter')
+          await page.locator('.gmeta').waitFor()
+          assert.equal(await divider.getAttribute('aria-valuenow'), '41')
         } else {
           const data = {
             sources: [

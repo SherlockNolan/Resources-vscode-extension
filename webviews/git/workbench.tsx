@@ -2,7 +2,7 @@ import { tr, displayLanguage } from '../../src/i18n'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { send, Button, icon, useMessages } from '../common'
 import { graph, type Ref, type Commit, type State, type Step, type FileChange } from '../../src/git/model'
-import { remember, Split, ErrorBar } from './parts'
+import { remember, Split, ErrorBar, clippedTitle } from './parts'
 import { act, request, FileList, Diff, Workspace } from './diff'
 const groups = [
   ['branch', 'Local Branches', 'git-branch'],
@@ -273,18 +273,27 @@ function History({
                   key={c.oid}
                   className={'gcommitRow ' + (hash === c.oid ? 'gsel' : compare === c.oid ? 'gpick' : '')}
                   style={{ ...col, top: i * rowHeight }}
-                  title={c.subject + '\n' + c.oid + '\n' + tr('Ctrl+click to set the comparison base')}
+                  aria-description={tr('Ctrl+click to set the comparison base')}
                   onClick={(e) => pick(c.oid, e)}
                   onContextMenu={(e) => context(e, { type: 'log', name: '', oid: c.oid })}
                 >
                   <span aria-hidden="true" />
                   <span
                     className="gsubject"
+                    onMouseEnter={(e) => clippedTitle(e.currentTarget, c.subject)}
                     style={{ '--ref-color': palette[l.color] } as React.CSSProperties}
                   >
-                    {c.oid === state.head && <em className="gheadRef">HEAD</em>}
+                    {c.oid === state.head && (
+                      <em className="gheadRef" title="">
+                        HEAD
+                      </em>
+                    )}
                     {refs.get(c.oid)?.map((x) => (
-                      <em key={x.type + x.name} className={x.type} title={x.name}>
+                      <em
+                        key={x.type + x.name}
+                        className={x.type}
+                        onMouseEnter={(e) => clippedTitle(e.currentTarget, x.name)}
+                      >
                         {x.type === 'remote' && icon('cloud')}
                         {x.type === 'tag' && icon('tag')}
                         {x.name}
@@ -296,7 +305,7 @@ function History({
                   <span>
                     {stamp.toLocaleDateString(displayLanguage())} {stamp.toTimeString().slice(0, 5)}
                   </span>
-                  <code>{c.oid.slice(0, 8)}</code>
+                  <code title={c.oid}>{c.oid.slice(0, 8)}</code>
                 </button>
               )
             })}
@@ -569,7 +578,7 @@ export function Workbench() {
         <div className="gscroll gnav">
           <button
             className={work ? 'gsel' : ''}
-            title={tr('Working Tree Changes')}
+            aria-label={tr('Working Tree Changes')}
             onClick={() => working(true)}
           >
             {icon('files')}
@@ -619,7 +628,6 @@ export function Workbench() {
                   items.map((x, i) => (
                     <button
                       key={i}
-                      title={x.name + '　' + (x.note || '')}
                       className={'gref ' + (scope.label === x.name ? 'gsel' : '')}
                       onContextMenu={(e) => context(e, x)}
                       onClick={(e) =>
@@ -634,7 +642,16 @@ export function Workbench() {
                       }}
                     >
                       {icon(glyph)}
-                      <span className="grow">
+                      <span
+                        className="grow"
+                        onMouseEnter={(e) =>
+                          clippedTitle(
+                            e.currentTarget,
+                            e.currentTarget.textContent || x.name,
+                            x.note && !['log', 'stash'].includes(kind) ? x.name + ' · ' + x.note : undefined,
+                          )
+                        }
+                      >
                         {x.name}
                         {['log', 'stash'].includes(kind) ? ' ' + (x.note || '') : ''}
                       </span>

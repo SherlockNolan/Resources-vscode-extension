@@ -61,61 +61,40 @@ body[data-view^='git'] #root {
   display: flex;
   flex-direction: column;
 }
+.gpane[hidden] {
+  display: none;
+}
 .gdivider {
-  flex: 0 0 4px;
+  flex: 0 0 5px;
   position: relative;
   cursor: col-resize;
-  background: linear-gradient(
-    to right,
-    transparent 1px,
-    var(--gitline) 1px,
-    var(--gitline) 2px,
-    transparent 2px
-  );
   z-index: 3;
   touch-action: none;
+  user-select: none;
+}
+.gdivider::before {
+  content: '';
+  position: absolute;
+  inset: 0 2px;
+  background: var(--gitline);
 }
 .gvert > .gdivider {
   cursor: row-resize;
-  background: linear-gradient(transparent 1px, var(--gitline) 1px, var(--gitline) 2px, transparent 2px);
 }
-.gdivider:hover,
-.gdivider:active,
-.gdivider:focus-visible {
-  background: var(--vscode-focusBorder, var(--accent));
+.gvert > .gdivider::before {
+  inset: 2px 0;
 }
-.gdivider button {
-  position: absolute;
-  visibility: hidden;
-  left: -8px;
-  top: 40%;
-  padding: 0;
-  width: 19px;
-  min-height: 25px;
-  background: var(--vscode-button-secondaryBackground, #454545);
-  color: var(--vscode-button-secondaryForeground, white);
+.gpane[hidden] + .gdivider::before,
+.gdivider:has(+ .gpane[hidden])::before {
+  inset: 0;
+  background: var(--vscode-scrollbarSlider-background, #8885);
 }
-.gdivider button + button {
-  top: calc(40% + 26px);
+.gdivider:is(:hover, :active, :focus-visible)::before {
+  inset: 0;
+  background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder, var(--accent)));
 }
-.gvert > .gdivider button {
-  top: -8px;
-  left: 45%;
-  width: 25px;
-  min-height: 19px;
-}
-.gvert > .gdivider button + button {
-  left: calc(45% + 26px);
-}
-.gdivider:hover button,
-.gdivider:focus-within button {
-  visibility: visible;
-}
-.gdivider:focus-visible button {
-  visibility: visible;
-}
-.gdivider button:hover {
-  background: var(--accent) !important;
+.gsplit:has(> .gdivider:active) {
+  user-select: none;
 }
 .gbar,
 .growLine,

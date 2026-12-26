@@ -1,6 +1,6 @@
 import { tr } from '../../src/i18n'
 import React, { useState, useRef, useEffect } from 'react'
-import { Split } from './parts'
+import { Split, clippedTitle } from './parts'
 import { icon, Button, send, useMessages } from '../common'
 import type { FileChange, State } from '../../src/git/model'
 let sequence = 0
@@ -79,7 +79,16 @@ export function Diff({
     <div className="gcol gcomparison">
       <div className="gbar gflow gfileActions">
         {icon('file-code')}
-        <strong className="grow" title={file + (data?.label ? ' · ' + data.label : '')}>
+        <strong
+          className="grow"
+          onMouseEnter={(e) =>
+            clippedTitle(
+              e.currentTarget,
+              file,
+              data?.label && data.label !== file ? file + ' · ' + data.label : undefined,
+            )
+          }
+        >
           {file}
         </strong>
         <div className="gmode">
@@ -206,11 +215,17 @@ export function FileList({
         <div
           key={f.file}
           className={'growLine ' + (f.file === chosen?.file && f.area === chosen?.area ? 'gsel' : '')}
-          title={f.old ? f.old + ' → ' + f.file : f.file}
         >
           <button className="grow" onClick={() => select(f)}>
             {icon('file')}
-            <span className="grow">{f.file}</span>
+            <span
+              className="grow"
+              onMouseEnter={(e) =>
+                clippedTitle(e.currentTarget, f.file, f.old ? f.old + ' → ' + f.file : undefined)
+              }
+            >
+              {f.file}
+            </span>
           </button>
           {group ? (
             <>

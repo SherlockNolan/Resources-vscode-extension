@@ -613,6 +613,9 @@ export class Git {
             await this.ctx.globalState.update('git.layout', {
               ...this.ctx.globalState.get<object>('git.layout', {}),
               [m.id]: m.value,
+              ...(typeof m.restore === 'number' && m.restore > 0 && m.restore < 1
+                ? { [m.id + 'Open']: m.restore }
+                : {}),
             })
           return
         }
