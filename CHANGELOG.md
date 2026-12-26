@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- GitHub Actions 支持手动构建验证包，推送正式版本标签后自动创建 GitHub Release，附主插件 VSIX 和 SHA-256 校验文件。
 - README 首屏改用「Work locally. Run remotely.」海报。README 和用户指南新增 Light Modern 实例图，演示跨服务器文件管理、GPU 进程与选卡、同端口转发和 Git 历史对比。
 
 ## 0.15.0

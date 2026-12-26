@@ -64,6 +64,25 @@ The installed extension's **Details** page uses the package title and descriptio
 
 Install the VSIX in an isolated VS Code profile and verify the affected views before distributing it. Keep generated output, test profiles, and packages out of source control.
 
+## GitHub Releases
+
+**Test without publishing.** In GitHub, open **Actions → Release → Run workflow**. Select the branch and download the **resources-vsix** artifact after the run succeeds. A manual run builds and verifies the package only. It never creates a tag or a release.
+
+**Publish a stable version.** Set the same new `X.Y.Z` in `package.json` and `remote-helper/package.json`. Move the release notes from **Unreleased** to a new `## X.Y.Z` heading in `CHANGELOG.md` and update the README badge. Commit and merge the release changes. From a clean, up-to-date `main`, check the target commit and push just its new tag.
+
+```powershell
+$version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+git log -1 --oneline
+git tag -a "v$version" -m "Resources $version"
+git push origin "refs/tags/v$version"
+```
+
+The tag push starts the Windows build, checks the manifests and release notes, runs the tests, and verifies a fresh VSIX installation. Only the publish job has write access. It creates a GitHub Release with the matching changelog section, the main VSIX, and `SHA256SUMS`. An existing release is never overwritten. After a transient failure, rerun the failed jobs for the original tag.
+
+For a local packaging check on Windows, run `./scripts/verify-release.ps1` in PowerShell 7 after `pnpm run package`. It writes the verified main package and checksum to `.test-output/release/`.
+
+**VS Code Marketplace** remains a separate manual upload. Use the main `personal.resources-<version>.vsix` from the release. It already contains the Remote Helper. Check that the Marketplace publisher ID matches the manifest before uploading.
+
 ## Source layout
 
 | Directory | Responsibility |

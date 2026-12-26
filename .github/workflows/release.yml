@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check version and release notes
+        run: |
+          $manifest = Get-Content -Raw package.json | ConvertFrom-Json
+          $helper = Get-Content -Raw remote-helper/package.json | ConvertFrom-Json
+          $version = $manifest.version
+          if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$' -or $helper.version -ne $version) {
+            throw 'Both manifests must declare the same stable X.Y.Z version.'
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -cne "refs/tags/v$version") {
+            throw "Expected tag v$version, got $env:GITHUB_REF"
+          }
+          $sections = (Get-Content -Raw CHANGELOG.md) -split '(?m)^## '
+          $notes = @($sections | Where-Object { $_.StartsWith("$version`n") -or $_.StartsWith("$version`r`n") })
+          if ($notes.Count -ne 1 -or !$notes[0].Substring($version.Length).Trim()) {
+            throw "Missing or ambiguous CHANGELOG.md entry for $version"
+          }
+          $notes[0].Substring($version.Length).Trim() | Set-Content "$env:RUNNER_TEMP/notes.md" -Encoding utf8NoBOM
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install build tools
+        run: |
+          npm install --global pnpm@11.12.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup toolchain install 1.100.0 --profile minimal --no-self-update
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+      # Build the collector first so the Windows and source archive tests execute.
+      - run: pnpm run build
+      - run: pnpm test
+      - run: pnpm run test:ui
+      - run: node scripts/package.mjs
+      - name: Verify the VSIX in an isolated VS Code installation
+        run: |
+          $archive = "$env:RUNNER_TEMP/vscode.zip"
+          Invoke-WebRequest 'https://update.code.visualstudio.com/latest/win32-x64-archive/stable' -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath "$env:RUNNER_TEMP/vscode"
+          ./scripts/verify-release.ps1 -CodeCli "$env:RUNNER_TEMP/vscode/bin/code.cmd" -OutputDir "$env:RUNNER_TEMP/release"
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/notes.md" -Destination "$env:RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resources-vsix
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: resources-vsix
+      - name: Publish the verified main extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Resources $GITHUB_REF_NAME" --notes-file notes.md ./*.vsix SHA256SUMS
