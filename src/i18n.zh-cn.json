@@ -5,7 +5,7 @@
   "Shared": "共享",
   "Upload and Run": "上传并运行",
   "Install the Windows monitor on {0}?": "要在 {0} 上部署 Windows 监控程序吗？",
-  "Resources will upload its Argus-based collector to %LOCALAPPDATA%\\Resources\\Monitor on {0} and run it as your SSH user. The verified executable stays cached. No service or driver is installed.": "Resources 将把基于 Argus 的采集器上传到 {0} 的 %LOCALAPPDATA%\\Resources\\Monitor，用当前 SSH 用户权限运行。校验后的程序将保留以供复用。不会安装服务或驱动。",
+  "Resources will upload its Argus-based collector to %LOCALAPPDATA%\\Resources\\Monitor on {0} and run it as your SSH user. The verified executable stays cached. No service or driver is installed.\n\nAGPL-3.0-or-later. Get the source free in dist/resources-monitor-source.tar.gz in the extension or run the collector with --source collector.tar.gz.": "Resources 将把基于 Argus 的采集器上传到 {0} 的 %LOCALAPPDATA%\\Resources\\Monitor，用当前 SSH 用户权限运行。校验后的程序将保留以供复用。不会安装服务或驱动。\n\n采集器采用 AGPL-3.0-or-later 授权。可从扩展目录的 dist/resources-monitor-source.tar.gz 免费获取源码，或运行采集器并传入 --source collector.tar.gz 导出。",
   "Unsupported local operating system": "暂不支持此本机操作系统",
   "This action requires Linux": "该操作需要 Linux",
   "The process changed or access was denied": "进程已变化或没有访问权限",

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added an English overview and illustrated guides for Files, Monitor, Git, and SSH tools. The VSIX includes the guides for offline use.
+- Documented noncommercial and paid use of the original Resources extension, including the No Claude exclusion. The AGPL Windows collector exports its own source and the VSIX provides an offline build archive.
 
 ## 0.8.0
 

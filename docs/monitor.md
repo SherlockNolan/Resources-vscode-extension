@@ -68,3 +68,16 @@ The extension bundles an Argus-based Windows x64 collector. Basic monitoring wor
 For remote Windows, the first use of a new collector build asks you to **Upload and Run**. Resources verifies the executable and caches it in `%LOCALAPPDATA%\Resources\Monitor\<SHA256>.exe` on the target. The process exits on disconnect. You can remove the cached file after monitoring stops. Resources installs no service or driver.
 
 CPU temperature and motherboard fan readings depend on hardware support, **Kernel Sensors** enabled in Argus on the monitored machine, its authorized sensor service, and PawnIO. Select the information button on the CPU card to check sensor status. GPU readings depend on the graphics driver.
+
+### Get the Windows collector source
+
+The standalone collector and its modifications use AGPL-3.0-or-later. You can get its corresponding source free of charge. Run **Developer: Open Extensions Folder** and open the Resources installation directory. Extract `dist/resources-monitor-source.tar.gz` into an empty directory. It includes the Rust dependencies, build instructions, upstream notices, and the license in `argus/LICENSE`.
+
+If you only have the cached executable on a Windows server, use its actual path in PowerShell. Choose a new output filename in a writable directory.
+
+```powershell
+& "$env:LOCALAPPDATA\Resources\Monitor\<SHA256>.exe" --license
+& "$env:LOCALAPPDATA\Resources\Monitor\<SHA256>.exe" --source collector.tar.gz
+```
+
+The exported archive includes the modified sources and `Cargo.lock`. Its build can fetch registry dependencies. The [full archive](development.md#windows-collector-builds) also works offline.

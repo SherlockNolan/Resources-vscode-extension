@@ -10,6 +10,8 @@ for (const file of [
 ])
   await access('dist/' + file)
 
+await import('./check-licenses.mjs')
+
 const { publisher, name, version } = JSON.parse(
   await readFile(new URL('../package.json', import.meta.url), 'utf8'),
 )
@@ -24,12 +26,11 @@ await writeFile(
   readmePath,
   readme
     .replace(/<!-- repository-preview -->[\s\S]*?<!-- \/repository-preview -->/, guide)
-    .replace(/\[([^\]]+)\]\(docs\/[^)]+\)/g, '$1'),
+    .replace(/\[([^\]]+)\]\((?:docs\/[^)]+|LICENSE|COMMERCIAL-LICENSE\.md|THIRD-PARTY-NOTICES\.md)\)/g, '$1'),
 )
 await createVSIX({
   packagePath: publisher + '.' + name + '-' + version + '.vsix',
   dependencies: false,
   readmePath,
   allowMissingRepository: true,
-  skipLicense: true,
 })

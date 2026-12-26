@@ -29,6 +29,8 @@ Linux development builds can omit the Windows collector. To test Windows monitor
 - `resources-monitor.exe`
 - `resources-monitor-source.tar.gz`
 
+The collector's archive includes the matching binary's digest, patched Argus sources, and vendored Rust dependencies. Extract it into an empty directory on Windows and run `cargo +1.100.0 --config .cargo/vendor.toml build --locked --offline --release` there to rebuild the standalone collector without VS Code. See [source access](monitor.md#get-the-windows-collector-source) for the smaller export available from the executable.
+
 For example, in a Linux shell with both files in `/mnt/builds/resources/dist`, run
 
 ```sh

@@ -1,0 +1,120 @@
+Resources Noncommercial License with No Claude Exclusion
+Version 1.0
+SPDX-License-Identifier: LicenseRef-Resources-NC-NoClaude-1.0
+
+Copyright (c) 2026 SherlockNolan
+
+1. Scope
+
+This license covers only SherlockNolan's original contributions to the
+Resources extension, including its source code, compiled forms, interface,
+documentation, artwork, and examples (the "Work"). It applies only to rights
+that SherlockNolan can grant.
+
+The following remain under their own terms, even when distributed together
+with the Work or compiled into the same package:
+
+  * The entire native/ collector project, including its adapter, patches,
+    build scripts, corresponding source and resources-monitor.exe, is
+    distributed under AGPL-3.0-or-later, subject to the respective terms of
+    its dependencies.
+  * src/monitor/ and its adaptations are under the MIT license.
+  * src/files/searchCommandBuilder.js and searchCommandBuilder.d.ts in the
+    same directory are under Apache-2.0.
+  * Other third-party materials retain their own licenses. See
+    THIRD-PARTY-NOTICES.md and the accompanying notices.
+
+Neither the commercial-use condition nor the No Claude exclusion applies
+to these separate materials. Nothing here limits any rights you have
+under another applicable license or under mandatory law. Your files,
+repositories, commands, and monitoring results remain outside the Work
+unless they themselves contain covered material.
+
+2. Free noncommercial grant
+
+If you are not an Excluded Party and comply with this license, you may
+use, run, study, reproduce, modify, and distribute the Work worldwide,
+without a fee, solely for noncommercial purposes. Examples include
+personal projects, teaching, and independent research without a commercial
+purpose. You may publish a noncommercial fork.
+
+Keep this entire license and the copyright notice with copies and
+substantial portions of the Work. Preserve third-party notices, identify
+your changes, and pass these conditions on with the covered material.
+Recipients receive their rights to the Work directly under these terms.
+You may license your own additions separately only insofar as doing so
+preserves these conditions on the Work. No trademark rights are granted.
+
+3. Commercial use requires a separate paid agreement
+
+Before any commercial use, obtain a written commercial license from
+SherlockNolan and pay the agreed fee. Commercial use includes operating
+or supporting a business, including internal use by its staff or
+contractors, developing or delivering paid services, integrating the
+Work into commercial products, commercial distribution, resale, and
+use primarily intended for commercial advantage or compensation.
+Internal business use counts even when nobody sells the Work or charges
+a separate fee for it. The purpose of the activity controls, including
+for a nonprofit or educational institution acting commercially.
+
+Contact SherlockNolan via https://github.com/SherlockNolan. See
+COMMERCIAL-LICENSE.md for the request process. This public license
+grants no commercial rights. Payment alone grants no rights, and an
+ordinary commercial license does not waive section 4.
+
+4. No Claude exclusion
+
+a. Excluded Parties include Anthropic, PBC, its successors and assigns,
+   and entities controlling, controlled by, or under common control with
+   it. Control means holding more than half the voting power or having
+   direct authority over management or policy. This exclusion also covers
+   directors, officers, employees, contractors, and other agents acting
+   on behalf of or at the direction of those entities.
+
+   It also covers their models, services, products, crawlers, and other
+   systems they own, run, or control when operating for their benefit.
+   Examples include Claude, Claude Code, ClaudeBot, Claude-Web,
+   Claude-User, Claude-SearchBot, anthropic-ai, successor versions,
+   internal models, and training and evaluation infrastructure.
+
+b. No Excluded Party receives any permission, including copyright or
+   patent permission, for any purpose. The rights holder expressly
+   reserves text and data mining rights against Excluded Parties,
+   including under Article 4(3) of EU Directive 2019/790 and comparable
+   laws wherever applicable. This reservation includes access, copying,
+   crawling, extraction, indexing, ingestion, storage, adaptation, and
+   distribution of any part of the Work. It also includes research,
+   model training or refinement, reinforcement learning, distillation,
+   benchmarks, evaluation, safety testing, and synthetic data generation.
+
+c. You may not transfer, sell, sublicense, or knowingly supply the Work
+   or derivatives of it to an Excluded Party. Keep this exclusion with
+   onward transfers of covered material, including derivative datasets,
+   benchmarks, and model weights. A purported grant to an Excluded Party
+   has no effect. Mere publication in a public repository or on a public
+   website does not itself violate this restriction.
+
+   Independent users may choose their own tools and services for their
+   own otherwise permitted purposes unrelated to Anthropic. This freedom
+   gives Anthropic and its affiliates no right to keep the Work, use it
+   for training, evaluation or distillation, or otherwise exploit it.
+
+5. Termination and severability
+
+A breach automatically ends the violating party's rights under this
+license. Compliant recipients retain their rights. A party other than
+an Excluded Party regains its rights upon curing an unintentional
+violation within 30 days of written notice. This does not authorize
+commercial activity without the agreement and payment required above.
+
+If a provision cannot be enforced, the remaining terms continue to
+apply. The exclusion in section 4 applies to the fullest extent the
+law permits.
+
+6. Warranty and liability
+
+The Work is provided as is, without express or implied warranties,
+including merchantability, fitness for a particular purpose, or
+noninfringement. To the extent the law permits, the rights holder is
+not liable for claims, damages, or other liability arising from the
+Work or its use, whether in contract, tort, or otherwise.

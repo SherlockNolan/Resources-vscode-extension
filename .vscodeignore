@@ -2,6 +2,8 @@
 !dist/**
 !resources/*.svg
 !licenses/**
+!LICENSE
+!COMMERCIAL-LICENSE.md
 !docs/**/*.md
 !docs/images/*.png
 !CHANGELOG.md
