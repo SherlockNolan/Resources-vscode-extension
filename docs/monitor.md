@@ -1,0 +1,70 @@
+# Monitor
+
+[User guide](README.md) · [Refresh settings](settings.md#connection-and-monitoring) · [Missing metrics](troubleshooting.md#monitoring)
+
+Open **Monitor** in the Activity Bar. Choose **Local · Windows**, **Local · Linux**, or an SSH alias to start sampling. To keep the monitor beside your code, choose **Open in Editor** and move the tab to another editor group.
+
+## Switch machines or pause sampling
+
+Click the machine name at the top to switch targets. Each active target keeps up to 30 minutes of samples in memory. Choose **1 min**, **5 min**, **10 min**, or **30 min** to change the time span behind the cards.
+
+| Action | Effect |
+| --- | --- |
+| Show the target in a focused VS Code window | Refresh every second by default |
+| Switch away, hide the panel, or unfocus the window | Continue sampling every 5 seconds by default |
+| **Pause Refreshing** | Suspend sampling and retain the current view. Select **Resume Refreshing** to continue. |
+| **Stop Monitoring** on the local machine | End local collection |
+| **Disconnect** on a server | Close the remote session, including any shared Linux Files connection |
+
+To stop sampling while keeping remote files open, use **Pause Refreshing**. Reloading VS Code clears the session history.
+
+## Read the overview
+
+- **CPU and Memory** show current usage. Linux also shows 1, 5, and 15 minute load averages. When available, the information buttons show cgroup limits or Windows sensor readings.
+- **Storage** shows capacity and disk throughput. On Linux, the summary shows up to three mounts, starting with `/` and then the volumes with the highest percentage used. Gray segments show reserved space. Use **Show all … mount points** for the full list.
+- **Server Network** measures the target's traffic. **Local SSH** shows traffic and latency for the SSH connection when available. The two rates measure different things.
+- **GPU** summarizes utilization and memory across cards. Each card shows current activity, memory usage, and available process information. The information button exposes readings such as temperature and power when the driver supplies them.
+
+Usage bars switch to the warning color at 70% and the danger color at 90%. They animate over half a second unless reduced motion is enabled. Check both utilization and VRAM. A job can hold memory while it waits for data and utilization falls to zero.
+
+## Find a process
+
+1. Choose **View Procs** on a GPU card to open **Processes** with that GPU selected. Clear the GPU chip to see other processes.
+2. Use **Apps** to group related processes, **Tree** to follow parent and child processes, or **List** to compare individual PIDs. Search by PID, user, command, or GPU. Sort by CPU, memory, or VRAM.
+3. For a recognized `tmux` or `screen` session, use the terminal icon to attach. Process command lines may contain sensitive arguments. Check them before sharing screenshots.
+
+**End Process…** requires confirmation. Resources checks the process identity again before acting with your account's permissions. Linux checks the PID and start time against `/proc` and sends `SIGTERM`. Windows checks the PID and creation time.
+
+On Linux, the process view includes up to 8,192 regular process rows, with priority given to resource-intensive jobs and session processes. The GPU driver can report additional PIDs.
+
+In a container, a driver-reported PID may belong to the host's process namespace. If Resources cannot verify its identity, you may see only VRAM usage with no option to end the process. Missing `ss` affects SSH counters and latency. NVIDIA GPU data comes from `nvidia-smi` on Linux.
+
+## Select GPUs for a job
+
+1. In **Overview**, select **Copy Env Var**.
+2. Click each GPU you want to include. Click a selected card again to remove it. Press `Esc` to cancel.
+3. Select **Copy (2)** for the two devices shown below. Paste the command into the shell where you will launch the job.
+
+![GPU cards 2 and 3 selected for copying](images/gpu-selection.png)
+
+For CUDA indices 2 and 3, the Linux command is
+
+```sh
+export CUDA_VISIBLE_DEVICES=2,3
+```
+
+The Windows PowerShell equivalent is
+
+```powershell
+$env:CUDA_VISIBLE_DEVICES='2,3'
+```
+
+On Windows the collector uses NVIDIA's NVML device indices, which can differ from the displayed adapter numbers. Only devices with a known CUDA index can be included. Copying the command leaves the shell unchanged until you run it. It does not reserve the GPUs.
+
+## Windows collector and sensors
+
+The extension bundles an Argus-based Windows x64 collector. Basic monitoring works without installing the Argus app.
+
+For remote Windows, the first use of a new collector build asks you to **Upload and Run**. Resources verifies the executable and caches it in `%LOCALAPPDATA%\Resources\Monitor\<SHA256>.exe` on the target. The process exits on disconnect. You can remove the cached file after monitoring stops. Resources installs no service or driver.
+
+CPU temperature and motherboard fan readings depend on hardware support, **Kernel Sensors** enabled in Argus on the monitored machine, its authorized sensor service, and PawnIO. Select the information button on the CPU card to check sensor status. GPU readings depend on the graphics driver.

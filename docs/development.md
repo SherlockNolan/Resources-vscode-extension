@@ -1,0 +1,72 @@
+# Build and test Resources
+
+[User guide](README.md) · [Install a VSIX](getting-started.md#install-and-try-a-local-folder)
+
+These steps are for a source checkout. A packaged installation already includes the extension, webviews, and Windows collector.
+
+## Build and launch
+
+Use VS Code desktop 1.100 or later, Node.js 24, pnpm 11, and Git. On Windows x64, install the Rust 1.100.0 MSVC toolchain, Visual C++ Build Tools, and the Windows SDK for a native build. See [Windows collector builds](#windows-collector-builds) if you already have the native artifacts.
+
+From the repository root, run
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run check
+pnpm run build
+```
+
+Open the checkout in VS Code. Press `F5` with the **Resources** launch configuration to start an Extension Development Host. Open **Explorer → Resources Locations → Local** to try the file browser without a server. After changing source files, rebuild and reload the development window.
+
+On Windows, `start.bat` installs missing dependencies, builds the extension, and launches a development window using the `code` CLI. Use `start.bat check` for type checking, a build, and the automated tests.
+
+## Windows collector builds
+
+On Windows, `native/prepare.mjs` extracts the pinned Argus v0.9.2 revision and applies the Resources patch to the extracted copy. It looks for an Argus Git checkout in `ARGUS_SOURCE` or alongside the project. If neither is available, it fetches the upstream release. An existing checkout must contain the pinned commit. The build leaves that checkout unchanged.
+
+Linux development builds can omit the Windows collector. To test Windows monitoring or create a complete VSIX from Linux, set `RESOURCES_NATIVE_DIR` to a separate directory containing **both** matching artifacts from a Windows build. You can use the same option on Windows to reuse a previous build.
+
+- `resources-monitor.exe`
+- `resources-monitor-source.tar.gz`
+
+For example, in a Linux shell with both files in `/mnt/builds/resources/dist`, run
+
+```sh
+export RESOURCES_NATIVE_DIR=/mnt/builds/resources/dist
+pnpm run build
+```
+
+## Verify a change
+
+Run these checks from the project root after building.
+
+| Command | Coverage |
+| --- | --- |
+| `pnpm run check` | TypeScript type checking |
+| `pnpm test` | File operations, monitoring, profiles, Git, and SSH behavior. The suite uses temporary repositories and loopback SSH servers. On Windows, install Git Bash for the POSIX shell fixtures. |
+| `pnpm run test:ui` | Files, Monitor, Git, and tunnel webviews in Chrome. Set `CHROME_PATH` to the browser executable if needed. |
+| `node tests/webviews.cjs --english` | Files and Monitor with English labels |
+| `pnpm run test:files-host` | Files inside an isolated VS Code instance on Windows |
+| `pnpm run test:git-host` | Git Source Control, accounts, and activity inside an isolated VS Code instance on Windows |
+
+The Windows host tests use PowerShell 7 and `code.cmd` on `PATH`. The separate `tests/vscode.cjs` extension-host suite stays offline unless you set `RESOURCES_TEST_HOST`.
+
+**Live tests write to the selected Linux host.** Use a disposable test account. Run `node tests/live.cjs <ssh-alias>` only when you want a real SFTP and monitoring test. Replace the placeholder with one configured alias. Both live test paths create temporary directories under `/tmp` and attempt to clean them up afterward.
+
+## Package a VSIX
+
+Run `pnpm run package` or, on Windows, `start.bat package`. The build writes `personal.resources-<version>.vsix` in the repository root using the version in `package.json`. Packaging requires both Windows artifacts. The package includes the English guides and screenshots under `docs/`.
+
+Install the VSIX in an isolated VS Code profile and verify the affected views before distributing it. Keep generated output, test profiles, and packages out of source control.
+
+## Source layout
+
+| Directory | Responsibility |
+| --- | --- |
+| `src/core/` | OpenSSH sessions, SFTP, and Windows collector orchestration |
+| `src/files/` | File providers, workspace profiles, navigation, and transfers |
+| `src/monitor/` | Linux collection and monitoring data |
+| `src/git/` | Repository discovery, command execution, credentials, and Source Control integration |
+| `webviews/` | React views, including the Git interface under `webviews/git/` |
+| `native/` | Windows collector and Argus preparation |
+| `scripts/` and `tests/` | Build scripts, packaging, test fixtures, and integration tests |

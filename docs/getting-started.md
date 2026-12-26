@@ -1,0 +1,74 @@
+# Getting started
+
+[User guide](README.md) · [Files](files.md) · [Monitor](monitor.md) · [Connection problems](troubleshooting.md#ssh-and-sign-in)
+
+Resources runs in the local extension host. You can browse a local folder, open a remote repository, and monitor another machine in the same VS Code window.
+
+## Requirements
+
+| Task | What you need |
+| --- | --- |
+| Run Resources | VS Code desktop 1.100 or later on Windows x64 or Linux |
+| Connect to a server | The system OpenSSH client and a named entry in your SSH configuration |
+| Browse and edit on Linux over SSH | Non-interactive SSH login, a POSIX shell, `base64`, and an SFTP subsystem |
+| Use Git | A trusted VS Code workspace and the Git CLI on the machine that holds the repository |
+| Monitor NVIDIA GPUs on Linux | A driver and `nvidia-smi` accessible to the account running the collector |
+| Monitor Windows over SSH | Windows x64, Windows OpenSSH with cmd or PowerShell, and permission to run Windows PowerShell and a per-user executable |
+
+Resources can coexist with System Monitor and SSH Lite. Each extension manages its own sessions and settings. You can use Resources on its own.
+
+## Install and try a local folder
+
+1. In VS Code, press `Ctrl+Shift+X`. In the Extensions view, choose **… → Install from VSIX…** and open the `personal.resources-<version>.vsix` file. Reload the window if VS Code prompts you.
+2. Press `Ctrl+Shift+E`. Under **Resources Locations → Local**, right-click a folder and select **Open File Browser**.
+3. Press `Ctrl+L`, type a path, and press `Tab` to complete it. Double-click a file to open it in the editor.
+4. To try local monitoring, select **Monitor** in the Activity Bar, then **Local · Windows** or **Local · Linux**. Choose **Stop Monitoring** when finished.
+
+You can also run **Resources: Open File Browser** from the Command Palette. To use a separate Files icon, turn off [Explorer integration](settings.md#files). If you have a checkout instead of a VSIX, see [Development](development.md).
+
+## Connect a Linux server
+
+Use an existing SSH alias if you have one. Resources reads `~/.ssh/config` and follows `Include` directives. On Windows the default file is `%USERPROFILE%\.ssh\config`. The server list shows explicit names from `Host` lines. A wildcard such as `Host *` can still provide OpenSSH defaults.
+
+To add an alias, run **Resources: Edit SSH Configuration**. The following example uses an optional jump host. Replace the example addresses, user, and key path with yours. For a direct connection, omit the gateway entry and the `ProxyJump` line.
+
+```sshconfig
+Host lab-gateway
+    HostName gateway.example.org
+    User demo
+    IdentityFile ~/.ssh/id_ed25519
+
+Host lab-gpu
+    HostName gpu.internal.example.org
+    User demo
+    Port 22
+    IdentityFile ~/.ssh/id_ed25519
+    ProxyJump lab-gateway
+```
+
+1. From a local terminal, try `ssh lab-gpu`. On first use, verify the host fingerprint with the server administrator before accepting it. Exit the session.
+2. If the key has a passphrase, load it into the SSH agent available to VS Code. Run `ssh -o BatchMode=yes lab-gpu hostname`. A successful test prints the server's name without asking for input.
+3. In VS Code, run **Resources: Refresh**. Expand **Explorer → Resources Locations → SSH Servers**. Click the alias to connect, or expand its arrow and choose **Connect**.
+4. Open your home directory or `/`. Right-click the project folder and choose **Open File Browser**. Use **Open Terminal Here** to start a shell in that directory.
+
+For a separate SSH config, set [`personalResources.sshConfig`](settings.md#connection-and-monitoring) and use the same file with `ssh -F` in your tests. Resources delegates keys, usernames, ports, and jump hosts to OpenSSH.
+
+**Password-only login.** Run **Resources: Connect Interactively in Local Terminal** if you need a password prompt. The terminal is independent. Files, Git over SSH, and Monitor still need a login that works in batch mode. Resources does not save SSH passwords.
+
+## Connect a Windows server
+
+Open **Monitor**, select the alias, and review the **Upload and Run** prompt if it appears. See [Windows collector and sensors](monitor.md#windows-collector-and-sensors) for the cache location and optional sensor requirements. For a shell, use **Resources: Connect Interactively in Local Terminal**. Remote Files and Git target Linux.
+
+## Session behavior
+
+| Action | Result |
+| --- | --- |
+| Start VS Code, restore tabs, browse aliases, or switch profiles | Remote entries stay offline. Local monitoring stays off. |
+| Connect a Linux host from Files | The host becomes available to Files, Git, and server tools. Sampling starts when you select it in Monitor. |
+| Select a Linux host in Monitor | Resources reuses its session or connects to that host. |
+| Close or hide a monitor tab | An active collector can continue at the background interval. Use **Pause Refreshing** to keep the history without polling. |
+| Lose an established connection | Resources can retry a session you opened in this window. A failed first login does not start a retry loop. |
+| Choose **Disconnect** | The shared remote session ends. Associated transfers, terminals, and tunnels can stop. Close separate interactive login terminals yourself. |
+| Reload or close the window | In-memory trends end. Reopen the sessions and start any saved tunnel rules you need. |
+
+A shared session can use separate OpenSSH processes for commands, SFTP, terminals, and port forwarding. This is expected even when the UI shows one connected host.

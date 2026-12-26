@@ -2,7 +2,8 @@
 !dist/**
 !resources/*.svg
 !licenses/**
-!README.md
+!docs/**/*.md
+!docs/images/*.png
 !CHANGELOG.md
 !THIRD-PARTY-NOTICES.md
 !package.json

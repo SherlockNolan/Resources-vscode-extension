@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added an English overview and illustrated guides for Files, Monitor, Git, and SSH tools. The VSIX includes the guides for offline use.
+
 ## 0.8.0
 
 - 全页 Files 左栏新增可展开的本机与 SSH 目录树，保留主目录、盘符和收藏，并加入当前工作区组合和最近访问。

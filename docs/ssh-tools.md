@@ -1,0 +1,56 @@
+# Terminals, tunnels, and server tools
+
+[User guide](README.md) · [Connect a machine](getting-started.md) · [Troubleshooting](troubleshooting.md)
+
+## Open a terminal
+
+Right-click a folder in Resources and choose **Open Terminal Here**. The terminal starts in that directory, locally or on a connected Linux host. Repeat the command for another terminal tab. Remote terminals opened this way belong to the host session and close when you disconnect.
+
+For a password prompt or a Windows SSH shell, run **Resources: Connect Interactively in Local Terminal**. Close that separate login yourself. It does not authenticate Files or Monitor.
+
+## Forward a port
+
+Suppose Jupyter is already listening on `127.0.0.1:8888` on `lab-gpu`.
+
+1. Run **Resources: Manage SSH Tunnels** or open the **SSH Tunnels** panel. Choose **Forward a Port**.
+2. Select `lab-gpu`. If it is offline, choose **Connect**. For a Windows target, first establish its session from [Monitor](monitor.md#windows-collector-and-sensors).
+3. Set **Remote Port** to `8888`. Leave **Local Port** on **Auto** and optionally name the rule `Jupyter`. For a destination reachable from the SSH host at a different address, use **Advanced → Remote Host**.
+4. Choose **Forward Port**. Read **Forwarded Address** in the panel. Click the address to open it over HTTP or choose **Copy Address** for another client.
+
+Local listeners bind to `127.0.0.1`. **Auto** tries the remote port number first. If two servers both expose port 8888, the second tunnel can use another free local port. When you specify a busy port yourself, review the suggested alternative.
+
+**Running** means the local listener is ready. Start the application separately on the remote host. For HTTPS or a service that requires a path or token, use the forwarded address with the application's own URL details.
+
+## Manage saved rules
+
+- Filter the panel by server, port, or rule name. Double-click a name to rename it. Use **Tunnel Actions** to edit, restart, inspect an error, or delete the rule.
+- **Stop** closes the listener and keeps the rule. **Delete Rule** removes the saved entry after confirmation.
+- After an unexpected drop, a running tunnel can resume when its original session reconnects. After a deliberate disconnect or a window reload, reconnect and choose **Start** yourself.
+
+Rules are saved locally. Opening this panel leaves offline hosts disconnected. VS Code's built-in **Ports** view manages its own entries separately.
+
+## Manage a service
+
+The following tools use connected Linux SSH hosts and the login user's permissions. They do not request elevated access.
+
+Run **Resources: Manage Services**, select a host and a systemd service, then choose `status`, `start`, `stop`, or `restart`. Review the host and unit before confirming a change. Look in **Output → Resources · Commands** for the result.
+
+If systemd is unavailable, as it often is in a container, use the terminal to inspect the process manager that the target actually runs.
+
+## Edit scheduled tasks
+
+1. Run **Resources: Edit Scheduled Tasks** and select a connected host with `crontab`.
+2. Edit the current user's crontab in the text editor. Keep that editor active and choose **Save the crontab on …** in the status bar.
+3. Review the diff and confirm. If someone changed the remote crontab in the meantime, reopen it and reconcile the edits.
+
+Saving an empty crontab clears that user's scheduled entries. Closing the draft without applying it leaves the remote schedule unchanged.
+
+## Run a batch command
+
+Run **Resources: Run Batch Command**. Select one or more connected Linux hosts. Try a read-only check such as
+
+```sh
+hostname && df -h /
+```
+
+Review the full target list and command, then choose **Run**. Resources runs the command on the selected hosts in parallel. **Output → Resources · Commands** groups output and exit status by host. Canceling a batch cannot undo changes a command has already made.

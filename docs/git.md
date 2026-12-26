@@ -1,0 +1,71 @@
+# Git repositories
+
+[User guide](README.md) · [Git settings](settings.md#git) · [Troubleshooting](troubleshooting.md#git-and-tunnels)
+
+Git commands run on the computer that holds the working tree. Use a trusted VS Code workspace. For a remote repository, connect to its Linux host first and make sure `git` works in that account's shell.
+
+## Open a repository
+
+- **From Files**, open the project folder and select **Open Git Repository**.
+- **From Source Control → Repositories**, right-click a repository and choose **Open Full-Page Git in Resources**. If the list is hidden, enable **Repositories** in the Source Control view menu.
+- **From the Command Palette**, run **Resources Git: Open Git Repository**. Choose **Local** or a connected server. For a remote repository, enter a path such as `~/training`.
+
+Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Initialize Repository** for an existing folder, or **Resources Git: Scan Folders** to find repositories under a chosen directory. Scanning records entries in **Source Control → Resources Repositories**. Open one to load its status.
+
+Press `Ctrl+Shift+G` to return to Source Control. Star a repository in **Resources Repositories** to keep it in favorites. Each open repository has its own tab, identified by host and root path. Reopening it focuses the existing tab. Drag a divider to resize a pane, hover over it to reveal the collapse control, or double-click to reset the split.
+
+![Git history, branch colors, changed files, and an inline diff for train.py](images/git.png)
+
+## Compare revisions
+
+1. Choose **All Commits** or click a branch to filter the history. Double-clicking a local branch switches branches.
+2. Search by commit message, abbreviated SHA, or author, such as `author:Lin`.
+3. Select a commit and then a file under **Changed Files**. The read-only diff appears beside the file list. Choose **Inline** or **Side by Side** and use the arrows to visit changes. The pencil opens the working file in an editor.
+4. To compare two commits, `Ctrl+click` the starting commit, then select the other commit. To inspect a merge against a particular parent, use the parent selector.
+
+The outer ring marks **HEAD**. Hollow circles mark merges. Each branch label follows the color of its line. Branches that point at the same commit share a color. Green `+` counts inserted lines and red `−` counts deleted lines.
+
+Use **File History** to narrow the graph to one path. **Blame** shows which revision last changed each line. **Open Historical Version** opens a snapshot. **Restore This Version** changes the working file, so review any local edits first.
+
+## Stage and commit
+
+1. Save your edits. Select **Working Tree Changes**.
+2. Under **Unstaged Changes**, use **Stage** to stage a whole file. For a partial change, select the file and choose **Stage Hunks or Lines…** above the diff. Check the hunks or lines in the picker and confirm.
+3. Review **Staged Changes**. Use **Unstage** or **Unstage Hunks or Lines…** to take changes out of the next commit while keeping your edits.
+4. Enter a message and choose **Commit Staged** or press `Ctrl+Enter` in the message box.
+
+New text files support line selection. Stage renames, binary files, and file mode changes as a whole. **Discard** removes edits from the working tree. Check the selected lines carefully before confirming.
+
+For a local repository already managed by VS Code's built-in Git extension, Resources reuses the existing Source Control input. Operations started by the built-in Git extension use its own credentials, settings, and output.
+
+## Resolve conflicts and manage branches
+
+Open a conflicted file under **Merge Conflicts** to compare the current and incoming versions. Use **Base ↔ Ours** or **Base ↔ Theirs** to compare either side with the common ancestor. Choose **Edit Merge Result**, save the resolved file, then select **Mark Resolved**. Continue the interrupted operation when all conflicts have been resolved.
+
+Right-click a branch, commit, tag, stash, worktree, or submodule for actions specific to it. **More Git Actions** also lists operations such as cherry-pick, revert, and reset. For **Interactive Rebase…**, select the base immediately before the linear sequence to edit. Review the order and actions before starting. Rebase rewrites the affected commits.
+
+## Accounts and access
+
+The SSH login to a computer and the Git credentials for a repository's remote are separate. For example, connecting to `lab-gpu` lets you open a checkout there. Fetching from its `origin` can still require authorization.
+
+1. Open **Resources Git: Accounts and Access**. Locate the repository under **Servers and Repositories**.
+2. Choose **Select Account** for the remote. Use **Push Access** to configure a separate push URL when needed.
+3. Review the host, repository path, remote name, URL, and credential source. Choose **Allow and Remember** only for a trusted target.
+4. Use **Test Connection**. Set **Commit Identity** separately if you need to change the author name and email.
+
+| Credential source | How it works |
+| --- | --- |
+| Git Credential Manager | Uses local HTTPS credentials for the selected remote. |
+| **Add HTTPS Token** | Saves the token in local VS Code SecretStorage. Select the saved account for the repository. |
+| Local SSH Agent | Uses keys loaded in your local agent. Remote SSH Git operations require the server to allow agent forwarding. |
+| Use Git configuration on the target | Uses the Git environment on the machine running the command. This also works for public repositories that require no credentials. |
+
+During an authorized remote operation, processes on the server may have access to a token or be able to request signatures from the forwarded agent. Resources does not copy your private keys. **Saved Permissions → Revoke Access** removes the local approval. Revoke any exposed token at the Git hosting provider as well.
+
+## Follow a Git task
+
+Open **Resources Git: Show Git Activity**. Filter by host and repository, select a task, and inspect the command, live output, elapsed time, and exit code. You can cancel a running or queued task and retry eligible operations. Output is bounded, and some operations record only a summary.
+
+If a connection drops during a write, **Result unknown** means the command might have completed on the remote host. Reconnect and refresh the repository before deciding whether to retry. Resources does not automatically replay the write.
+
+Closing a Git tab leaves the repository registered. Use **Close Repository** in **Resources Repositories** to stop its background refresh and scheduled fetches. See [automatic fetch settings](settings.md#git) to change the schedule.

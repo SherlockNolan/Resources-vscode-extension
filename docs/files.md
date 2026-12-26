@@ -1,0 +1,104 @@
+# Files and transfers
+
+[User guide](README.md) · [SSH setup](getting-started.md#connect-a-linux-server) · [Files settings](settings.md#files)
+
+Use the Explorer tree when you know where to go. For two folders side by side, right-click each folder and choose **Open File Browser**, then drag one tab into another editor group. Each tab has its own history.
+
+## Workspace profiles
+
+The three Resources views appear in Explorer by default.
+
+| View | What it holds |
+| --- | --- |
+| **Resources Locations** | Local drives, SSH aliases, favorites, and recent folders |
+| **Resources Workspace** | Folder shortcuts for the active Resources profile |
+| **Resources Transfers** | Queued, running, completed, canceled, and failed transfers |
+
+A profile can group folders from several machines without changing your VS Code `.code-workspace` file.
+
+1. Run **Resources: New Workspace Profile…** and give the profile a name such as `Training`.
+2. Right-click a local or connected Linux folder and choose **Add Folder to Resources Workspace**. In a Files tab, use **Add Current Folder to Resources Workspace**.
+3. Run **Resources: Group and Sort…** to group roots by host or show a flat list. Drag one project root onto another to reorder the shortcuts. Removing a project from the profile keeps the folder on disk.
+4. Use **Resources: Switch Workspace Profile…** to change sets. Each VS Code workspace remembers the selected profile. An offline shortcut stays available until you choose to connect.
+
+**Favorites** are shared across profiles. **Recent** keeps up to 30 folders. Switching hosts in the browser tries the last folder for that host, then falls back to its home directory.
+
+## Navigate with the folder tree
+
+Use **Toggle File Navigation**, the first button on the Files toolbar, to show or hide the left pane. Drag its right edge to resize it.
+
+- **Quick Access** lists home folders, local drives, the current profile's projects, favorites, and recent folders.
+- **Folders** shows the local machine and connected SSH hosts. Click an arrow to expand a folder or click its name to open it in the current tab. **Locate Current Folder** brings the current directory back into view.
+
+By default, the tree follows the current folder. When you edit a file beside a Files tab, the tree locates the file's parent and the listing on the right stays where you left it. Once all Files tabs are hidden or closed, the Resources sidebar follows the active editor, preferring the deepest matching project root.
+
+Toggle **Follow Active Editor and Files Tab** on the sidebar toolbar to pause this behavior. Run **Resources: Reveal in Resources** to locate a file once. If hidden files are off, the tree can stop at the nearest visible parent.
+
+## Navigate by path
+
+Click a breadcrumb to jump to an ancestor. Click empty space in the address bar, select the pencil, or press `Ctrl+L` to type. Enter a local path such as `D:\Projects`, a remote absolute path, a relative path such as `../runs`, or `~` for the current machine's home directory.
+
+![Typing co in the path bar offers the configs folder and config.yaml](images/path-completion.png)
+
+Use `↑` and `↓` to choose a suggestion. Press `Tab` to complete it and continue into a directory. Press `Enter` to open the folder or file, or `Esc` to cancel. Type a leading dot to suggest hidden names. The list shows up to 120 matches.
+
+The location selector changes the host for the current tab. Selecting a disconnected alias requests a connection to that server.
+
+## Large directories
+
+By default, Files reads **10,000 entries per batch**. The tree and browser share the listing for a directory. Choose **Load more** to continue, **Cancel loading** to stop the current read, or **Retry loading** after an error.
+
+Sorting, suggestions, and `Ctrl+A` apply to loaded entries. To find a file beyond the current batch, use search or enter its full path. Set [`personalResources.files.directoryPageSize`](settings.md#files) to `0` to read the entire directory in one go.
+
+## Search by name or content
+
+Press `Ctrl+F`. The default search matches file and folder names. Toggle **Search by Content** to search lines inside files. Enter a query and press `Enter`. Changing an option reruns the active search. Press `Esc` in the search box to return to the folder.
+
+| Option | Shortcut | Example |
+| --- | --- | --- |
+| Match case | `Alt+C` | Distinguish `README` from `readme` |
+| Match whole word | `Alt+W` | Find `port` without matching `report` |
+| Regular expression | `Alt+R` | Match names such as `train12.py` with `^train[0-9]+\.py$` |
+
+Options can be combined. Local regular expressions use JavaScript syntax. Remote regex searches use `grep -P` when available and fall back to `grep -E`. Use expressions supported by both machines for consistent results.
+
+Search returns up to 300 results. Local content search skips binary files and files larger than 4 MiB. Opening a content result takes you to its matching line.
+
+## Edit a remote file
+
+Double-click a file to open it in VS Code. Remote editors use the `resources-ssh` file system. Saving writes to the selected host.
+
+- Resources checks for external changes before replacing a file. If a save conflicts, preserve your edits in a separate buffer, reopen the remote version, and reconcile the changes.
+- A save uses a temporary file in the same directory. Replacing an existing file requires write access to that directory and OpenSSH's atomic rename extension on the SFTP server. Basic permission bits are retained. ACLs, hard links, and extended attributes may change.
+- For remote files larger than 32 MiB, choose **Preview Last 256 KiB** or **Download to Local**. The separate **Preview** pane shows text or supported images without opening an editor.
+- Use **Properties and Permissions → Change Permissions** on a remote file or folder to enter a three-digit octal mode. This action uses your SSH account's permissions.
+
+## Transfer files
+
+| Task | Steps |
+| --- | --- |
+| Upload from your computer | In the remote folder, choose **Upload → Upload Files** or **Upload Folders**. |
+| Paste from Windows File Explorer | Copy files in Windows, focus the destination listing in Resources, and press `Ctrl+V`. |
+| Download | Select the remote items, choose **Download to Local**, and select a destination folder. |
+| Copy between servers | Connect both hosts. Select files in one tab, press `Ctrl+C`, focus the other tab, and press `Ctrl+V`. |
+| Move between folders | Use `Ctrl+X` and `Ctrl+V`. Check the transfer result before closing either session. |
+
+Cross-host transfers stream through your computer. A cross-host move checks both copies with SHA-256 before removing the source files. Remote verification requires `sha256sum`. An interrupted transfer may leave completed files at the destination. Recursive copies stop on symbolic links and special files.
+
+Open **Resources Transfers** or the browser's **Transfers** button to inspect progress. Check the destination before retrying a failed or canceled transfer. If a name is already taken, **Keep Both** creates a numbered copy.
+
+**Deletion is permanent on a remote host.** Resources asks VS Code to use the trash for local deletions. Review the machine and path in the confirmation dialog.
+
+## Browser shortcuts
+
+These shortcuts apply while the file list has focus.
+
+| Keys | Action |
+| --- | --- |
+| `Alt+←`, `Alt+→`, `Alt+↑` | Back, forward, parent directory |
+| `Ctrl+L`, `Ctrl+F` | Edit the path or focus search |
+| `Enter`, `Ctrl+Enter` | Open the selection or open a folder in a new tab |
+| `Ctrl+click`, `Shift+click`, `Ctrl+A` | Toggle an item, select a range, select loaded items |
+| `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | Copy, cut, paste |
+| `Ctrl+Shift+N`, `F2`, `Delete` | Create a folder, rename, delete |
+| `F5`, `Esc` | Refresh or clear the selection |
