@@ -101,7 +101,82 @@ async function checkFoldedDiff(viewer) {
   )
   return first
 }
+async function checkSelection(page, snap) {
+  // In Light Modern the active list colour itself can be neutral.
+  const theme = await page.addStyleTag({
+    content:
+      'body{--vscode-list-activeSelectionBackground:#e8e8e8;--vscode-list-activeSelectionForeground:black;--vscode-list-hoverBackground:#f2f2f2;--vscode-button-background:#005fb8;--vscode-button-foreground:white}',
+  })
+  const all = page.locator('.gnav > button')
+  const branch = page.locator('[data-section="branch"] [data-ref="feature/amp"]')
+  const rows = page.locator('.gcommitRow')
+  const color = (el) => el.evaluate((n) => getComputedStyle(n).backgroundColor)
+  const selected = async (el) => {
+    assert.equal(await el.getAttribute('aria-pressed'), 'true')
+    assert.equal(await color(el), 'rgb(0, 95, 184)')
+    assert.equal(await el.evaluate((n) => getComputedStyle(n).color), 'rgb(255, 255, 255)')
+  }
+  await selected(all)
+  await branch.hover()
+  assert.equal(await color(branch), 'rgb(242, 242, 242)')
+  await branch.click()
+  await selected(branch)
+  await rows.nth(1).click()
+  await selected(rows.nth(1))
+  await rows.first().hover()
+  assert.equal(await color(rows.first()), 'rgb(242, 242, 242)')
+  await page.locator('.gsearch input').focus()
+  await selected(rows.nth(1))
+  await selected(branch)
+  assert.equal(await page.locator('.gcommitRow.gsel').count(), 1)
+  await snap('git-focus')
+  await all.click()
+  await selected(all)
+  assert.equal(await branch.getAttribute('aria-pressed'), 'false')
+  await rows.first().waitFor()
+  await theme.evaluate((el) => el.remove())
+}
+
+async function checkDisclosure(button, nested) {
+  for (const opening of [false, true]) {
+    const frame = await button.evaluate(async (trigger, nested) => {
+      const area = trigger.closest('section')
+      const body = () =>
+        nested
+          ? trigger.nextElementSibling?.matches('.gfolderContent')
+            ? trigger.nextElementSibling
+            : null
+          : area.querySelector('.gsectionContent')
+      const height = () => (nested ? body() : area)?.getBoundingClientRect().height ?? 0
+      const before = height()
+      trigger.click()
+      await new Promise(requestAnimationFrame)
+      const content = body()
+      const animations = area.closest('.gsections').getAnimations({ subtree: true })
+      for (const a of animations) {
+        a.pause()
+        a.currentTime = Number(a.effect.getTiming().duration) / 2
+      }
+      const opacity = Number(getComputedStyle(content).opacity)
+      const rotation = getComputedStyle(trigger.querySelector('.codicon-chevron-down')).transform
+      const inert = content.inert
+      const mid = height()
+      for (const a of animations) a.finish()
+      await new Promise(requestAnimationFrame)
+      return { before, mid, end: height(), inert, opacity, rotation }
+    }, nested)
+    assert.equal(frame.inert, !opening)
+    assert.ok(frame.opacity > 0 && frame.opacity < 1, JSON.stringify(frame))
+    assert.ok(
+      frame.mid > Math.min(frame.before, frame.end) && frame.mid < Math.max(frame.before, frame.end),
+      JSON.stringify(frame),
+    )
+    assert.notEqual(frame.rotation, 'none')
+    assert.equal(await button.getAttribute('aria-expanded'), String(opening))
+  }
+}
 async function checkNavigation(page, send, ui) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   const nav = page.locator('.gnav')
   const section = (k) => nav.locator('[data-section="' + k + '"]')
   const headers = () =>
@@ -153,16 +228,43 @@ async function checkNavigation(page, send, ui) {
   assert.ok(await add.evaluate((el) => el === document.activeElement))
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => window.calls.some((m) => m.type === 'action' && m.id === 'create'))
-  await toggle.click()
-  assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-  await toggle.click()
-  assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+  await checkDisclosure(toggle, false)
   const amp = branches.locator('[data-ref="feature/amp"]')
   assert.equal(await amp.locator('.gname').innerText(), 'amp')
   const folder = branches.locator('.gfolder').first()
-  await folder.click()
-  assert.equal(await amp.count(), 0)
-  await folder.click()
+  await checkDisclosure(folder, true)
+  // Reopening during the fade must not let a stale close remove the children.
+  await folder.evaluate(async (button) => {
+    button.click()
+    await new Promise(requestAnimationFrame)
+    button.click()
+    await new Promise(requestAnimationFrame)
+    await Promise.allSettled(
+      button
+        .closest('section')
+        .getAnimations({ subtree: true })
+        .map((a) => a.finished),
+    )
+  })
+  assert.equal(await folder.getAttribute('aria-expanded'), 'true')
+  assert.ok(await amp.isVisible())
+  assert.ok(await amp.evaluate((el) => !el.closest('[inert]')))
+  await checkDisclosure(section('remote').locator('.gfolder').first(), true)
+  for (const preference of ['reduce', 'vscode']) {
+    await page.emulateMedia({ reducedMotion: preference === 'reduce' ? 'reduce' : 'no-preference' })
+    await page.evaluate(
+      (on) => document.body.classList.toggle('vscode-reduce-motion', on),
+      preference === 'vscode',
+    )
+    await folder.click()
+    assert.equal(await amp.count(), 0)
+    await folder.click()
+    await toggle.click()
+    assert.equal(await branches.locator('.gsectionBody').count(), 0)
+    await toggle.click()
+    assert.equal(await branches.evaluate((n) => n.getAnimations({ subtree: true }).length), 0)
+  }
+  await page.evaluate(() => document.body.classList.remove('vscode-reduce-motion'))
   await amp.click({ button: 'right' })
   await page.locator('.gmenu').getByText(ui('Rename', '重命名'), { exact: true }).click()
   await page.waitForFunction(() => window.calls.some((m) => m.id === 'rename' && m.ref === 'feature/amp'))
@@ -228,6 +330,7 @@ async function checkNavigation(page, send, ui) {
     state: { ...state, refs: [...refs.filter((x) => x.type !== 'stash'), ...many] },
   })
   await first.locator('[data-ref="/home/lab/worktree-2"]').waitFor()
+  await nav.evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)))
   assert.equal(await first.locator('.codicon-folder').count(), 0)
   const worktreeIcons = first.locator('.codicon-worktree')
   assert.equal(await worktreeIcons.count(), many.length + 1)
@@ -637,6 +740,7 @@ async function main() {
               'body{background:white;--vscode-editor-background:white;--vscode-sideBar-background:#f8f8f8;--vscode-foreground:#333;--vscode-panel-border:#ddd;--vscode-input-background:white;--vscode-input-border:#ccc;--vscode-dropdown-background:white}',
           })
           await checkHistoryLayout(page, 1290)
+          await checkSelection(page, snap)
           assert.equal(
             await page.locator('.gnav').evaluate((el) => getComputedStyle(el).backgroundColor),
             'rgb(248, 248, 248)',

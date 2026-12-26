@@ -282,6 +282,7 @@ function History({
                     ((selection === c.oid ? 'gsel ' : '') + (compare === c.oid ? 'gpick' : ''))
                   }
                   style={{ ...col, top: i * rowHeight, height: rowHeight }}
+                  aria-pressed={selection === c.oid}
                   aria-description={tr('Ctrl+click to set the comparison base')}
                   onClick={(e) => pick(c, e)}
                   onContextMenu={(e) => context(e, { type: 'log', name: '', oid: c.oid })}

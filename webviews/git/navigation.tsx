@@ -56,6 +56,39 @@ function useExtra(state: State, log: boolean, module: boolean) {
   return { rows, load, failed }
 }
 
+// Leave the subtree mounted for the exit transition, but take it out of
+// keyboard navigation immediately. CSS handles reversals and reduced motion.
+function Disclosure({
+  open,
+  nested,
+  children,
+}: {
+  open: boolean
+  nested?: boolean
+  children: React.ReactNode
+}) {
+  const [present, setPresent] = useState(open)
+  const node = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (open) return setPresent(true)
+    const transitions = node.current?.getAnimations() ?? []
+    if (!transitions.length) return setPresent(false)
+    let active = true
+    void Promise.allSettled(transitions.map((t) => t.finished)).then(() => {
+      if (active) setPresent(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [open])
+  if (!present && !open) return null
+  return (
+    <div ref={node} className={nested ? 'gfolderContent' : 'gsectionContent'} inert={!open}>
+      {nested ? <div>{children}</div> : children}
+    </div>
+  )
+}
+
 function RefTree({ root, props, depth = 0 }: { root: Folder; props: Props; depth?: number }) {
   const { layout, update, context, choose, selected, kind } = props
   const style = { paddingLeft: 6 + depth * 14 }
@@ -71,14 +104,16 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: Props; depth
               aria-expanded={!closed}
               onClick={() => update({ ...layout, folders: toggle(layout.folders, f.id) })}
             >
-              {icon(closed ? 'chevron-right' : 'chevron-down')}
+              {icon('chevron-down')}
               {f.remote && icon('cloud')}
               <span className="gname" onMouseEnter={(e) => clippedTitle(e.currentTarget, f.label)}>
                 {f.label}
               </span>
               {f.remote && <small>{f.count}</small>}
             </button>
-            {!closed && <RefTree root={f} props={props} depth={depth + 1} />}
+            <Disclosure open={!closed} nested>
+              <RefTree root={f} props={props} depth={depth + 1} />
+            </Disclosure>
           </React.Fragment>
         )
       })}
@@ -91,6 +126,7 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: Props; depth
             style={x.type === 'branch' || x.type === 'remote' ? { paddingLeft: 26 + depth * 14 } : style}
             data-ref={x.name}
             aria-current={current || undefined}
+            aria-pressed={x.type === 'worktree' || x.type === 'module' ? undefined : active}
             onContextMenu={(e) => context(e, x)}
             onClick={(e) =>
               x.type === 'worktree'
@@ -154,8 +190,8 @@ function SectionDivider({
   const cancel = () => {
     const d = drag.current
     if (!d) return
-    d.left.style.flexGrow = String(a)
-    d.right.style.flexGrow = String(b)
+    d.left.style.setProperty('--weight', String(a))
+    d.right.style.setProperty('--weight', String(b))
     drag.current = undefined
   }
   return (
@@ -182,12 +218,12 @@ function SectionDivider({
         const d = drag.current
         if (!d) return
         const next = d.sum * Math.max(0, Math.min(1, d.ratio + (e.clientY - d.start) / d.free))
-        d.left.style.flexGrow = String(next)
-        d.right.style.flexGrow = String(d.sum - next)
+        d.left.style.setProperty('--weight', String(next))
+        d.right.style.setProperty('--weight', String(d.sum - next))
       }}
       onPointerUp={() => {
         if (!drag.current) return
-        const left = Number(drag.current.left.style.flexGrow)
+        const left = Number(drag.current.left.style.getPropertyValue('--weight'))
         drag.current = undefined
         resize(left)
       }}
@@ -340,6 +376,9 @@ export function GitNavigation(props: Props) {
   const flexible = visible.filter((k) => open(k) && (roots[k].entries.length || roots[k].folders.size))
   const weights: Weights = { ...layout.weights }
   for (const k of flexible) weights[k] ??= defaultWeight(roots[k])
+  // Normalize the visible weights so even the last open section transitions
+  // smoothly from its full height. Keep saved and dragged weights unscaled.
+  const total = flexible.reduce((sum, k) => sum + weights[k]!, 0) || 1
   const more = (section?: Section) => {
     const title = section ? tr('{0} Options', tr(info[section].title)) : tr('Navigation Options')
     return (
@@ -365,7 +404,12 @@ export function GitNavigation(props: Props) {
     <>
       <div className="gnav">
         <div className="gpin">
-          <button className={work ? 'gsel' : ''} aria-label={tr('Working Tree Changes')} onClick={onWork}>
+          <button
+            className={work ? 'gsel' : ''}
+            aria-pressed={work}
+            aria-label={tr('Working Tree Changes')}
+            onClick={onWork}
+          >
             {icon('files')}
             <span className="grow gworkLong">{tr('Working Tree Changes')}</span>
             <span className="grow gworkShort">{tr('Changes')}</span>
@@ -373,11 +417,11 @@ export function GitNavigation(props: Props) {
           </button>
           {more()}
         </div>
-        <button className={all ? 'gsel' : ''} onClick={onAll}>
+        <button className={all ? 'gsel' : ''} aria-pressed={all} onClick={onAll}>
           {icon('history')}
           {tr('All Commits')}
         </button>
-        <div className="gscroll gsections">
+        <div className="gscroll gsections" style={{ '--weight-total': total } as React.CSSProperties}>
           {visible.map((k) => {
             const group = roots[k]
             const { title, action, empty } = info[k]
@@ -397,7 +441,7 @@ export function GitNavigation(props: Props) {
                 data-drop={direction}
                 aria-label={tr(title)}
                 className={expanded ? 'expanded' : ''}
-                style={{ flexGrow: pos < 0 ? 0 : weights[k] }}
+                style={{ '--weight': pos < 0 ? 0 : weights[k] } as React.CSSProperties}
                 onDragOver={(e) => {
                   if (drag) {
                     e.preventDefault()
@@ -435,7 +479,7 @@ export function GitNavigation(props: Props) {
                     onDragEnd={finish}
                     onClick={() => change({ closed: toggle(closed, k) })}
                   >
-                    {icon(expanded ? 'chevron-down' : 'chevron-right')}
+                    {icon('chevron-down')}
                     <span className="grow" onMouseEnter={(e) => clippedTitle(e.currentTarget, tr(title))}>
                       {tr(title)}
                     </span>
@@ -448,8 +492,8 @@ export function GitNavigation(props: Props) {
                   />
                   {more(k)}
                 </div>
-                {expanded &&
-                  (pos >= 0 ? (
+                <Disclosure open={expanded}>
+                  {group.entries.length || group.folders.size ? (
                     <div className="gscroll gsectionBody">
                       <RefTree root={group} props={props} />
                     </div>
@@ -460,7 +504,8 @@ export function GitNavigation(props: Props) {
                     </button>
                   ) : (
                     <div className="gsectionEmpty">{isExtra && !rows[k] ? tr('Loading…') : tr(empty)}</div>
-                  ))}
+                  )}
+                </Disclosure>
               </section>
             )
           })}
