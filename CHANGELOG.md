@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.15.1
+
+- 主插件和 Remote Helper 使用 Marketplace 发布者 `SherlockNolan`。从 `personal.resources` 切换时，请先禁用旧扩展。原有 `personalResources.*` 设置继续生效，扩展私有数据不会自动迁移。
 - GitHub Actions 支持手动构建验证包，推送正式版本标签后自动创建 GitHub Release，附主插件 VSIX 和 SHA-256 校验文件。
 - README 首屏采用新标语「资源无处不在，管理尽在一处。」海报展示了在同一窗口管理本机 Git 仓库、远程文件和 GPU 的场景。
 - README 和用户指南新增 Light Modern 实例图，演示跨服务器文件管理、GPU 进程与选卡、同端口转发和 Git 历史对比。

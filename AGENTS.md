@@ -1,6 +1,6 @@
 # Resources 开发约定
 
-这些约定适用于本仓库中的 VS Code 扩展 `personal.resources`。
+这些约定适用于本仓库中的 VS Code 扩展 `SherlockNolan.resources`。
 
 ## Git 与并行开发
 

@@ -99,7 +99,7 @@ export function registerQuickStart(
             )
             return
           case 'settings':
-            await v.commands.executeCommand('workbench.action.openSettings', '@ext:personal.resources')
+            await v.commands.executeCommand('workbench.action.openSettings', '@ext:' + ctx.extension.id)
         }
       } catch (error) {
         report(error)

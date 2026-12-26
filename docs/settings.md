@@ -2,7 +2,7 @@
 
 [User guide](README.md) · [SSH setup](getting-started.md) · [Git accounts](git.md#accounts-and-access)
 
-Open Settings and search for `@ext:personal.resources`. For JSON, run **Preferences: Open User Settings (JSON)**. The tables show the full setting names and defaults.
+Open Settings and search for `@ext:SherlockNolan.resources`. For JSON, run **Preferences: Open User Settings (JSON)**. The tables show the full setting names and defaults.
 
 Resources follows VS Code's display language. Run **Configure Display Language** to switch. The extension includes English and Simplified Chinese. Other display languages use English. File names, commit messages, and command output keep their original text.
 

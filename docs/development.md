@@ -58,7 +58,7 @@ The Windows host tests use PowerShell 7 and `code.cmd` on `PATH`. The separate `
 
 ## Package a VSIX
 
-Run `pnpm run package` or, on Windows, `start.bat package`. The build writes `personal.resources-<version>.vsix` in the repository root using the version in `package.json`. Packaging requires both Windows artifacts. The package includes the English guides and screenshots under `docs/`.
+Run `pnpm run package` or, on Windows, `start.bat package`. The build writes `SherlockNolan.resources-<version>.vsix` in the repository root using the version in `package.json`. Packaging requires both Windows artifacts. The package includes the English guides and screenshots under `docs/`.
 
 The installed extension's **Details** page uses the package title and description followed by the sections that begin at the first `##` heading in the root README. Keep the text useful without images. The packaging script removes standalone repository screenshots and flattens relative links for this page. The complete illustrated guides ship in `docs/`.
 
@@ -81,7 +81,7 @@ The tag push starts the Windows build, checks the manifests and release notes, r
 
 For a local packaging check on Windows, run `./scripts/verify-release.ps1` in PowerShell 7 after `pnpm run package`. It writes the verified main package and checksum to `.test-output/release/`.
 
-**VS Code Marketplace** remains a separate manual upload. Use the main `personal.resources-<version>.vsix` from the release. It already contains the Remote Helper. Check that the Marketplace publisher ID matches the manifest before uploading.
+**VS Code Marketplace** remains a separate manual upload. Use the main `SherlockNolan.resources-<version>.vsix` from the release. It already contains the Remote Helper. Check that the Marketplace publisher ID matches the manifest before uploading.
 
 ## Source layout
 

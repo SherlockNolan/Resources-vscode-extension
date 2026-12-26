@@ -21,7 +21,7 @@ exports.run = async () => {
   const loc = (path) => ({ host: '', path })
   const command = (id, ...args) => v.commands.executeCommand('personalResources.' + id, ...args)
   try {
-    const api = await v.extensions.getExtension('personal.resources').activate()
+    const api = await v.extensions.getExtension('SherlockNolan.resources').activate()
     const { tree, sidebar, sessions } = api
     const tours = () =>
       v.window.tabGroups.all.flatMap((group) =>

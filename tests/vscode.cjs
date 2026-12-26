@@ -22,7 +22,7 @@ exports.run = async function () {
   }
   const cmd = (name, ...args) => v.commands.executeCommand('personalResources.' + name, ...args)
   try {
-    const ext = v.extensions.getExtension('personal.resources')
+    const ext = v.extensions.getExtension('SherlockNolan.resources')
     assert.ok(ext)
     const api = await ext.activate()
     assert.ok(api)

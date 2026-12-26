@@ -26,7 +26,7 @@ exports.run = async () => {
   const git = (...args) =>
     execFileSync('git', args, { env, cwd: root, windowsHide: true, encoding: 'utf8' }).trim()
   try {
-    const api = await v.extensions.getExtension('personal.resources').activate()
+    const api = await v.extensions.getExtension('SherlockNolan.resources').activate()
     const app = api.git
     assert.equal(api.sessions.all.size, 0)
     const command = (id, ...args) => v.commands.executeCommand('personalResources.git.' + id, ...args)

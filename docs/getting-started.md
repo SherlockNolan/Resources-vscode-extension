@@ -44,7 +44,9 @@ Resources can coexist with System Monitor and SSH Lite. Each extension manages i
 
 ## Install and try a local folder
 
-1. In VS Code, press `Ctrl+Shift+X`. In the Extensions view, choose **… → Install from VSIX…** and open the `personal.resources-<version>.vsix` file. Reload the window if VS Code prompts you.
+**Switching from 0.15.0 or earlier?** Disable the old `personal.resources` extension and its Remote Helper before enabling the new IDs. Install the bundled helper again on each Remote-SSH host you use. Your `personalResources.*` settings still apply. VS Code keeps extension storage and saved credentials separate for the new IDs.
+
+1. In VS Code, press `Ctrl+Shift+X`. In the Extensions view, choose **… → Install from VSIX…** and open the `SherlockNolan.resources-<version>.vsix` file. Reload the window if VS Code prompts you.
 2. Press `Ctrl+Shift+E`. Under **Resources Locations → Local**, right-click a folder and select **Open File Browser**.
 3. Press `Ctrl+L`, type a path, and press `Tab` to complete it. Double-click a file to open it in the editor.
 4. To try local monitoring, select **Monitor** in the Activity Bar, then **Local · Windows** or **Local · Linux**. Choose **Stop Monitoring** when finished.

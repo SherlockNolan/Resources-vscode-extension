@@ -18,7 +18,7 @@ exports.run = async () => {
   }
   try {
     const { app, repo, uri, start, prompts } = await v.extensions
-      .getExtension('personal.resources')
+      .getExtension('SherlockNolan.resources')
       .activate()
     const { sessions, git, storage, provider, tree } = app
     const loc = provider.locate(uri)
