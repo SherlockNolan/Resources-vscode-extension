@@ -1396,6 +1396,21 @@
           "description": "%git.stallSeconds.description%",
           "minimum": 1
         },
+        "personalResources.git.activityHistoryThreshold": {
+          "type": "integer",
+          "default": 100,
+          "scope": "application",
+          "description": "%git.activityHistoryThreshold.description%",
+          "minimum": 0,
+          "maximum": 350
+        },
+        "personalResources.git.activityRetentionMinutes": {
+          "type": "integer",
+          "default": 10,
+          "scope": "application",
+          "description": "%git.activityRetentionMinutes.description%",
+          "minimum": 0
+        },
         "personalResources.git.hostOverrides": {
           "type": "object",
           "default": {},

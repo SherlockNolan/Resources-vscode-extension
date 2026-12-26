@@ -86,6 +86,19 @@ async function test() {
       const snap = (name) =>
         page.screenshot({ path: path.join(target, 'tunnels-' + name + '-' + lang + '.png') })
       await page.waitForFunction(() => window.calls.some((m) => m.type === 'ready'))
+      await send({
+        type: 'tunnels',
+        data: { servers: servers.map((s) => ({ ...s, online: false })), tunnels: [] },
+      })
+      const forward = page.locator('.tn-empty .primary')
+      await forward.waitFor()
+      assert.equal(await forward.innerText(), label('Forward a Port', '转发端口'))
+      assert.equal(await forward.locator('.codicon').count(), 0)
+      assert.ok((await forward.boundingBox()).height <= 27)
+      await snap('empty')
+      await forward.click()
+      await page.locator('.tn-form').waitFor()
+      await get('Cancel', '取消').click()
       await snapshot()
       const rows = page.locator('.tn-row')
       await rows.last().waitFor()

@@ -162,6 +162,7 @@ export function ErrorBar({ error, clear }: { error: string; clear: () => void })
 }
 const host = (x: Activity) => x.host || tr('Local')
 const name = (x: Activity) => x.path.split(/[\\/]/).pop() || x.path
+const activityRepo = (x: Activity) => JSON.stringify([x.host, x.path])
 const seconds = (ms: number) =>
   ms < 1000
     ? ms + ' ms'
@@ -190,7 +191,10 @@ export function Activities() {
     follow = useRef(true)
   useMessages((m) => {
     if (m.type === 'activities') {
-      set(m.tasks)
+      const next: Activity[] = m.tasks
+      set(next)
+      if (server && !next.some((x) => host(x) === server)) chooseHost('')
+      if (repo && !next.some((x) => activityRepo(x) === repo)) chooseRepo('')
       tick(Date.now())
     }
     if (m.type === 'error') error(m.message)
@@ -200,15 +204,17 @@ export function Activities() {
     return () => clearInterval(t)
   }, [])
   const subset = tasks.filter((x) => !server || host(x) === server),
-    inRepo = subset.filter((x) => !repo || JSON.stringify([x.host, x.path]) === repo)
+    inRepo = subset.filter((x) => !repo || activityRepo(x) === repo)
   const filtered = [inRepo, inRepo.filter((x) => !x.background), inRepo.filter((x) => x.background)]
   const rows = filtered[filter],
+    finished = rows.filter((x) => x.ended !== undefined),
     t =
       rows.find((x) => x.id === id) ||
       rows.find((x) => x.status === 'Running') ||
       rows.find((x) => !x.ended) ||
       rows[0]
   useEffect(() => {
+    follow.current = true
     if (t) send('activityDetail', { id: t.id })
   }, [t?.id])
   useEffect(() => {
@@ -218,7 +224,7 @@ export function Activities() {
   return (
     <div className="git gcol">
       <ErrorBar error={err} clear={() => error('')} />
-      <div className="gbar">
+      <div className="gbar gactivityBar">
         <strong>{tr('Git Activity')}</strong>
         <span className="gbadge">{tasks.filter((x) => !x.ended).length}</span>
         <select
@@ -236,12 +242,19 @@ export function Activities() {
         </select>
         <select aria-label={tr('Repository')} value={repo} onChange={(e) => chooseRepo(e.target.value)}>
           <option value="">{tr('All Repositories')}</option>
-          {[...new Map(subset.map((x) => [JSON.stringify([x.host, x.path]), x]))].map(([k, x]) => (
+          {[...new Map(subset.map((x) => [activityRepo(x), x]))].map(([k, x]) => (
             <option key={k} value={k}>
               {host(x)} · {x.path}
             </option>
           ))}
         </select>
+        <Button
+          name="clear-all"
+          title={tr('Clear completed activities in this view')}
+          label={tr('Clear')}
+          disabled={!finished.length}
+          click={() => send('clearActivities', { ids: finished.map((x) => x.id) })}
+        />
       </div>
       <Split id="activity" start={0.32} min={185}>
         <div className="gcol">
@@ -273,7 +286,7 @@ export function Activities() {
                 <small>{x.status === 'In Queue' ? tr(x.status) : duration(x)}</small>
               </button>
             ))}
-            {!rows.length && <div className="resourcesEmptyState">{tr('No Activities')}</div>}
+            {!rows.length && <div className="resourcesEmptyState gactivityEmpty">{tr('No Activities')}</div>}
           </div>
         </div>
         {t ? (
@@ -351,8 +364,9 @@ export function Activities() {
             </pre>
           </div>
         ) : (
-          <div className="resourcesEmptyState">
-            {icon('git-branch')} {tr('No Selected Activity')}
+          <div className="resourcesEmptyState gactivityEmpty">
+            {icon('pulse')}
+            <span>{tr('No Selected Activity')}</span>
           </div>
         )}
       </Split>

@@ -882,6 +882,28 @@ async function main() {
           assert.equal(await terminal.count(), 0)
           assert.ok(await page.evaluate(() => !window.calls.some((m) => m.type === 'connect')))
         } else if (kind === 'gitActivity') {
+          const clear = page.getByRole('button', {
+            name: ui('Clear completed activities in this view', '清除当前筛选下已结束的活动'),
+          })
+          await clear.waitFor()
+          assert.ok(await clear.isDisabled())
+          const empty = page.locator('.gactivityEmpty').last()
+          const centered = async () => {
+            const pane = await empty.boundingBox()
+            const glyph = await empty.locator('.codicon').boundingBox()
+            const label = await empty.locator('span').boundingBox()
+            assert.ok(Math.abs(glyph.x + glyph.width / 2 - (pane.x + pane.width / 2)) < 1)
+            assert.ok(Math.abs((glyph.y + label.y + label.height) / 2 - (pane.y + pane.height / 2)) < 1)
+            assert.ok(
+              Math.abs(pane.height - (await page.locator('[data-split="activity"]').boundingBox()).height) <
+                1,
+            )
+          }
+          await centered()
+          await snap('git-activity-empty')
+          await page.setViewportSize({ width: 550, height: 220 })
+          await centered()
+          await page.setViewportSize({ width: 1290, height: 480 })
           const tasks = [
             'Fetch origin',
             'Pull origin',
@@ -923,6 +945,27 @@ async function main() {
           await divider.press('Enter')
           await page.locator('.gmeta').waitFor()
           assert.equal(await divider.getAttribute('aria-valuenow'), '41')
+          const other = { ...tasks[3], id: 5, host: 'other' }
+          await send({ type: 'activities', tasks: [...tasks, other] })
+          const selectors = page.locator('.gactivityBar select')
+          await selectors.first().selectOption('other')
+          await selectors.last().selectOption({ index: 1 })
+          await clear.click()
+          const cleared = () =>
+            page.evaluate(() => window.calls.filter((x) => x.type === 'clearActivities').at(-1).ids)
+          assert.deepEqual(await cleared(), [5])
+          await send({ type: 'activities', tasks })
+          await page.locator('.gwarn').waitFor()
+          assert.equal(await selectors.first().inputValue(), '')
+          assert.equal(await selectors.last().inputValue(), '')
+          await clear.click()
+          assert.deepEqual(await cleared(), [3, 4])
+          await send({ type: 'activities', tasks: tasks.slice(0, 3) })
+          await page.locator('.gjob').nth(1).waitFor({ state: 'detached' })
+          assert.ok(await clear.isDisabled())
+          await send({ type: 'activities', tasks: [] })
+          await empty.waitFor()
+          await centered()
         } else {
           const data = {
             sources: [

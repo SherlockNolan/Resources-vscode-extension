@@ -356,6 +356,63 @@ test('credentials scoped to URL, hidden in activity, no leakage to SSH command a
   assert.throws(() => checkedURL('https://name:password@host.invalid/team'))
   assert.ok(!clean('https://test:abc@host.invalid\nAuthorization: Bearer abc').includes('abc'))
 })
+test('Git activity expiration protects newest completions and uses the end time', (t) => {
+  const runner = new Runner(() => assert.fail('no SSH'))
+  t.after(() => runner.dispose())
+  const now = Date.now()
+  runner.setActivityRetention(1, 10)
+  runner.history = [
+    { id: 4, status: 'Running' },
+    { id: 3, ended: now - 600000, status: 'Failed' },
+    { id: 2, ended: now - 599999, status: 'Canceled' },
+    { id: 1, ended: now, status: 'Succeeded' },
+  ]
+  const ids = () => runner.history.map((x) => x.id)
+  runner.pruneActivities(now)
+  assert.deepEqual(ids(), [4, 2, 1])
+  runner.pruneActivities(now + 1)
+  assert.deepEqual(ids(), [4, 1])
+  runner.pruneActivities(now + 700000)
+  assert.deepEqual(ids(), [4, 1])
+  runner.setActivityRetention(0, 0)
+  assert.deepEqual(ids(), [4])
+  runner.setActivityRetention(100, 10)
+  runner.history.push(...Array.from({ length: 351 }, (_, i) => ({ id: i + 5, ended: now - i })))
+  runner.pruneActivities(now)
+  assert.equal(runner.history.length, 351)
+  assert.equal(runner.history.at(-1).id, 354)
+})
+test('Git activity clear only removes finished rows and releases retry actions', async (t) => {
+  const runner = new Runner(() => assert.fail('no SSH'))
+  t.after(() => runner.dispose())
+  const loc = { host: '', path: process.cwd() }
+  let retries = 0
+  const failed = runner.run(loc, ['status'], {
+    login: async () => {
+      throw Error('test failure')
+    },
+    retry: async () => ++retries,
+  })
+  await assert.rejects(failed, /test failure/)
+  const auth = runner.run(loc, ['status'], { login: () => new Promise(() => {}) })
+  const queued = runner.run(loc, ['status'])
+  const [pending, waiting, done] = runner.history
+  assert.equal(await runner.retry(done.id), 1)
+  runner.clearActivities(new Set([pending.id, waiting.id, done.id]))
+  assert.deepEqual(
+    runner.history.map((x) => x.status),
+    ['In Queue', 'Waiting for authorization'],
+  )
+  assert.equal(runner.retry(done.id), undefined)
+  runner.cancel(pending.id)
+  await assert.rejects(queued, /Canceled/)
+  runner.setActivityRetention(0, 0)
+  assert.deepEqual(runner.history, [waiting])
+  runner.cancel(waiting.id)
+  await assert.rejects(auth, /Canceled/)
+  await wait(0)
+  assert.deepEqual(runner.history, [])
+})
 test('queue ordering, coalescing, cancellation and result status', async (t) => {
   const { repo, runner } = await fixture(t)
   let release
