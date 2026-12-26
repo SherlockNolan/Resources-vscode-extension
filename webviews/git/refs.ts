@@ -13,20 +13,20 @@ interface Entry {
 export interface Folder {
   id: string
   label: string
-  glyph?: 'cloud' | 'folder'
+  remote: boolean
   count: number
   folders: Map<string, Folder>
   entries: Entry[]
 }
 
-function folder(id: string, label: string, glyph?: Folder['glyph']): Folder {
-  return { id, label, glyph, count: 0, folders: new Map(), entries: [] }
+function folder(id: string, label: string, remote = false): Folder {
+  return { id, label, remote, count: 0, folders: new Map(), entries: [] }
 }
 
-function child(root: Folder, name: string, glyph?: Folder['glyph']) {
+function child(root: Folder, name: string, remote = false) {
   let f = root.folders.get(name)
   if (!f) {
-    f = folder(root.id + '/' + name, name, glyph)
+    f = folder(root.id + '/' + name, name, remote)
     root.folders.set(name, f)
   }
   return f
@@ -68,7 +68,7 @@ export function navigationRefs(
       .map((x) => [x.note, base(x.name)]),
   )
   const remotes = [...state.remotes].sort((a, b) => b.length - a.length)
-  for (const name of remotes) child(roots.remote, name, 'cloud')
+  for (const name of remotes) child(roots.remote, name, true)
   const collator = new Intl.Collator(displayLanguage(), { numeric: true })
   const compare = (a: string, b: string) => (sort === 'desc' ? -1 : 1) * collator.compare(a, b)
   for (const ref of [...state.refs, ...(extra.log || []), ...(extra.module || [])]) {
@@ -79,14 +79,14 @@ export function navigationRefs(
       current = false
     if (type === 'remote') {
       const remote = remotes.find((r) => name.startsWith(r + '/')) || name.split('/')[0]
-      group = child(group, remote, 'cloud')
+      group = child(group, remote, true)
       label = name.slice(remote.length + 1) || name
       group.count++
     }
     if (!flat && (type === 'branch' || type === 'remote')) {
       const parts = label.split('/')
       label = parts.pop()!
-      for (const part of parts) group = child(group, part, type === 'branch' ? 'folder' : undefined)
+      for (const part of parts) group = child(group, part)
     }
     if (type === 'branch') {
       current = state.branch === name
