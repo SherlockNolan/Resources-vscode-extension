@@ -522,14 +522,13 @@ function RepositoryView() {
     <div className={'git gcol' + (expanded && !work && selection ? ' gexpanded' : '')}>
       <div className="gbar gtop">
         <button
-          className="gproject"
+          className="tool gproject"
           aria-label={tr('Switch Repository')}
           title={[tr('Switch Repository'), state.host || tr('Local'), state.path].join(' · ')}
           onClick={() => send('switchRepository')}
         >
           {icon('repo')}
           <span className="grow">{state.path.split(/[\\/]/).pop() || state.path}</span>
-          {icon('chevron-down')}
         </button>
         <button className="gbranch" title={tr('Switch Branch')} onClick={() => act('switch')}>
           {icon('git-branch')}

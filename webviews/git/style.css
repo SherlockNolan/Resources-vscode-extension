@@ -131,21 +131,20 @@ body[data-view='gitActivity'] .gscroll {
   outline: 1px solid var(--vscode-toolbar-hoverOutline, var(--vscode-contrastActiveBorder, transparent));
   outline-offset: -1px;
 }
-.gtop :is(.gproject, .gbranch) {
+.gtop .gproject {
+  flex-shrink: 1;
+  min-width: 66px;
+  max-width: 132px;
+}
+.gtop .gbranch {
+  min-width: 115px;
+  max-width: 220px;
   gap: 4px;
   padding-inline: 4px;
   height: var(--toolbar-field-height);
   border-color: var(--vscode-dropdown-border, var(--vscode-input-border, var(--pane-border)));
   background: var(--vscode-dropdown-background, var(--surface));
   color: var(--vscode-dropdown-foreground, inherit);
-}
-.gtop .gproject {
-  min-width: 80px;
-  max-width: 132px;
-}
-.gtop .gbranch {
-  min-width: 115px;
-  max-width: 220px;
 }
 .gtop .gahead {
   flex: none;
@@ -734,7 +733,7 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
   max-width: 42%;
 }
 @media (max-width: 900px) {
-  .gtop .tool span {
+  .gtop .tool:not(.gproject) span {
     display: none;
   }
 }
@@ -797,7 +796,6 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
   .gtop .gbranch {
     min-width: 57px;
   }
-  .gtop .gproject .codicon-chevron-down,
   .gtop .gbranch .codicon-git-branch {
     display: none;
   }
