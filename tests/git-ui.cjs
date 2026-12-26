@@ -184,6 +184,39 @@ async function main() {
           )
           assert.equal(await page.locator('.gline, .ghunk').count(), 0)
           assert.ok((await page.locator('.gcommitRow').count()) < 60)
+          const tracks = await page.evaluate(() => {
+            const graph = document.querySelector('.ggraph')
+            const nodes = [...graph.querySelectorAll('g[transform]')]
+            const refs = [...document.querySelectorAll('.gcommitRow .gsubject')]
+            return {
+              pointer: getComputedStyle(graph).pointerEvents,
+              head: getComputedStyle(nodes[0]).fill,
+              side: getComputedStyle(nodes[3]).fill,
+              branch: getComputedStyle(refs[3].querySelector('.branch')).borderColor,
+              main: getComputedStyle(refs[0].querySelector('.branch')).borderColor,
+              headHeight: refs[0].querySelector('.gheadRef').offsetHeight,
+              firstEdge: Math.min(...[...graph.querySelectorAll('path')].map((p) => p.getPointAtLength(0).y)),
+            }
+          })
+          assert.equal(tracks.pointer, 'none')
+          assert.equal(tracks.firstEdge, 13)
+          assert.ok(tracks.headHeight < 27)
+          assert.notEqual(tracks.head, tracks.side)
+          assert.notEqual(tracks.branch, tracks.main)
+          // Check actual computed colours, including the selected row's text overrides.
+          const counts = await page.locator('.growLine .gadd, .growLine .gdel').evaluateAll((els) =>
+            els.map((el) => ({
+              selected: el.parentElement.classList.contains('gsel'),
+              added: el.classList.contains('gadd'),
+              rgb: getComputedStyle(el).color.match(/\d+/g).map(Number),
+            })),
+          )
+          assert.ok(counts.some((c) => c.selected) && counts.some((c) => !c.selected))
+          for (const {
+            added,
+            rgb: [red, green, blue],
+          } of counts)
+            assert.ok(added ? green > Math.max(red, blue) : red > Math.max(green, blue))
           await page.getByRole('button', { name: ui('Fetch', '提取'), exact: true }).waitFor()
           const terminal = page
             .locator('.gtop')

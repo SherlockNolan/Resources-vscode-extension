@@ -50,7 +50,15 @@ const actions: Record<string, string[][]> = {
     ['rebase', 'Interactive Rebase from Here…'],
   ],
 }
-const palette = ['#3794ff', '#be82fa', '#30b6a5', '#e8ae41', '#f17d97', '#9bc870']
+const palette = [
+  'var(--vscode-scmGraph-historyItemRefColor, var(--accent))',
+  'var(--vscode-scmGraph-historyItemRemoteRefColor, var(--vscode-charts-purple, #b180d7))',
+  'var(--vscode-scmGraph-foreground4, #40b0a6)',
+  'var(--vscode-scmGraph-foreground2, #dc267f)',
+  'var(--vscode-scmGraph-foreground1, #ffb000)',
+  'var(--vscode-scmGraph-foreground3, #994f00)',
+  'var(--vscode-scmGraph-foreground5, #b66dff)',
+]
 type Detail = {
   hash: string
   parents: string[]
@@ -64,6 +72,85 @@ type Scope = { filter: string; query: string; file: string; label?: string }
 const empty: Scope = { filter: '', query: '', file: '' }
 type Menu = { x: number; y: number; kind: string; ref?: string; hash: string }
 const rowHeight = 27
+// One overlay across the visible rows keeps curves continuous across row
+// boundaries. The list still owns selection, scrolling and hit testing.
+function CommitGraph({
+  lanes,
+  rows,
+  head,
+  from,
+  end,
+  width,
+  columns,
+}: {
+  lanes: ReturnType<typeof graph>
+  rows: Commit[]
+  head: string
+  from: number
+  end: number
+  width: number
+  columns: number
+}) {
+  const pitch = Math.min(16, (width - 30) / Math.max(1, columns - 1))
+  const x = (n: number) => 15 + Math.round(n * pitch)
+  const visible = lanes.slice(from, end)
+  const straight: React.ReactNode[] = [],
+    curves: React.ReactNode[] = []
+  const nodes = visible.map((lane, i) => {
+    const c = rows[from + i],
+      y = i * rowHeight + 13
+    const cx = x(lane.index),
+      color = palette[lane.color]
+    const merge = c.parents.length > 1,
+      current = c.oid === head
+    lane.edges.forEach((edge, k) => {
+      const left = x(edge.from),
+        right = x(edge.to),
+        key = i + ':' + k
+      const start = y - rowHeight
+      if (left === right) {
+        straight.push(<path key={key} d={`M${left} ${start}V${y}`} stroke={palette[edge.color]} />)
+      } else {
+        const d = `M${left} ${start}C${left} ${start + 15} ${right} ${y - 15} ${right} ${y}`
+        curves.push(
+          <g key={key}>
+            {Math.abs(edge.from - edge.to) > 1 && (
+              <path d={d} stroke="var(--surface)" strokeWidth={5} strokeLinecap="butt" />
+            )}
+            <path d={d} stroke={palette[edge.color]} />
+          </g>,
+        )
+      }
+    })
+    return (
+      <g key={c.oid} transform={`translate(${cx} ${y})`} fill={color}>
+        {current && <circle r={7} stroke={color} fill="var(--surface)" strokeWidth={1.5} />}
+        <circle
+          r={merge ? 4.5 : 4.8}
+          stroke={merge ? color : 'var(--surface)'}
+          strokeWidth={merge ? 2.2 : 1}
+          fill={merge ? 'var(--surface)' : color}
+        />
+      </g>
+    )
+  })
+  return (
+    <svg
+      className="ggraph"
+      aria-hidden="true"
+      width={width}
+      height={visible.length * rowHeight}
+      style={{ top: from * rowHeight }}
+      fill="none"
+      strokeWidth={2}
+      strokeLinecap="round"
+    >
+      {straight}
+      {curves}
+      {nodes}
+    </svg>
+  )
+}
 function History({
   scope,
   state,
@@ -89,14 +176,11 @@ function History({
   const pending = useRef(0),
     details = useRef(0),
     append = useRef(false)
-  const lanes = useMemo(() => graph(rows), [rows]),
-    width = Math.max(
-      76,
-      Math.min(
-        220,
-        Math.max(1, ...lanes.slice(Math.max(0, pos - 8), pos + count + 10).map((l) => l.width)) * 14 + 20,
-      ),
-    )
+  const [maxWidth, setMaxWidth] = useState(220)
+  const paged = more && !scope.query && !scope.file
+  const lanes = useMemo(() => graph(rows, state.head, paged, palette.length), [rows, state.head, paged])
+  const columns = Math.max(1, ...lanes.slice(Math.max(0, pos - 8), pos + count + 10).map((l) => l.width))
+  const width = Math.min(maxWidth, Math.max(76, (columns - 1) * 16 + 30))
   const refs = useMemo(() => {
     const map = new Map<string, Ref[]>()
     for (const x of state.refs)
@@ -123,7 +207,10 @@ function History({
   useEffect(() => {
     const el = list.current
     if (!el) return
-    const observe = new ResizeObserver(() => size(Math.ceil(el.clientHeight / rowHeight) + 6))
+    const observe = new ResizeObserver(() => {
+      size(Math.ceil(el.clientHeight / rowHeight) + 6)
+      setMaxWidth(el.clientWidth <= 470 ? 90 : 220)
+    })
     observe.observe(el)
     return () => observe.disconnect()
   }, [])
@@ -190,45 +277,16 @@ function History({
                   onClick={(e) => pick(c.oid, e)}
                   onContextMenu={(e) => context(e, { type: 'log', name: '', oid: c.oid })}
                 >
-                  <svg width={width} height={rowHeight}>
-                    {l.edges.map(({ from, to }, k) => (
-                      <path
-                        key={k}
-                        fill="none"
-                        stroke={palette[(to === l.index ? from : to) % palette.length]}
-                        strokeWidth={2}
-                        d={
-                          'M' +
-                          (15 + from * 14) +
-                          ' 0 V12 Q' +
-                          (15 + from * 14) +
-                          ' 16 ' +
-                          (15 + (from + to) * 7) +
-                          ' 19 T' +
-                          (15 + to * 14) +
-                          ' 28'
-                        }
-                      />
-                    ))}
-                    {!c.parents.length && (
-                      <path
-                        stroke={palette[l.index % palette.length]}
-                        strokeWidth={2}
-                        d={'M' + (15 + l.index * 14) + ' 0v14'}
-                      />
-                    )}
-                    <circle
-                      cx={15 + l.index * 14}
-                      cy={13}
-                      r={4.6}
-                      fill={palette[l.index % palette.length]}
-                      stroke="var(--surface)"
-                    />
-                  </svg>
-                  <span className="gsubject">
-                    {c.oid === state.head && <em>HEAD</em>}
+                  <span aria-hidden="true" />
+                  <span
+                    className="gsubject"
+                    style={{ '--ref-color': palette[l.color] } as React.CSSProperties}
+                  >
+                    {c.oid === state.head && <em className="gheadRef">HEAD</em>}
                     {refs.get(c.oid)?.map((x) => (
                       <em key={x.type + x.name} className={x.type} title={x.name}>
+                        {x.type === 'remote' && icon('cloud')}
+                        {x.type === 'tag' && icon('tag')}
                         {x.name}
                       </em>
                     ))}
@@ -242,6 +300,15 @@ function History({
                 </button>
               )
             })}
+            <CommitGraph
+              lanes={lanes}
+              rows={rows}
+              head={state.head}
+              from={from}
+              end={end}
+              width={width}
+              columns={columns}
+            />
           </div>
           {more && rows.length > 0 && <button onClick={() => load(rows.length)}>{tr('Load More')}</button>}
           {!rows.length && (
