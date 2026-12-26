@@ -105,6 +105,10 @@
   padding: 0 6px 0 0;
   height: 36px;
 }
+.gdetailTabs,
+.gdetailId {
+  align-self: baseline;
+}
 .gdetailTabs {
   display: flex;
   height: 100%;
@@ -124,6 +128,9 @@
 }
 .gdetailId {
   color: var(--muted);
+}
+.git .gdetailId code {
+  font-size: inherit;
 }
 .gdetailId span {
   color: var(--vscode-textLink-foreground, var(--accent));
