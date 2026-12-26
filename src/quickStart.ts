@@ -3,17 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { report, settings } from './core/connections'
 import { tr } from './i18n'
-
-const keys = [
-  'files.integrateInExplorer',
-  'files.autoReveal',
-  'sshConfig',
-  'interval',
-  'backgroundInterval',
-  'remote.autoMonitor',
-  'git.autoFetch',
-  'git.authorization',
-]
+import { setupKeys, validChoice, type SetupKey } from './quickSetup'
 
 export function registerQuickStart(
   ctx: v.ExtensionContext,
@@ -25,15 +15,46 @@ export function registerQuickStart(
     if (current) return current.reveal()
     const panel = create('quickStart', tr('Resources Quick Start'))
     current = panel
-    const refresh = () => {
+    let saving = false
+    const read = () => {
       const config = settings()
-      const values = Object.fromEntries(
-        keys.map((key) => {
-          const value = config.get(key)
-          return [key, key === 'sshConfig' ? !!value : value]
-        }),
-      )
-      void panel.webview.postMessage({ type: 'settings', values })
+      return Object.fromEntries(setupKeys.map((key) => [key, config.get(key)]))
+    }
+    const refresh = () => {
+      if (!saving) void panel.webview.postMessage({ type: 'settings', values: read() })
+    }
+    const apply = async (choices: unknown) => {
+      if (saving || !choices || typeof choices !== 'object') return
+      saving = true
+      const failed: SetupKey[] = []
+      try {
+        for (const key of setupKeys) {
+          if (!Object.hasOwn(choices, key)) continue
+          const value = (choices as Record<string, unknown>)[key]
+          if (!validChoice(key, value)) {
+            failed.push(key)
+            continue
+          }
+          try {
+            const config = settings()
+            if (value === config.get(key)) continue
+            // Respect an existing workspace override without creating a new one.
+            const target =
+              config.inspect(key)?.workspaceValue === undefined
+                ? v.ConfigurationTarget.Global
+                : v.ConfigurationTarget.Workspace
+            await config.update(key, value, target)
+          } catch (error) {
+            failed.push(key)
+            report(error)
+          }
+        }
+        if (current !== panel) return
+        if (failed.length) await panel.webview.postMessage({ type: 'applyFailed', failed, values: read() })
+        else panel.dispose()
+      } finally {
+        saving = false
+      }
     }
     const changes = v.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('personalResources')) refresh()
@@ -49,12 +70,11 @@ export function registerQuickStart(
             return refresh()
           case 'close':
             return panel.dispose()
-          case 'setting':
-            if (keys.includes(message.key))
-              await v.commands.executeCommand(
-                'workbench.action.openSettings',
-                '@id:personalResources.' + message.key,
-              )
+          case 'apply':
+            await apply(message.choices)
+            return
+          case 'sshConfig':
+            await v.commands.executeCommand('personalResources.config')
             return
           case 'files':
             await v.commands.executeCommand(

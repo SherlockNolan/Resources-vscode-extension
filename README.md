@@ -21,7 +21,7 @@ Keep a local project open while you edit a training script on one server, copy a
 
 ## Quick start
 
-On first launch, **Resources Quick Start** walks you through six steps. Select **Next** to continue or **Skip** to close the tour. Reopen it anytime from the Command Palette with **Resources: Quick Start**.
+On first launch, **Resources Quick Start** follows a sample training project through six short feature pages. Watch a file transfer, trace GPU memory to a process, and review a commit without connecting to a server. On the final **Quick Setup** page, choose where Files appears, how often Monitor refreshes, and when Git fetches. Select **Apply and Finish** to save changes, or **Skip** to discard them. Reopen the tour anytime from the Command Palette with **Resources: Quick Start**.
 
 1. In **VS Code desktop 1.100 or later**, open Extensions, choose **… → Install from VSIX…**, and select the Resources package. The extension ID is `personal.resources`.
 2. Open **Explorer → Resources Locations**. Expand **Local** to try it immediately. For a Linux server, expand **SSH Servers** and select an alias from `~/.ssh/config`.

@@ -79,23 +79,19 @@ async function test() {
             await Promise.all(root.getAnimations({ subtree: true }).map((a) => a.finished))
           })
         await page.emulateMedia({ reducedMotion: 'no-preference' })
-        await send({
-          type: 'settings',
-          values: {
-            'files.integrateInExplorer': true,
-            'files.autoReveal': true,
-            sshConfig: false,
-            interval: 1,
-            backgroundInterval: 5,
-            'remote.autoMonitor': true,
-            'git.authorization': 'auto',
-            'git.autoFetch': 'periodic',
-          },
-        })
-        assert.equal(
-          await active.locator('h1').innerText(),
-          label('Welcome to Resources', '欢迎使用 Resources'),
-        )
+        const defaults = {
+          'files.integrateInExplorer': true,
+          interval: 4,
+          backgroundInterval: 7,
+          'git.autoFetch': 'periodic',
+        }
+        const title = label('One window. All your machines.', '一个窗口，管理多台机器')
+        const nav = page.locator('nav button')
+        const select = (key) => active.locator('select[name="' + key + '"]')
+        const example = active.locator('.qsExample')
+        await send({ type: 'settings', values: defaults })
+        assert.equal(await nav.count(), 7)
+        assert.equal(await active.locator('h1').innerText(), title)
         await snap('quick-start')
         const [outgoing, incoming, progress] = await next.evaluate(async (button) => {
           const current = () => document.querySelector('.qsPage:not([inert])')
@@ -117,34 +113,68 @@ async function test() {
           ]
         })
         assert.ok(outgoing > 0 && outgoing < 1 && incoming > 0 && incoming < 1)
-        assert.ok(progress > 1 / 6 && progress < 2 / 6)
+        assert.ok(progress > 1 / 7 && progress < 2 / 7)
         await button(label('Back', '返回')).click()
         await page.keyboard.press('ArrowRight')
-        assert.equal(await active.locator('.qsOption').count(), 2)
-        await active.locator('.qsOption').first().click()
-        assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), {
-          type: 'setting',
-          key: 'files.integrateInExplorer',
-        })
+        await button(label('Pause demo', '暂停演示')).click()
+        const frame = await example.getAttribute('data-frame')
+        await page.waitForTimeout(1300)
+        assert.equal(await example.getAttribute('data-frame'), frame)
+        await button(label('Resume demo', '继续演示')).click()
+        await page.waitForFunction(
+          (f) => document.querySelector('.qsPage:not([inert]) .qsExample').dataset.frame !== f,
+          frame,
+        )
+        await button(label('Replay demo', '重新播放')).click()
+        assert.equal(await example.getAttribute('data-frame'), '0')
+        await select('files.integrateInExplorer').selectOption('false')
         await next.click()
         await next.click()
+        assert.equal(await select('interval').inputValue(), '4')
+        await select('interval').selectOption('2')
+        await select('interval').press('ArrowLeft')
+        assert.equal(await active.locator('select').count(), 1)
+        await select('interval').selectOption('2')
         await settle()
         await snap('quick-monitor')
-        await send({
-          type: 'settings',
-          values: { interval: 3, backgroundInterval: 10, 'remote.autoMonitor': false },
+        await next.click()
+        await select('git.autoFetch').selectOption('manual')
+        await next.click()
+        await next.click()
+        assert.equal(await active.locator('select').count(), 4)
+        assert.equal(await select('files.integrateInExplorer').inputValue(), 'false')
+        assert.equal(await select('interval').inputValue(), '2')
+        assert.equal(await select('backgroundInterval').inputValue(), '7')
+        assert.equal(await select('git.autoFetch').inputValue(), 'manual')
+        await select('interval').selectOption('4')
+        await select('backgroundInterval').selectOption('10')
+        await settle()
+        await snap('quick-setup')
+        await nav.nth(3).click()
+        assert.equal(await select('interval').inputValue(), '4')
+        await nav.last().click()
+        assert.deepEqual(await page.evaluate(() => window.calls), [{ type: 'ready' }])
+        const apply = button(label('Apply and Finish', '应用并完成'))
+        await apply.click()
+        assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), {
+          type: 'apply',
+          choices: { 'files.integrateInExplorer': false, backgroundInterval: 10, 'git.autoFetch': 'manual' },
         })
-        await active.getByText(label('3 s', '3 秒'), { exact: true }).waitFor({ timeout: 2000 })
-        await next.click()
-        await next.click()
-        await button(label('Finish', '完成')).click()
-        assert.deepEqual(await page.evaluate(() => window.calls.map((m) => m.type)), [
-          'ready',
-          'setting',
-          'close',
-        ])
+        await send({
+          type: 'applyFailed',
+          failed: ['git.autoFetch'],
+          values: { ...defaults, 'files.integrateInExplorer': false, backgroundInterval: 10 },
+        })
+        await active.getByRole('alert').waitFor()
+        await apply.click()
+        assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), {
+          type: 'apply',
+          choices: { 'git.autoFetch': 'manual' },
+        })
+        await send({ type: 'applyFailed', failed: ['git.autoFetch'], values: defaults })
+        await select('git.autoFetch').selectOption('open')
         await page.setViewportSize({ width: 340, height: 610 })
-        for (const step of await page.locator('nav button').all()) {
+        for (const step of await nav.all()) {
           await step.click()
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 340)
         }
@@ -156,17 +186,22 @@ async function test() {
           1,
         )
         await page.emulateMedia({ reducedMotion: 'reduce' })
-        await page.locator('nav button').first().click()
+        await nav.nth(3).click()
+        await active.getByText('python train.py').waitFor()
+        assert.equal(await example.locator('button').count(), 0)
         assert.equal(
           await page.locator('.qs').evaluate((root) => root.getAnimations({ subtree: true }).length),
           0,
         )
-        assert.equal(
-          await active.locator('h1').innerText(),
-          label('Welcome to Resources', '欢迎使用 Resources'),
-        )
+        await nav.first().click()
+        assert.equal(await active.locator('h1').innerText(), title)
         await button(label('Skip', '跳过')).click()
-        assert.equal(await page.evaluate(() => window.calls.at(-1).type), 'close')
+        assert.deepEqual(await page.evaluate(() => window.calls.map((m) => m.type)), [
+          'ready',
+          'apply',
+          'apply',
+          'close',
+        ])
       } else if (kind === 'files') {
         const folder = { host: hosts[0].host, path: '/home/demo/projects' }
         const items = [

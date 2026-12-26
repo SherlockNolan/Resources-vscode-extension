@@ -1,194 +1,172 @@
 import React, { useState } from 'react'
 import { tr } from '../src/i18n'
+import { setupKeys, type SetupValues, type SetupKey } from '../src/quickSetup'
 import { icon, send, useMessages } from './common'
+import { Example } from './quickExamples'
 import './quickStart.css'
 
-const steps = [
+const steps: {
+  name: string
+  glyph: string
+  title: string
+  text: string
+  hint: string
+  action: string
+  label: string
+  option?: SetupKey
+}[] = [
   {
     name: 'Welcome',
     glyph: 'sparkle',
-    title: 'Welcome to Resources',
-    text: 'Browse files, review Git history and check GPU usage without switching windows. Start locally or choose an SSH host when you need it.',
-    hint: 'You can close this tour at any time. Run Resources: Quick Start from the Command Palette to see it again.',
+    title: 'One window. All your machines.',
+    text: 'Edit train.py on lab-gpu and watch the run beside your code. Your local project stays open.',
+    hint: 'Transfer files, review Git changes and reach remote services in VS Code. This tour uses offline samples.',
     action: 'guide',
     label: 'Read the user guide',
   },
   {
     name: 'Files',
     glyph: 'files',
-    title: 'Work across folders',
-    text: 'In Locations, right-click a folder and choose Open File Browser. Drag two tabs side by side to copy files between your computer and connected Linux servers.',
-    hint: 'Press Ctrl+L to type a path, then Tab to complete it. Save frequent folders together in a workspace profile.',
-    options: [
-      ['files.integrateInExplorer', 'Show Files in Explorer'],
-      ['files.autoReveal', 'Follow the active editor'],
-    ],
+    title: 'Your files, side by side.',
+    text: 'Right-click a folder in the sidebar and choose Open File Browser. Split two tabs to copy files between local and remote folders or across Linux servers.',
+    hint: 'Each tab has its own history. Press Ctrl+L to type a path and Tab to complete it. Save folders from multiple machines in one workspace profile.',
     action: 'files',
-    label: 'Show Locations',
+    label: 'Open Files',
+    option: 'files.integrateInExplorer',
   },
   {
     name: 'SSH',
     glyph: 'remote',
-    title: 'Connect on your terms',
-    text: 'Select an alias under SSH Servers. Resources uses system OpenSSH, your keys, SSH agent and jump hosts. Files and monitoring need a login that works without a password prompt.',
-    hint: 'Already in a Remote-SSH window? Files uses that connection. Install the Remote Helper in a trusted window for Monitor and Git. Other hosts stay offline.',
-    options: [['sshConfig', 'SSH configuration file']],
-    action: 'files',
-    label: 'Show SSH servers',
+    title: 'Connect only when you need to.',
+    text: 'Pick an alias from ~/.ssh/config. System OpenSSH uses your keys, ssh-agent and jump hosts. Other servers stay offline.',
+    hint: 'Files and Monitor share a session. In a Remote-SSH window, Files reuses the connection. Install Remote Helper in a trusted workspace for Monitor and Git.',
+    action: 'sshConfig',
+    label: 'Open SSH Config',
   },
   {
     name: 'Monitor',
     glyph: 'pulse',
-    title: 'Find out what is running',
-    text: 'Choose a machine in Monitor to start sampling. Check CPU, memory and storage, then use View Procs on a GPU to find the jobs holding its memory.',
-    hint: 'A trusted Remote-SSH window with the helper can start monitoring its current host automatically. Adjust that behavior or the refresh intervals below.',
-    options: [
-      ['interval', 'Foreground refresh'],
-      ['backgroundInterval', 'Background refresh'],
-      ['remote.autoMonitor', 'Auto-monitor current Remote-SSH host'],
-    ],
+    title: "Know what's running.",
+    text: 'GPU usage is 0%. What’s holding 26 GB of memory? Choose View Procs to find out.',
+    hint: 'Track local or remote Windows and Linux resource trends. Choose Copy Env Var and select GPUs to copy a CUDA_VISIBLE_DEVICES command.',
     action: 'monitor',
-    label: 'Show Monitor',
+    label: 'Open Monitor',
+    option: 'interval',
   },
   {
     name: 'Git',
     glyph: 'source-control',
-    title: 'Review changes in place',
-    text: 'Open a repository from Files or Source Control. Select a commit and a changed file to see its diff beside the history. Stage whole files or just the lines you want.',
-    hint: 'Git runs on the machine that holds the checkout. Use Accounts and Access to review credentials for fetching and pushing.',
-    options: [
-      ['git.authorization', 'Git credentials'],
-      ['git.autoFetch', 'Automatic fetch'],
-    ],
+    title: 'From commit history to individual lines.',
+    text: 'Open a local or remote repository. Pick a commit in the branch graph, then a changed file.',
+    hint: 'Compare changes inline or side by side in the embedded Monaco diff. Stage whole files or individual lines for your next commit.',
     action: 'git',
     label: 'Open Source Control',
+    option: 'git.autoFetch',
   },
   {
     name: 'Server tools',
     glyph: 'radio-tower',
-    title: 'Reach a remote service',
-    text: 'In SSH Tunnels, choose Forward a Port and select a server. Enter the port your service listens on. Auto picks a free local port if the same number is already in use.',
-    hint: 'From Monitor you can also open a terminal, manage supported Linux services and scheduled tasks, or run a command on selected servers.',
+    title: 'Bring remote services closer.',
+    text: 'Two Jupyter servers share port 8888 on different hosts. Forward both in SSH Tunnels and open their local addresses.',
+    hint: 'Auto uses the same local port if available, or picks a free one.',
     action: 'tunnels',
     label: 'Open SSH Tunnels',
   },
+  {
+    name: 'Quick Setup',
+    glyph: 'settings',
+    title: 'Make Resources yours.',
+    text: 'Review your choices. Apply and Finish saves only what you changed. Skip or close this tab to discard unsaved changes.',
+    hint: '',
+    action: 'settings',
+    label: 'All extension settings',
+  },
 ]
 
-function Example({ step }: { step: number }) {
-  const gpu = (name: string, used: number, color: string) => (
-    <div className="qsMetric">
-      <div>
-        <strong>{name}</strong>
-        <span>{used}%</span>
-      </div>
-      <div className="qsBar">
-        <div style={{ width: used + '%', background: color }} />
-      </div>
-    </div>
-  )
-  return (
-    <div className="qsExample">
-      <div className="qsExampleTitle">
-        {icon(steps[step].glyph)}
-        {['lab-gpu', 'lab-gpu  /  home  /  demo', '~/.ssh/config', 'lab-gpu', 'train.py', 'Jupyter'][step]}
-        <span>{tr('Example')}</span>
-      </div>
-      {step === 0 && (
-        <div className="qsSplit">
-          <div className="qsTree">
-            <div>
-              {icon('chevron-down')}
-              {icon('folder-opened')} training
-            </div>
-            <div>{icon('file-code')} train.py</div>
-            <div>{icon('source-control')} main</div>
-          </div>
-          <div>
-            {gpu('CPU', 42, 'var(--accent)')}
-            {gpu('GPU 0', 76, 'var(--second)')}
-          </div>
-        </div>
-      )}
-      {step === 1 && (
-        <div className="qsPath">
-          <code>
-            /home/demo/tr<strong>aining/</strong>
-          </code>
-          <div>
-            {icon('folder')}training/<kbd>Tab</kbd>
-          </div>
-          <div>{icon('folder')}training-data/</div>
-        </div>
-      )}
-      {step === 2 && (
-        <pre>
-          <b>Host</b> lab-gpu{'\n'} HostName gpu.example.org{'\n'} User demo{'\n'} IdentityFile
-          ~/.ssh/id_ed25519
-        </pre>
-      )}
-      {step === 3 && (
-        <div className="qsSplit">
-          <div>
-            {gpu('GPU 0', 76, 'var(--accent)')}
-            {gpu(tr('VRAM'), 54, 'var(--second)')}
-          </div>
-          <div className="qsTree">
-            <div>{icon('chip')} RTX A6000</div>
-            <div>26 / 48 GB</div>
-            <div>{icon('terminal')} train.py</div>
-          </div>
-        </div>
-      )}
-      {step === 4 && (
-        <div className="qsDiff">
-          <code>− batch_size = 32</code>
-          <code>+ batch_size = 64</code>
-        </div>
-      )}
-      {step === 5 && (
-        <div className="qsForward">
-          <span>{icon('server')}lab-gpu:8888</span>
-          {icon('arrow-right')}
-          <span>{icon('device-desktop')}127.0.0.1:8889</span>
-        </div>
-      )}
-    </div>
-  )
+const labels: Record<SetupKey, string> = {
+  'files.integrateInExplorer': 'Files location',
+  interval: 'Foreground refresh',
+  backgroundInterval: 'Background refresh',
+  'git.autoFetch': 'Automatic fetch',
 }
 
-function valueOf(key: string, value: unknown) {
-  if (value === undefined) return ''
-  if (key === 'sshConfig') return value ? tr('Custom path') : '~/.ssh/config'
-  if (typeof value === 'boolean') return value ? tr('Enabled') : tr('Disabled')
-  if (typeof value === 'number') return tr('{0} s', value)
-  const choices: Record<string, string> = {
-    auto: 'Automatic',
-    server: 'On the server',
-    local: 'Local',
-    open: 'On open',
-    manual: 'Manual',
-    periodic: 'Periodic',
-  }
-  return tr(choices[String(value)] || 'Custom')
+function choices(key: SetupKey, current: SetupValues[SetupKey]): [string | boolean | number, string][] {
+  if (key === 'files.integrateInExplorer')
+    return [
+      [true, tr('Explorer')],
+      [false, tr('Separate Activity Bar icon')],
+    ]
+  if (key === 'git.autoFetch')
+    return [
+      ['periodic', tr('Periodic')],
+      ['open', tr('On open')],
+      ['manual', tr('Manual')],
+    ]
+  const times = key === 'interval' ? [1, 2, 5] : [5, 10, 15, 30, 60]
+  if (typeof current === 'number' && !times.includes(current)) times.push(current)
+  return times.sort((a, b) => a - b).map((n) => [n, tr('{0} s', n)])
 }
 
 export function QuickStart() {
   const [step, setStep] = useState(0)
-  const [values, setValues] = useState<Record<string, unknown>>({})
+  const [values, setValues] = useState<SetupValues>({})
+  const [draft, setDraft] = useState<SetupValues>({})
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState<SetupKey[]>([])
   useMessages((message) => {
-    if (message.type === 'settings') setValues(message.values)
+    if (message.type === 'settings' || message.type === 'applyFailed') {
+      setValues(message.values)
+      setDraft((prev) => Object.fromEntries(Object.entries(prev).filter(([k, v]) => v !== message.values[k])))
+    }
+    if (message.type === 'applyFailed') {
+      setSaving(false)
+      setFailed(message.failed)
+    }
   })
   const page = steps[step]
   const last = step === steps.length - 1
   const go = (index: number) => {
+    if (saving) return
     setStep(Math.max(0, Math.min(steps.length - 1, index)))
     window.scrollTo(0, 0)
+  }
+  const finish = () => {
+    if (!Object.keys(draft).length) return send('close')
+    setSaving(true)
+    send('apply', { choices: draft })
+  }
+  const option = (key: SetupKey, name = labels[key]) => {
+    const items = choices(key, values[key])
+    return (
+      <label key={key} className="qsOption">
+        <span>{tr(name)}</span>
+        <select
+          disabled={saving || values[key] === undefined}
+          name={key}
+          value={String(draft[key] ?? values[key])}
+          onChange={(e) => {
+            const value = items.find(([v]) => String(v) === e.target.value)?.[0]
+            if (value === undefined) return
+            const next = { ...draft, [key]: value }
+            if (value === values[key]) delete next[key]
+            setDraft(next)
+            setFailed(failed.filter((k) => k !== key))
+          }}
+        >
+          {items.map(([v, label]) => (
+            <option key={String(v)} value={String(v)}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
   }
   return (
     <main
       className="qs"
       onKeyDown={(e) => {
-        if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+        if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.target instanceof HTMLSelectElement) return
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
           e.preventDefault()
           go(step + (e.key === 'ArrowRight' ? 1 : -1))
@@ -202,6 +180,7 @@ export function QuickStart() {
             {steps.map((item, i) => (
               <button
                 key={item.name}
+                disabled={saving}
                 aria-label={tr(item.name)}
                 onClick={() => go(i)}
                 aria-current={step === i ? 'step' : undefined}
@@ -223,11 +202,14 @@ export function QuickStart() {
             <span>
               {step + 1} / {steps.length}
             </span>
-            <button onClick={() => send('close')}>{tr('Skip')}</button>
+            <button disabled={saving} onClick={() => send('close')}>
+              {tr('Skip')}
+            </button>
           </div>
           <div className="qsProgress">
             <div style={{ transform: `scaleX(${(step + 1) / steps.length})` }} />
           </div>
+
           <div className="qsPages" aria-live="polite">
             {steps.map((item, i) => (
               <div className="qsPage" key={item.name} inert={i !== step}>
@@ -235,21 +217,35 @@ export function QuickStart() {
                   <h1>{tr(item.title)}</h1>
                   <p>{tr(item.text)}</p>
                 </div>
-                <Example step={i} />
-                <p>{tr(item.hint)}</p>
-                {item.options?.map(([key, label]) => (
-                  <button
-                    className="qsOption"
-                    key={key}
-                    title={'personalResources.' + key}
-                    onClick={() => send('setting', { key })}
-                  >
-                    {icon('settings-gear')}
-                    <span>{tr(label)}</span>
-                    <strong>{valueOf(key, values[key])}</strong>
-                    {icon('chevron-right')}
-                  </button>
-                ))}
+                {item.name === 'Quick Setup' ? (
+                  <div className="qsSetup">
+                    {setupKeys.map((key) => (
+                      <React.Fragment key={key}>
+                        {key !== 'backgroundInterval' && (
+                          <h2>
+                            {tr(key === 'interval' ? 'Monitor' : key === 'git.autoFetch' ? 'Git' : 'Files')}
+                          </h2>
+                        )}
+                        {option(key)}
+                      </React.Fragment>
+                    ))}
+                    {!!failed.length && (
+                      <p role="alert">
+                        {tr('Could not save {0}. Try again.', failed.map((k) => tr(labels[k])).join(', '))}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <Example name={item.name} glyph={item.glyph} active={i === step} />
+                    <p>{tr(item.hint)}</p>
+                    {item.option &&
+                      option(
+                        item.option,
+                        item.option === 'interval' ? 'Refresh interval' : labels[item.option],
+                      )}
+                  </>
+                )}
               </div>
             ))}
           </div>
@@ -258,11 +254,16 @@ export function QuickStart() {
               {tr(page.label)}
               {icon('link-external')}
             </button>
-            <button className="qsBack" disabled={step === 0} onClick={() => go(step - 1)}>
+            <button className="qsBack" disabled={saving || step === 0} onClick={() => go(step - 1)}>
               {tr('Back')}
             </button>
-            <button className="primary" autoFocus onClick={() => (last ? send('close') : go(step + 1))}>
-              {last ? tr('Finish') : tr('Next')}
+            <button
+              className="primary"
+              autoFocus
+              disabled={saving}
+              onClick={() => (last ? finish() : go(step + 1))}
+            >
+              {saving ? tr('Saving…') : last ? tr('Apply and Finish') : tr('Next')}
               {icon(last ? 'check' : 'arrow-right')}
             </button>
           </div>

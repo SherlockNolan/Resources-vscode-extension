@@ -6,9 +6,13 @@ Resources runs in the local extension host. You can browse a local folder, open 
 
 ## Take the Quick Start tour
 
-Quick Start opens once per VS Code profile when Resources first runs with the tour installed. Choose **Next** or **Back**, use the left and right arrow keys, or jump to a topic in the navigation list. The examples use sample data. Moving between steps leaves your connections and settings unchanged.
+Quick Start opens once per VS Code profile. Choose **Next** or **Back**, use the left and right arrow keys, or jump to a topic in the navigation list. To reopen the tour, press `Ctrl+Shift+P` and run **Resources: Quick Start**.
 
-Click a setting to open its entry in VS Code. Return to the tour tab to see the updated value. **Finish**, **Skip**, and closing the tab all dismiss the tour. To open it again, press `Ctrl+Shift+P` and run **Resources: Quick Start**.
+The six feature pages follow a sample project named `training`. Watch **Files** copy a configuration file to `lab-gpu`, see **Monitor** identify the process using 26 GB of GPU memory, and follow **Git** from a commit to a side-by-side diff. Pause or replay each demo using the controls above it. With reduced motion enabled, each demo shows its result. These examples work offline and never run commands, transfer files or connect to a host.
+
+Try the Files location, foreground refresh interval or automatic fetch options as you go. **Quick Setup** on page seven shows the same choices plus the background refresh interval. It keeps existing custom intervals available. **Apply and Finish** saves only changed values. An existing workspace override for a refresh interval stays in that workspace. Other changes go to user settings. If a write fails, review the named setting and retry. **Skip** or closing the tab discards unsaved choices.
+
+The links below the examples open real VS Code views or your SSH configuration. **All extension settings** opens VS Code Settings, where changes take effect independently of the tour.
 
 ## Work in an existing Remote-SSH window
 
