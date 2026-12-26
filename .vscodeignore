@@ -1,6 +1,7 @@
 **/*
 !dist/**
 !resources/*.svg
+!resources/icon.png
 !licenses/**
 !LICENSE
 !COMMERCIAL-LICENSE.md

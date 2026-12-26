@@ -1,6 +1,7 @@
 {
   "name": "resources",
   "displayName": "Resources",
+  "icon": "resources/icon.png",
   "publisher": "personal",
   "description": "Files and Git over SSH with on-demand Windows and Linux monitoring on local and remote hosts",
   "version": "0.10.1",

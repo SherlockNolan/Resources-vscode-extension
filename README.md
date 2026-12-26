@@ -1,4 +1,4 @@
-# Resources
+# <img src="resources/icon.png" width="48" height="48" align="absmiddle" alt=""> Resources
 
 **Files, Git, and system monitoring for local and SSH hosts in one VS Code window.**
 

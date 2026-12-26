@@ -40,6 +40,7 @@ const guide =
 await writeFile(
   readmePath,
   readme
+    .replace(/^# <img src="resources\/icon\.png"[^>]*> /, '# ')
     .replace(/<!-- repository-preview -->[\s\S]*?<!-- \/repository-preview -->/, guide)
     .replace(/\[([^\]]+)\]\((?:docs\/[^)]+|LICENSE|COMMERCIAL-LICENSE\.md|THIRD-PARTY-NOTICES\.md)\)/g, '$1'),
 )
