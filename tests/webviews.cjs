@@ -116,6 +116,30 @@ async function test() {
           'config.yaml',
         )
         await snap('files')
+        // A theme with an explicit input border must still draw just one search field.
+        const query = page.locator('.query')
+        const search = query.locator('input')
+        await query.evaluate((el) => el.style.setProperty('--vscode-input-border', '#cecece'))
+        assert.equal(await query.evaluate((el) => getComputedStyle(el).borderLeftWidth), '1px')
+        assert.equal(await search.evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px')
+        await page.keyboard.press('Control+f')
+        assert.ok(await search.evaluate((el) => el === document.activeElement))
+        assert.equal(await query.evaluate((el) => getComputedStyle(el).outlineWidth), '1px')
+        assert.equal(await search.evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
+        await search.fill('train')
+        await search.press('Enter')
+        await query.getByTitle(label('Search by Content', '按内容搜索')).click()
+        await query.getByTitle(label('Start Search', '开始搜索')).click()
+        assert.deepEqual(
+          await page.evaluate(() => window.calls.filter((m) => m.type === 'search')),
+          [
+            { type: 'search', text: 'train', content: false },
+            { type: 'search', text: 'train', content: true },
+          ],
+        )
+        await query.getByTitle(label('Search by Content', '按内容搜索')).click()
+        await search.fill('')
+        await query.evaluate((el) => el.style.removeProperty('--vscode-input-border'))
         await page.getByText('models', { exact: true }).dblclick()
         await page.waitForFunction(() =>
           window.calls.some((m) => m.type === 'go' && m.folder.path.endsWith('/models')),

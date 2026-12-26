@@ -51,6 +51,7 @@ button:disabled {
 button:focus-visible,
 input:focus,
 select:focus,
+.query:focus-within,
 .chosen {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: -1px;
@@ -216,6 +217,19 @@ footer {
 .query {
   width: min(24%, 275px);
   min-width: 128px;
+  gap: 1px;
+  padding-right: 2px;
+}
+.query input {
+  border: 0;
+  outline: none;
+  background: transparent;
+  padding: 0 6px;
+}
+.query .tool {
+  min-width: 20px;
+  min-height: 20px;
+  padding: 1px;
 }
 .query input,
 .address input {
