@@ -106,6 +106,7 @@ async function checkSelection(page, language) {
   // In Light Modern the active list colour itself can be neutral.
   const theme = await page.addStyleTag({
     content:
+      'body.vscode-light{--vscode-inputOption-activeBackground:#c6d8f2;--vscode-inputOption-activeBorder:#315ea6;--vscode-textLink-foreground:#005fb8}' +
       'body{--vscode-list-activeSelectionBackground:#e8e8e8;--vscode-list-activeSelectionForeground:black;--vscode-list-hoverBackground:#f2f2f2;--vscode-scmGraph-historyItemRefColor:#4661cc;--vscode-button-background:#005fb8;--vscode-button-foreground:white}' +
       'body.vscode-dark{--vscode-editor-background:#1e1e1e;--vscode-foreground:#ccc;--vscode-scmGraph-historyItemRefColor:#3794ff}',
   })
@@ -153,6 +154,8 @@ async function checkSelection(page, language) {
   assert.equal(await color(page.locator('.growLine.gsel').first()), native)
   assert.equal(await page.locator('.gcommitRow.gsel').count(), 1)
   await page.locator('.gtimeline').screenshot({ path: root + '/git-focus-' + language + '.png' })
+  await page.locator('.ginspector .monaco-diff-editor').waitFor()
+  await page.locator('.ginspector').screenshot({ path: root + '/git-merge-light-' + language + '.png' })
   await setTheme('vscode-dark')
   assert.deepEqual(await background(), [36, 56, 80, 255])
   assert.equal(await textColor(selected), await textColor(rows.first()))
@@ -411,20 +414,53 @@ async function checkInspector(page, ui, snap) {
   await page.locator('.gsummary h2').filter({ hasText: names[1] }).waitFor()
   await snap('git-summary')
   await tab(1)
-  await page.locator('.ginspector select').selectOption(sha(3))
+  const parent = page.locator('.gdiffFoot').getByRole('combobox', { name: ui('Parent commit', '父提交') })
+  const changed = page.locator('[data-split="changedFiles"]')
+  await changed.locator('.monaco-diff-editor').waitFor()
+  const checkFileHeader = async () => {
+    const cap = changed.locator('.gfileCap')
+    const list = changed.locator('.gfileCap + .gscroll')
+    assert.equal(await list.count(), 1)
+    const top = (await list.boundingBox()).y
+    const actions = await changed.locator('.gfileActions').boundingBox()
+    assert.ok(Math.abs(top - actions.y - actions.height) < 1, JSON.stringify({ top, actions }))
+    assert.equal((await cap.boundingBox()).y, actions.y)
+    return top
+  }
+  const firstTop = await checkFileHeader()
+  assert.equal(await parent.inputValue(), sha(2))
+  assert.equal(await parent.locator('option').count(), 2)
+  assert.equal(await changed.locator('.gmergeParent code').innerText(), sha(2).slice(0, 8))
+  await snap('git-merge-parent')
+  await parent.focus()
+  await parent.selectOption(sha(3))
   await page.waitForFunction((hash) => window.calls.some((m) => m.type === 'diff' && m.base === hash), sha(3))
+  assert.equal(await parent.inputValue(), sha(3))
+  assert.ok(await parent.evaluate((el) => el === document.activeElement))
+  assert.equal(await changed.locator('.growLine').count(), 2)
+  assert.equal(await checkFileHeader(), firstTop)
+  await parent.selectOption(sha(2))
+  await changed.locator('.growLine').nth(2).waitFor()
+  assert.equal((await calls('diff')).at(-1).base, sha(2))
+  assert.equal(await checkFileHeader(), firstTop)
   await base.click()
   await page.locator('.gchooseTarget').waitFor()
   assert.deepEqual(await header.locator('code').allTextContents(), [sha(1).slice(0, 8)])
+  await row(6).click()
+  await changed.locator('.gdiffFoot').waitFor()
+  assert.equal(await parent.count(), 0)
+  assert.equal((await calls('comparisonFiles')).at(-1).base, sha(1))
   await row(3).click()
   await page.waitForFunction(
-    (hash) => window.calls.some((m) => m.type === 'comparisonFiles' && m.base === hash),
-    sha(1),
+    ([base, target]) =>
+      window.calls.some((m) => m.type === 'comparisonFiles' && m.base === base && m.hash === target),
+    [sha(1), sha(3)],
   )
   assert.equal(await page.locator('.gpick .gbaseMark').innerText(), ui('BASE', '基准'))
   assert.equal(await pinned.locator('code').innerText(), sha(1).slice(0, 8))
   assert.equal(await header.locator('.gdetailId').innerText(), '→ ' + sha(3).slice(0, 8))
   await page.locator('.gfoot button').waitFor()
+  assert.equal(await parent.count(), 0)
   await page.locator('.ginspector .monaco-diff-editor').waitFor()
   await snap('git-compare')
   for (const width of [1061, 901, 710, 660, 561, 480, 390, 1290]) {
@@ -491,6 +527,19 @@ async function checkInspector(page, ui, snap) {
   await page.locator('.gchooseTarget').waitFor()
   await pinned.click()
   await base.waitFor()
+  await row(1).click()
+  await parent.waitFor()
+  assert.equal(await parent.inputValue(), sha(2))
+  assert.ok(await page.locator('[data-split="changedRight"] .gfileCap + .gscroll').isVisible())
+  assert.ok(
+    await parent.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el
+    }),
+  )
+  await row(0).click()
+  await page.locator('.gdiffFoot').waitFor()
+  assert.equal(await parent.count(), 0)
   await position(0)
   await row(0).click()
   await page.locator('.ginspector .monaco-diff-editor').waitFor()

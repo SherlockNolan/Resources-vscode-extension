@@ -105,15 +105,7 @@ export function Inspector({
   const clearComparison = () => setCompare('')
   const clearLabel = tr('Clear Comparison · {0}', compare.slice(0, 8))
   const loading = <div className="resourcesEmptyState">{failed || tr('Loading…')}</div>
-  const parentPicker = detail && detail.parents.length > 1 && !compare && tab === 'Changes' && (
-    <select value={base} aria-label={tr('Parent commit')} onChange={(e) => setParent(e.target.value)}>
-      {detail.parents.map((p, i) => (
-        <option key={p} value={p}>
-          {tr('Parent {0}', i + 1)} · {p.slice(0, 7)}
-        </option>
-      ))}
-    </select>
-  )
+  const canPickParent = detail && detail.parents.length > 1 && !compare
   return (
     <section className="gcol ginspector">
       <div className="gbar gdetailBar">
@@ -241,7 +233,7 @@ export function Inspector({
           {tr('Select another commit to compare with {0}', hash.slice(0, 8))}
           <button onClick={clearComparison}>{tr('Clear Comparison Base')}</button>
         </div>
-      ) : !files ? (
+      ) : !files && !canPickParent ? (
         loading
       ) : (
         <Split
@@ -253,36 +245,61 @@ export function Inspector({
           <div className="gcol">
             <div className="gbar gfileCap">
               <span className="grow">{tr('Changed Files')}</span>
-              <Totals files={files} />
+              {files && <Totals files={files} />}
             </div>
-            {parentPicker}
             <div className="gscroll">
               <FileList
-                items={files}
+                items={files ?? []}
                 select={(f) => {
                   choose(f.file)
                   select(undefined)
                 }}
                 chosen={file}
               />
-              {!files.length && (
+              {files?.length === 0 && (
                 <div className="gnoChanges">{(custom && range?.error) || tr('No changes')}</div>
               )}
             </div>
           </div>
           <div className="gcol">
             <div className="gcol gviewer">
-              <Diff change={file} hash={hash} base={base} mode={mode} clear={() => choose('')} />
+              {files ? (
+                <Diff change={file} hash={hash} base={base} mode={mode} clear={() => choose('')} />
+              ) : (
+                loading
+              )}
             </div>
-            <div className="gbar gfoot">
+            <div className="gbar gfoot gdiffFoot">
+              {canPickParent && (
+                <label className="gmergeParent">
+                  <code aria-hidden="true">{base.slice(0, 8)}</code>
+                  {icon('chevron-down')}
+                  <select
+                    value={base}
+                    aria-label={tr('Parent commit')}
+                    onChange={(e) => setParent(e.target.value)}
+                  >
+                    {detail.parents.map((p, i) => (
+                      <option key={p} value={p}>
+                        {tr('Parent {0}', i + 1)} · {p.slice(0, 8)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <code
                 className="grow"
                 onMouseEnter={(e) => clippedTitle(e.currentTarget, e.currentTarget.textContent || '')}
               >
-                {base ? base.slice(0, 8) : tr('Initial Version')} → {hash.slice(0, 8)}
+                {!canPickParent && (base ? base.slice(0, 8) : tr('Initial Version'))}
+                {' → '}
+                {hash.slice(0, 8)}
               </code>
               {file && file.kind !== 'D' && (
-                <button onClick={() => viewTree(file.file)}>{tr('View in File Tree')}</button>
+                <button aria-label={tr('View in File Tree')} onClick={() => viewTree(file.file)}>
+                  {icon('list-tree')}
+                  <span>{tr('View in File Tree')}</span>
+                </button>
               )}
             </div>
           </div>
