@@ -4,7 +4,7 @@ import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { keyOf, type Location, type Entry } from '../types'
-import type { Session } from '../core/ssh'
+import { SftpChannelError, type Session } from '../core/ssh'
 import { buildContentSearchCommand, buildFilenameSearchCommand, LEGACY_TOOLS } from './searchCommandBuilder'
 
 export function paths(loc: Location) {
@@ -101,10 +101,26 @@ export class Storage {
       : await fs.realpath(loc.path)
     return { host: loc.host, path: realPath }
   }
+  private async listRemote(loc: Location) {
+    const session = this.get(loc.host)
+    try {
+      return await session.files().list(loc.path)
+    } catch (error) {
+      if (!(error instanceof SftpChannelError) || !session.online) throw error
+    }
+    try {
+      return await session.files().list(loc.path)
+    } catch (error) {
+      if (!(error instanceof SftpChannelError)) throw error
+      throw new SftpChannelError(
+        tr('Could not list {0} on {1} after retry: {2}', loc.path, loc.host, error.message),
+      )
+    }
+  }
   async list(loc: Location, hidden = true) {
     let entries: Entry[] = []
     if (loc.host) {
-      const data = await this.remote(loc).call<{ filename: string; attrs: any }[]>('readdir', loc.path)
+      const data = await this.listRemote(loc)
       for (const item of data) {
         if (item.filename === '.' || item.filename === '..') continue
         entries.push(entry(child(loc, item.filename), item.attrs))

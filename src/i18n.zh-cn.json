@@ -294,6 +294,7 @@
   "SFTP disconnected": "SFTP 已断开",
   "SFTP handshake timed out": "SFTP 握手超时",
   "SFTP request timed out": "SFTP 超时",
+  "Could not list {0} on {1} after retry: {2}": "重试后仍无法读取 {1} 上的 {0}：{2}",
   "Show all {0} mount points": "显示全部 {0} 个挂载点",
   "Show Hidden Files": "显示隐藏文件",
   "Show Less": "收起",

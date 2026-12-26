@@ -49,24 +49,28 @@ export async function hosts(config: string): Promise<string[]> {
 export type Output = { stdout: string; stderr: string }
 export const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
 type Callback = (err: Error | null, value?: any) => void
+type DirectoryEntry = { filename: string; attrs: any }
+
+export class SftpChannelError extends Error {}
+
 export class Sftp {
   private stream = new SFTPStream({})
   private process: ChildProcessWithoutNullStreams
   private pending = new Set<Callback>()
-  private stopped?: Error
+  private stopped?: SftpChannelError
   readonly ready: Promise<void>
-  constructor(args: string[], onEnd: () => void) {
-    const proc = (this.process = spawn(sshExe, args, { windowsHide: true }))
+  constructor(
+    args: string[],
+    private onEnd: () => void,
+    start: (args: string[]) => ChildProcessWithoutNullStreams = (args) =>
+      spawn(sshExe, args, { windowsHide: true }),
+  ) {
+    const proc = (this.process = start(args))
     let diagnostic = ''
-    const stop = (err: Error) => {
-      if (this.stopped) return
-      this.stopped = err
-      for (const callback of this.pending) callback(err)
-      onEnd()
-      proc.kill()
-    }
+    const stop = (error: Error) => this.stop(error.message)
+    const closed = () => this.stop(diagnostic.trim() || tr('SFTP disconnected'))
     this.ready = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => stop(new Error(tr('SFTP handshake timed out'))), 20000)
+      const timer = setTimeout(() => this.stop(tr('SFTP handshake timed out')), 20000)
       const init: Callback = (error) => {
         clearTimeout(timer)
         this.pending.delete(init)
@@ -82,9 +86,17 @@ export class Sftp {
     proc.on('error', stop)
     proc.stdin.on('error', stop)
     proc.stdout.on('error', stop)
+    proc.stdout.once('end', closed)
     this.stream.on('error', stop)
-    proc.once('close', () => stop(new Error(diagnostic.trim() || tr('SFTP disconnected'))))
+    proc.once('close', closed)
     proc.stdout.pipe(this.stream).pipe(proc.stdin)
+  }
+  private stop(reason: string) {
+    if (this.stopped) return
+    this.stopped = new SftpChannelError(reason)
+    this.onEnd()
+    for (const callback of this.pending) callback(this.stopped)
+    this.process.kill()
   }
   async call<T = void>(method: string, ...args: unknown[]): Promise<T> {
     await this.ready
@@ -96,10 +108,7 @@ export class Sftp {
         if (error) reject(error)
         else resolve(val)
       }
-      const timer = setTimeout(() => {
-        done(new Error(tr('SFTP request timed out')))
-        this.dispose()
-      }, 60000)
+      const timer = setTimeout(() => this.stop(tr('SFTP request timed out')), 60000)
       this.pending.add(done)
       try {
         this.stream[method](...args, done)
@@ -108,8 +117,28 @@ export class Sftp {
       }
     })
   }
+  async list(path: string) {
+    const handle = await this.call<Buffer>('opendir', path)
+    const close = () => this.call('close', handle)
+    const entries: DirectoryEntry[] = []
+    try {
+      // Each READDIR reply has its own deadline. A large directory may need many replies.
+      for (;;) {
+        const batch = await this.call<DirectoryEntry[]>('readdir', handle).catch((error) => {
+          if (error.code !== SFTPStream.STATUS_CODE.EOF) throw error
+        })
+        if (!batch) break
+        entries.push(...batch)
+      }
+    } catch (error) {
+      await close().catch(() => {})
+      throw error
+    }
+    await close()
+    return entries
+  }
   dispose() {
-    this.process.kill()
+    this.stop(tr('SFTP disconnected'))
   }
 }
 const detect = [
