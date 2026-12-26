@@ -214,6 +214,9 @@ footer {
 .address button {
   padding: 0 4px;
 }
+.address .rootSlash {
+  transform: translateY(-0.08em);
+}
 .fileSearch {
   width: clamp(252px, 30%, 333px);
   max-width: 100%;

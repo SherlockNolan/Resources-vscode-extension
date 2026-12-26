@@ -101,6 +101,24 @@ async function test() {
         }
         await send({ type: 'files', page: body, reason: 'initial' })
         await page.locator('.item').first().waitFor()
+        const root = page.getByRole('button', { name: '/', exact: true })
+        const rootLayout = await root.evaluate((button) => {
+          const slash = button.firstElementChild
+          const adjacent = button.parentElement.querySelectorAll('button')[1]
+          return {
+            rootTop: button.getBoundingClientRect().top,
+            adjacentTop: adjacent.getBoundingClientRect().top,
+            slashOffset: new DOMMatrixReadOnly(getComputedStyle(slash).transform).m42,
+          }
+        })
+        assert.equal(rootLayout.rootTop, rootLayout.adjacentTop)
+        assert.ok(rootLayout.slashOffset < 0)
+        await root.click()
+        await page.waitForFunction(
+          (host) =>
+            window.calls.some((m) => m.type === 'go' && m.folder.host === host && m.folder.path === '/'),
+          folder.host,
+        )
         await page
           .getByRole('button', {
             name: label('Add Current Folder to Resources Workspace', '将当前文件夹添加到 Resources 工作区'),

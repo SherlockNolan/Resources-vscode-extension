@@ -409,7 +409,9 @@ export function Browser() {
           ) : (
             pathList.map((part) => (
               <React.Fragment key={part.path}>
-                <button onClick={() => go({ ...folder, path: part.path })}>{part.label}</button>
+                <button onClick={() => go({ ...folder, path: part.path })}>
+                  {part.path === '/' ? <span className="rootSlash">{part.label}</span> : part.label}
+                </button>
                 {icon('chevron-right')}
               </React.Fragment>
             ))
