@@ -506,6 +506,7 @@ async function checkHistoryLayout(page, width) {
     return {
       height: bar.offsetHeight,
       navigation: document.querySelector('.gnav').offsetWidth,
+      names: [...bar.querySelectorAll('button > .grow')].map((el) => el.offsetWidth),
       buttons: [...bar.querySelectorAll(':scope > button')]
         .map(rect)
         .map((r) => [r.left, r.right, r.top, r.height]),
@@ -518,7 +519,10 @@ async function checkHistoryLayout(page, width) {
     }
   })
   const narrow = width <= 560
-  assert.equal(layout.buttons.length, 10)
+  assert.equal(layout.buttons.length, 11)
+  assert.ok(layout.names.length === 2 && layout.names.every((n) => n >= 26), 'Labels at ' + width)
+  assert.ok(layout.buttons[0][1] <= layout.buttons[1][0])
+  assert.ok(layout.buttons[0][1] - layout.buttons[0][0] <= 132)
   assert.ok(layout.navigation >= Math.min(210, Math.floor(width * 0.35)))
   for (const [left, right, top, h] of layout.buttons) {
     assert.ok(
@@ -765,6 +769,13 @@ async function main() {
           } of counts)
             assert.ok(added ? green > Math.max(red, blue) : red > Math.max(green, blue))
           const fetch = page.getByRole('button', { name: ui('Fetch', '提取'), exact: true })
+          const project = page.locator('.gtop > .gproject:first-child')
+          assert.equal(await project.innerText(), 'training')
+          assert.equal(await project.getAttribute('aria-label'), ui('Switch Repository', '切换仓库'))
+          assert.ok((await project.getAttribute('title')).endsWith('Lab-GPU · /home/lab/training'))
+          assert.equal(await page.locator('.gproject + .gbranch').count(), 1)
+          await project.click()
+          assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'switchRepository' })
           await fetch.hover()
           assert.equal(await fetch.evaluate((el) => el.title), '')
           const terminal = page
@@ -805,9 +816,18 @@ async function main() {
           assert.equal(await page.locator('.gnav').evaluate((el) => getComputedStyle(el).fontSize), '15px')
           await contrast.evaluate((el) => el.remove())
           const longBranch = 'feature/a-long-branch-name-in-a-split-editor'
-          await send({ type: 'state', state: { ...state, branch: longBranch, ahead: '+1 -0' } })
+          await send({
+            type: 'state',
+            state: {
+              ...state,
+              path: '/home/lab/training-with-a-very-long-name',
+              branch: longBranch,
+              ahead: '+1 -0',
+            },
+          })
           await page.locator('.gbranch').getByText(longBranch).waitFor()
-          for (const width of [1290, 901, 810, 730, 561, 480, 610]) await checkHistoryLayout(page, width)
+          for (const width of [1290, 901, 810, 730, 561, 480, 441, 390, 320, 610])
+            await checkHistoryLayout(page, width)
           await page.mouse.move(0, 0)
           await fetch.hover()
           assert.equal(await fetch.evaluate((el) => el.title), ui('Fetch', '提取'))
@@ -877,8 +897,22 @@ async function main() {
           await page.setViewportSize({ width: 720, height: 600 })
           await snap('git-small')
           assert.ok(await terminal.isVisible())
+          await page.locator('.gsearch input').fill('old-repo-only')
+          const next = { host: '', path: 'D:\\Code\\Inkfront' }
+          await send({ type: 'repositoryChanged', loc: next })
+          await page.waitForFunction(() => window.calls.filter((m) => m.type === 'ready').length === 2)
+          await send({ type: 'state', state: { ...state, ...next, branch: 'main' } })
+          await project.getByText('Inkfront').waitFor()
+          assert.equal(await page.locator('.gsearch input').inputValue(), '')
+          assert.equal(await page.locator('.gbranch .grow').innerText(), 'main')
+          assert.equal(await page.locator('.gcommit textarea').count(), 0)
+          assert.deepEqual(await page.evaluate(() => window.saved.loc), next)
           await send({ type: 'offline', loc })
           await page.getByText(ui('Connect to Server', '连接服务器')).waitFor()
+          await page.getByText(ui('Switch Repository', '切换仓库')).click()
+          assert.ok(
+            await page.evaluate(() => window.calls.filter((m) => m.type === 'switchRepository').length === 2),
+          )
           assert.equal(await terminal.count(), 0)
           assert.ok(await page.evaluate(() => !window.calls.some((m) => m.type === 'connect')))
         } else if (kind === 'gitActivity') {

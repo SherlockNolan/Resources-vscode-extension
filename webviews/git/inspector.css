@@ -14,10 +14,6 @@
 .gdetailBar .gbaseActive code {
   font-size: inherit;
 }
-.git .gtop .gproject {
-  text-align: center;
-  color: var(--muted);
-}
 .gposition > div {
   padding: 5px 10px;
   font-weight: 600;
@@ -27,41 +23,11 @@
   border-top: 1px solid var(--gitline);
   margin-top: 4px;
 }
-@media (max-width: 1180px) {
-  .gtop .gproject {
-    visibility: hidden;
-  }
-}
-@media (max-width: 700px) {
-  .git .gtop {
-    column-gap: 2px;
-  }
-  .git .gtop .toolSeparator {
-    margin-inline: 2px;
-  }
-  .git .gtop .gbranch {
-    min-width: 80px;
-  }
-}
-@media (max-width: 470px) {
-  .gtop .toolSeparator {
-    display: none;
-  }
-}
 .git .gcounts .gadd {
   color: var(--vscode-gitDecoration-addedResourceForeground, #3d9960);
 }
 .git .gcounts .gdel {
   color: var(--vscode-errorForeground, #db4747);
-}
-@media (max-width: 390px) {
-  .git .gtop {
-    column-gap: 0px;
-  }
-  .git .gtop .tool {
-    min-width: 21px;
-    padding-inline: 1px;
-  }
 }
 .git .gcompact :is(.growHead, .gcommitRow) {
   grid-template-columns: var(--graph-width) minmax(0, 1fr);

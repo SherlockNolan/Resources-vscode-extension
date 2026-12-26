@@ -131,15 +131,22 @@ body[data-view='gitActivity'] .gscroll {
   outline: 1px solid var(--vscode-toolbar-hoverOutline, var(--vscode-contrastActiveBorder, transparent));
   outline-offset: -1px;
 }
-.gtop .gbranch {
-  min-width: 115px;
-  max-width: 220px;
+.gtop :is(.gproject, .gbranch) {
   gap: 4px;
   padding-inline: 4px;
   height: var(--toolbar-field-height);
   border-color: var(--vscode-dropdown-border, var(--vscode-input-border, var(--pane-border)));
   background: var(--vscode-dropdown-background, var(--surface));
   color: var(--vscode-dropdown-foreground, inherit);
+}
+.gtop .gproject {
+  min-width: 76px;
+  max-width: 132px;
+  padding-left: 7px;
+}
+.gtop .gbranch {
+  min-width: 115px;
+  max-width: 220px;
 }
 .gtop .gahead {
   flex: none;
@@ -763,12 +770,32 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
     display: none;
   }
 }
+@media (max-width: 700px) {
+  .git .gtop {
+    column-gap: 2px;
+  }
+  .gtop .toolSeparator {
+    margin-inline: 2px;
+  }
+  .gtop .gbranch {
+    min-width: 80px;
+  }
+}
+@media (max-width: 630px) {
+  .gtop .toolSeparator,
+  .gtop .gahead {
+    display: none;
+  }
+}
 @media (max-width: 560px) {
   .gtop {
     flex-wrap: wrap;
   }
   .gtop .gbranch {
-    flex: 1 1 115px;
+    flex: 1 1 80px;
+  }
+  .gtop .gproject {
+    flex-basis: 88px;
   }
   .gtop .gsearch {
     order: 1;
@@ -776,27 +803,38 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
   }
 }
 @media (max-width: 440px) {
-  .gtop {
-    --toolbar-gap: 2px;
-  }
-  .gtop .toolSeparator,
   .gtop > .grow {
     display: none;
   }
+  .gtop .gproject {
+    min-width: 0;
+    flex: 1 1 0;
+  }
   .gtop .gbranch {
-    flex-basis: 75px;
-    min-width: 75px;
+    flex: 1 1 0;
     gap: 2px;
     padding-inline: 2px;
   }
 }
-@media (max-width: 350px) {
-  .gtop {
-    --toolbar-gap: 0px;
+@media (max-width: 410px) {
+  .git .gtop {
+    column-gap: 0;
   }
-  .gtop > .tool {
+  .git .gtop .tool {
     min-width: 21px;
     padding-inline: 1px;
+  }
+}
+@media (max-width: 360px) {
+  .gtop .gbranch {
+    min-width: 57px;
+  }
+  .gtop .gbranch .codicon-git-branch {
+    display: none;
+  }
+  .gtop .gproject {
+    padding-inline: 2px;
+    gap: 2px;
   }
 }
 @media (max-width: 730px) {

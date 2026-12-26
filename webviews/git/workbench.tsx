@@ -429,6 +429,17 @@ function Rebase({ base, steps, close }: { base: string; steps: Step[]; close: ()
   )
 }
 export function Workbench() {
+  const [revision, reset] = useState(0)
+  useMessages((m) => {
+    if (m.type === 'repositoryChanged') {
+      remember(m.loc)
+      reset((n) => n + 1)
+    }
+  }, false)
+  // Keep the editor panel, but discard the previous repository's filters, selection and diff.
+  return <RepositoryView key={revision} />
+}
+function RepositoryView() {
   const [state, set] = useState<State>(),
     [offline, off] = useState(''),
     [err, error] = useState(''),
@@ -489,6 +500,7 @@ export function Workbench() {
             <button className="primary" onClick={() => send('connect')}>
               {tr('Connect to Server')}
             </button>
+            <button onClick={() => send('switchRepository')}>{tr('Switch Repository')}</button>
           </>
         ) : (
           !err && tr('Opening repository…')
@@ -514,6 +526,15 @@ export function Workbench() {
       }}
     >
       <div className="gbar gtop">
+        <button
+          className="gproject"
+          aria-label={tr('Switch Repository')}
+          title={[tr('Switch Repository'), state.host || tr('Local'), state.path].join(' · ')}
+          onClick={() => send('switchRepository')}
+        >
+          <span className="grow">{state.path.split(/[\\/]/).pop() || state.path}</span>
+          {icon('chevron-down')}
+        </button>
         <button className="gbranch" title={tr('Switch Branch')} onClick={() => act('switch')}>
           {icon('git-branch')}
           <span className="grow">{state.branch}</span>
@@ -530,9 +551,7 @@ export function Workbench() {
             click={() => act(s.toLowerCase())}
           />
         ))}
-        <span className="grow gproject">
-          {icon('repo')} {state.path.split(/[\\/]/).pop()} · {state.host || tr('Local')}
-        </span>
+        <span className="grow" />
         <Button
           name="account"
           title={[tr('Accounts and Access'), state.account].filter(Boolean).join(' · ')}

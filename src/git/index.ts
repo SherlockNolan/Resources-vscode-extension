@@ -34,6 +34,7 @@ export function option<T>(loc: Location, key: string, fallback: T): T {
   )
 }
 type Render = (web: v.Webview, root: v.Uri, kind: string) => void
+type RepositoryChoice = v.QuickPickItem & { loc?: Location }
 type Tab = {
   p: v.WebviewPanel
   loc: Location
@@ -782,11 +783,59 @@ export class Git {
     )
     this.bindTab(p, r?.loc || loc, initial)
   }
+  private repositoryChoices(current: Location): RepositoryChoice[] {
+    const choices = new Map<string, RepositoryChoice>()
+    const currentKey = repoKey(current)
+    const add = (loc: Location, pinned = false) => {
+      if (!this.valid(loc) || !this.online(loc.host)) return
+      const key = repoKey(loc)
+      if (choices.has(key)) return
+      choices.set(key, {
+        label: basename(loc),
+        description: loc.host || tr('Local'),
+        detail: loc.path,
+        iconPath: new v.ThemeIcon(key === currentKey ? 'check' : pinned ? 'star-full' : 'repo'),
+        loc,
+      })
+    }
+    add(current)
+    const recent = this.recent
+    for (const item of recent) if (item.pin && item.loc) add(item.loc, true)
+    for (const r of this.repos.values()) add(r.loc)
+    for (const loc of this.scm.localRoots()) add(loc)
+    for (const item of recent) if (item.loc) add(item.loc)
+    return [
+      ...choices.values(),
+      { label: tr('Open Repository') + '…', iconPath: new v.ThemeIcon('folder-open') },
+    ]
+  }
+  private async pickRepository(tab: Tab) {
+    const item = await v.window.showQuickPick(this.repositoryChoices(tab.loc), {
+      title: tr('Switch Repository'),
+      matchOnDescription: true,
+      matchOnDetail: true,
+    })
+    if (!item || !this.tabs.has(tab)) return
+    await this.switchRepository(tab, item.loc ?? (await this.target()))
+  }
+  private async switchRepository(tab: Tab, loc: Location) {
+    const previous = tab.loc
+    if (!this.tabs.has(tab) || repoKey(previous) === repoKey(loc)) return
+    // Resolve the new root before disturbing the current view or its draft.
+    const r = await this.load(loc)
+    if (!this.tabs.has(tab) || !tab.ready || tab.loc !== previous || r.key === repoKey(previous)) return
+    tab.ready = false
+    tab.repo = undefined
+    tab.loc = r.loc
+    await tab.p.webview.postMessage({ type: 'repositoryChanged', loc: r.loc })
+  }
   private async attach(tab: Tab) {
     const web = tab.p.webview
     await web.postMessage({ type: 'location', loc: tab.loc })
     if (!this.online(tab.loc.host)) return web.postMessage({ type: 'offline', loc: tab.loc })
-    const r = await this.load(tab.loc)
+    const loc = tab.loc
+    const r = await this.load(loc)
+    if (!this.tabs.has(tab) || tab.loc !== loc) return
     tab.repo = r
     tab.loc = r.loc
     tab.p.title = basename(r.loc) + ' · ' + (r.loc.host || tr('Local'))
@@ -808,16 +857,22 @@ export class Git {
       if (m.type === 'ready') {
         tab.ready = true
         await this.attach(tab)
-        if (initial) await web.postMessage({ type: initial })
+        if (initial) {
+          await web.postMessage({ type: initial })
+          initial = ''
+        }
         return
       }
+      if (!tab.ready) return
+      if (m.type === 'switchRepository') return this.pickRepository(tab)
       if (m.type === 'connect') {
         await this.sessions.connect(tab.loc.host)
         return
       }
       const r = tab.repo
       if (!r || !this.online(r.loc.host)) throw Error(tr('Connect to the server first'))
-      const reply = (data: any) => web.postMessage({ type: m.type, request: m.request, ...data })
+      const reply = (data: any) =>
+        tab.repo === r && web.postMessage({ type: m.type, request: m.request, ...data })
       const f = m.change as FileChange
       switch (m.type) {
         case positionSetting: {
@@ -836,6 +891,9 @@ export class Git {
           break
         case 'draft':
           this.draft(r, m.draft)
+          for (const other of this.tabs)
+            if (other !== tab && other.ready && other.repo === r)
+              void other.p.webview.postMessage({ type: 'draft', draft: m.draft })
           break
         case 'history':
           return reply({ rows: await r.history(m.skip, m.filter, m.query, m.file) })
