@@ -733,14 +733,14 @@
           "group": "1_server@0"
         },
         {
-          "command": "personalResources.interactive",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
+          "command": "personalResources.monitor",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
           "group": "1_server@1"
         },
         {
-          "command": "personalResources.monitor",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "1_server@1"
+          "command": "personalResources.interactive",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
+          "group": "1_server@2"
         },
         {
           "command": "personalResources.terminal",
