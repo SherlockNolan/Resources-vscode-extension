@@ -16,6 +16,7 @@ import { Accounts, ask, confirm, pick } from './accounts'
 import { inspectWorktree, worktreeOverview } from './worktrees'
 import { SCM, RepoTree, type Node } from './scm'
 import { Runner, checkedURL, clean } from './runner'
+import { discoverAccounts, setupLocal } from './accountSources'
 import { repoKey, Repository, oid } from './repository'
 import { operate, chooseAction, remoteOf, noDirty } from './actions'
 import { patchChoices, type FileChange, type AccountData } from './model'
@@ -755,6 +756,24 @@ export class Git {
       if (this.account === panel) this.account = undefined
     })
     this.bind(panel.webview, 'gitAccounts', async (m) => {
+      if (m.type === 'discoverAccounts') {
+        const discovery = await discoverAccounts()
+        return panel.webview.postMessage({ type: 'accountDiscovery', discovery, request: m.request })
+      }
+      if (m.type === 'setupAccount' && (m.provider === 'agent' || m.provider === 'gcm')) {
+        setupLocal(m.provider)
+        return
+      }
+      if (m.type === 'addAccount') {
+        try {
+          await this.accounts.add(m.provider, m.account)
+          this.sendAccounts()
+          await panel.webview.postMessage({ type: 'accountAdded' })
+        } finally {
+          await panel.webview.postMessage({ type: 'accountDone' })
+        }
+      }
+      if (m.type === 'moveAccount') await this.accounts.move(m.id, m.to)
       if (m.type === 'token') await this.accounts.saveToken(m.id)
       if (m.type === 'policy') await this.changePolicy(m)
       if (m.type === 'remove') await this.accounts.remove(m.id)

@@ -111,7 +111,17 @@ export interface Activity extends Location {
   retry: boolean
   stall: number
 }
-export type Source = { type: 'gcm' | 'token' | 'agent' | 'server'; id?: string; name: string }
+export type Source = {
+  type: 'github' | 'gcm' | 'token' | 'agent' | 'server'
+  id?: string
+  name: string
+  accountId?: string
+}
+export interface AccountDiscovery {
+  github: { id: string; label: string }[] | null
+  gcm: string[] | null
+  agent: number | null
+}
 export interface Binding extends Location {
   push?: boolean
   inherited?: string

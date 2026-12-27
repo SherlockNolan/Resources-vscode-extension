@@ -6,6 +6,14 @@ import { checkedURL, Runner, type Login } from './runner'
 import { repoKey, Repository, valid } from './repository'
 import type { Location } from '../types'
 import type { Binding, Source } from './model'
+import {
+  compatible,
+  discoverAccounts,
+  githubSession,
+  setupLocal,
+  sourceLabel,
+  sourceName,
+} from './accountSources'
 const authorizeText = () =>
   tr(
     'Only authorize trusted servers. Remote processes may access the token or use the forwarded SSH agent during the task. Revoke exposed tokens at the hosting provider.',
@@ -38,42 +46,83 @@ export class Accounts {
     private current: (loc: Location) => boolean,
   ) {}
   get tokens() {
-    return this.ctx.globalState.get<Source[]>('git.accounts', [])
+    return this.sources.filter((s) => s.type === 'token')
   }
   get sources() {
-    return [gcm, agent(), ...this.tokens, server()]
+    return this.ctx.globalState
+      .get<Source[]>('git.accounts', [])
+      .map((s) => (s.type === 'agent' ? { ...s, name: agent().name } : s))
+  }
+  async move(id: string, to: string) {
+    const rows = this.sources
+    const from = rows.findIndex((s) => s.id === id)
+    const dest = rows.findIndex((s) => s.id === to)
+    if (from < 0 || dest < 0 || from === dest) return
+    rows.splice(dest, 0, rows.splice(from, 1)[0])
+    await this.ctx.globalState.update('git.accounts', rows)
+  }
+  async add(type: string, account?: string): Promise<Source> {
+    if (type === 'token') return this.saveToken()
+    let source: Source
+    if (type === 'github') {
+      const session = await githubSession(account)
+      source = { type, accountId: session.account.id, name: session.account.label }
+    } else {
+      const detected = await discoverAccounts()
+      if (type === 'gcm' && account && detected.gcm?.includes(account)) source = { type, name: account }
+      else if (type === 'agent' && detected.agent) source = agent()
+      else throw Error(tr('Account unavailable. Refresh and try again.'))
+    }
+    const existing = this.sources.find(
+      (s) =>
+        s.type === type &&
+        (type === 'agent' || (type === 'github' ? s.accountId === source.accountId : s.name === source.name)),
+    )
+    if (existing) return existing
+    source.id = randomUUID()
+    await this.ctx.globalState.update('git.accounts', [...this.sources, source])
+    return source
   }
   get bindings() {
     return this.ctx.globalState.get<Binding[]>('git.bindings', []).map((b) => ({
       ...b,
-      source: b.source.type === 'agent' ? agent() : b.source.type === 'server' ? server() : b.source,
+      source:
+        b.source.type === 'agent'
+          ? { ...b.source, ...agent() }
+          : b.source.type === 'server'
+            ? server()
+            : b.source,
     }))
   }
-  async saveToken(id?: string) {
+  async saveToken(id?: string): Promise<Source> {
     const old = this.tokens.find((t) => t.id === id)
+    if (id && !old) throw Error(tr('Token removed'))
     const name = await ask(tr('HTTPS account username'), old?.name)
     const token = await ask(tr('Access token saved only in local secret storage'), '', true)
     const key = id || randomUUID()
     await this.ctx.secrets.store(tokenKey(key), token)
-    await this.ctx.globalState.update('git.accounts', [
-      ...this.tokens.filter((t) => t.id !== key),
-      { type: 'token', id: key, name },
-    ])
+    const source: Source = { type: 'token', id: key, name }
+    await this.ctx.globalState.update(
+      'git.accounts',
+      old ? this.sources.map((s) => (s.id === key ? source : s)) : [...this.sources, source],
+    )
     await this.ctx.globalState.update(
       'git.bindings',
       this.bindings.filter((b) => b.source.id !== key),
     )
+    return source
   }
   async remove(id: string) {
-    if (!id || !this.tokens.some((t) => t.id === id)) return
+    const source = this.sources.find((s) => s.id === id)
+    if (!id || !source) return
     await confirm(
       tr('Remove this account and its repository permissions?'),
       tr('This only clears the local records in Resources.'),
     )
-    await this.ctx.secrets.delete(tokenKey(id))
+    if (source.type === 'token') await this.ctx.secrets.delete(tokenKey(id))
     await this.ctx.globalState.update(
       'git.accounts',
-      this.tokens.filter((t) => t.id !== id),
+      this.sources.filter((t) => t.id !== id),
     )
     await this.ctx.globalState.update(
       'git.bindings',
@@ -115,8 +164,9 @@ export class Accounts {
       (b) => b.scope === scope && b.approved && (b.inherited === undefined || b.inherited === this.policy(b)),
     )
   }
-  private preferred(loc: Location, protocol: ReturnType<typeof checkedURL>): Source {
+  private preferred(loc: Location, url: string): Source {
     const policy = this.policy(loc)
+    const protocol = checkedURL(url)
     if (protocol === 'file' || policy === 'server' || (policy === 'auto' && this.current(loc)))
       return server()
     if (policy.startsWith('token:')) {
@@ -125,18 +175,74 @@ export class Accounts {
         throw Error(tr('Choose an available HTTPS account in Accounts and Access'))
       return token
     }
-    return protocol === 'https' ? gcm : agent()
+    return this.sources.find((s) => compatible(s, url)) ?? (protocol === 'https' ? gcm : agent())
+  }
+  private get askPush() {
+    return this.ctx.globalState.get<string[]>('git.askPush', [])
   }
   async describe(repo: Repository, remote: string, push = false) {
     try {
       const url = await this.url(repo, remote, push, true)
-      const saved = this.grant(await this.scope(repo.loc, remote, url, push && checkedURL(url) !== 'file'))
-      if (saved) return saved.source.name
-      return this.preferred(repo.loc, checkedURL(url)).name + ' · ' + tr('Not authorized')
+      const scope = await this.scope(repo.loc, remote, url, push && checkedURL(url) !== 'file')
+      const saved = this.grant(scope)
+      if (saved) return sourceName(saved.source)
+      if (push && this.askPush.includes(scope)) return tr('Ask every time')
+      return sourceName(this.preferred(repo.loc, url)) + ' · ' + tr('Not authorized')
     } catch {
       return tr('Select Account')
     }
   }
+
+  private async addFor(url: string) {
+    if (checkedURL(url) === 'ssh') {
+      if ((await discoverAccounts()).agent) return this.add('agent')
+      await confirm(
+        tr('No SSH keys loaded'),
+        tr('Load a key in the terminal, then retry.'),
+        tr('Open Terminal'),
+      )
+      setupLocal('agent')
+      throw new v.CancellationError()
+    }
+    if (new URL(url).origin !== 'https://github.com') return this.saveToken()
+    const { github, gcm } = await discoverAccounts()
+    const choice = await v.window.showQuickPick(
+      [
+        ...(github ?? []).map((a) => ({
+          label: a.label,
+          description: 'GitHub · VS Code',
+          type: 'github',
+          account: a.id,
+        })),
+        ...(gcm ?? []).map((name) => ({
+          label: name,
+          description: 'Git Credential Manager',
+          type: 'gcm',
+          account: name,
+        })),
+        { label: tr('Sign in with GitHub'), description: 'VS Code', type: 'github', account: undefined },
+        { label: tr('Add HTTPS Token'), description: '', type: 'token', account: undefined },
+      ],
+      { title: tr('Add Account') },
+    )
+    if (!choice) throw new v.CancellationError()
+    return this.add(choice.type, choice.account)
+  }
+
+  private async chooseSource(url: string, remote: string, push: boolean) {
+    const items: (v.QuickPickItem & { source?: Source })[] = this.sources
+      .filter((s) => compatible(s, url))
+      .map((source) => ({ label: source.name, description: sourceLabel(source), source }))
+    items.push({ label: '$(add) ' + tr('Add Account') })
+    const choice = await v.window.showQuickPick(items, {
+      title: (push ? tr('Push Access') : tr('Read Access')) + ' · ' + remote,
+      placeHolder: url,
+      ignoreFocusOut: true,
+    })
+    if (!choice) throw new v.CancellationError()
+    return choice.source ?? this.addFor(url)
+  }
+
   async authorize(
     loc: Location,
     remote: string,
@@ -145,82 +251,89 @@ export class Accounts {
     signal?: AbortSignal,
     push = false,
   ) {
-    const protocol = checkedURL(url),
-      scope = await this.scope(loc, remote, url, push)
-    const previous = this.grant(scope)
-    const inherited = this.policy(loc)
-    let source = previous?.source ?? (select ? server() : this.preferred(loc, protocol))
-    if (select) {
-      const options = this.sources.filter(
-        (x) =>
-          x.type === 'server' ||
-          (protocol === 'ssh'
-            ? x.type === 'agent'
-            : protocol === 'https' && ['token', 'gcm'].includes(x.type)),
-      )
-      const choice = await v.window.showQuickPick(
-        options.map((item) => ({
-          label: item.name,
-          description: item.type === 'token' ? 'HTTPS · ' + item.id!.slice(0, 6) : undefined,
-          item,
-        })),
-        { title: tr('Select an account for {0}', remote) },
-      )
-      if (!choice) throw new v.CancellationError()
-      source = choice.item
-    }
-    if (select || !previous) {
-      await confirm(
-        tr('Allow this repository to use {0}?', source.name),
-        [
-          loc.host || tr('Local'),
-          loc.path,
-          (push ? tr('Push Access') : tr('Read Access')) + ' · ' + remote + ' · ' + url,
-          loc.host && source.type !== 'server' ? authorizeText() : '',
-          this.current(loc) && source.type === 'agent'
-            ? tr(
-                'Remote-SSH must already expose your local agent. Resources cannot turn off forwarding for the VS Code connection.',
-              )
-            : '',
-          push ? '' : tr('Authorization allows automatic fetch for this repository as configured.'),
-        ]
-          .filter(Boolean)
-          .join('\n'),
-        tr('Allow and Remember'),
-      )
-      signal?.throwIfAborted()
-      const binding: Binding = {
-        host: loc.host,
-        path: loc.path,
-        scope,
-        remote,
-        url,
-        source,
-        approved: true,
-        push,
-        inherited: select ? undefined : inherited,
-      }
-      await this.ctx.globalState.update('git.bindings', [
-        binding,
-        ...this.bindings.filter((b) => b.scope !== scope),
-      ])
-    }
+    const scope = await this.scope(loc, remote, url, push)
+    await this.approve(loc, remote, url, scope, { select, push, signal })
     return scope
   }
-  async login(scope: string, background: boolean, signal?: AbortSignal): Promise<Login> {
-    const binding = this.grant(scope)
+
+  // A one-shot push returns its binding to the running task only. Never expose it to another task.
+  private async approve(
+    loc: Location,
+    remote: string,
+    url: string,
+    scope: string,
+    options: { select?: boolean; push: boolean; pushing?: boolean; signal?: AbortSignal },
+  ): Promise<Binding | undefined> {
+    const { select, push, pushing, signal } = options
+    if (!select && this.grant(scope)) return
+    const policy = this.policy(loc)
+    const preferred = select ? undefined : this.preferred(loc, url)
+    const choose = checkedURL(url) !== 'file' && (select || (push && preferred?.type !== 'server'))
+    const source = choose ? await this.chooseSource(url, remote, push) : (preferred ?? server())
+    signal?.throwIfAborted()
+    const title = tr('Allow this repository to use {0}?', sourceName(source))
+    const detail = [
+      loc.host || tr('Local'),
+      loc.path,
+      (push ? tr('Push Access') : tr('Read Access')) + ' · ' + remote + ' · ' + url,
+      loc.host && source.type !== 'server' ? authorizeText() : '',
+      this.current(loc) && source.type === 'agent'
+        ? tr(
+            'Remote-SSH must already expose your local agent. Resources cannot turn off forwarding for the VS Code connection.',
+          )
+        : '',
+      push ? '' : tr('Authorization allows automatic fetch for this repository as configured.'),
+    ]
+      .filter(Boolean)
+      .join('\n')
+    const binding: Binding = {
+      host: loc.host,
+      path: loc.path,
+      scope,
+      remote,
+      url,
+      source,
+      approved: true,
+      push,
+      inherited: select ? undefined : policy,
+    }
+    const remember = tr('Allow and Remember')
+    const ask = tr('Ask every time')
+    const once = tr('Only this time')
+    const buttons = pushing ? (this.askPush.includes(scope) ? [once] : [once, remember, ask]) : [remember]
+    const decision = await v.window.showWarningMessage(title, { modal: true, detail }, ...buttons)
+    if (!decision) throw new v.CancellationError()
+    signal?.throwIfAborted()
+    if (push && decision !== once) {
+      const others = this.askPush.filter((s) => s !== scope)
+      await this.ctx.globalState.update('git.askPush', decision === ask ? [...others, scope] : others)
+    }
+    if (decision !== remember) return binding
+    await this.ctx.globalState.update('git.bindings', [
+      binding,
+      ...this.bindings.filter((b) => b.scope !== scope),
+    ])
+  }
+  async login(scope: string, background: boolean, signal?: AbortSignal, once?: Binding): Promise<Login> {
+    const binding = once ?? this.grant(scope)
     if (!binding || scope !== (await this.scope(binding, binding.remote, binding.url, binding.push)))
       throw Error(tr('Authorization expired'))
     signal?.throwIfAborted()
     const { source, url } = binding
+    if (!compatible(source, url)) throw Error(tr('Authorization expired'))
     if (source.type === 'server') return {}
     if (source.type === 'agent') return { agent: true }
+    if (source.type === 'github') {
+      if (!source.accountId) throw Error(tr('Authorization expired'))
+      const session = await githubSession(source.accountId, background)
+      return { url, user: session.account.label, token: session.accessToken }
+    }
     if (source.type === 'token') {
       const token = await this.ctx.secrets.get(tokenKey(source.id!))
       if (!token) throw Error(tr('Token removed'))
       return { url, user: source.name, token }
     }
-    const input = 'url=' + url + '\n\n'
+    const input = 'url=' + url + '\n' + (source.id ? 'username=' + source.name + '\n' : '') + '\n'
     const out = await this.runner.text({ host: '', path: homedir() }, ['credential-manager', 'get'], {
       quiet: true,
       sensitive: true,
@@ -234,7 +347,10 @@ export class Accounts {
     })
     const token = out.match(/^password=(.*)$/m)?.[1]
     if (!token) throw Error(tr('Choose an available HTTPS account in Accounts and Access'))
-    return { url, user: out.match(/^username=(.*)$/m)?.[1], token }
+    const user = out.match(/^username=(.*)$/m)?.[1]
+    if (source.id && user?.toLowerCase() !== source.name.toLowerCase())
+      throw Error(tr('The selected GitHub account is unavailable.'))
+    return { url, user, token }
   }
   async network(
     repo: Repository,
@@ -268,8 +384,10 @@ export class Accounts {
       write: op !== 'test',
       background,
       login: async (signal) => {
-        if (!background) await this.authorize(repo.loc, remote, url, false, signal, push)
-        const login = await this.login(target, background, signal)
+        const once = background
+          ? undefined
+          : await this.approve(repo.loc, remote, url, target, { push, pushing: push, signal })
+        const login = await this.login(target, background, signal, once)
         if (checkedURL(url) !== 'file') {
           const current = await repo.run(
             ['remote', 'get-url', ...(op === 'push' ? ['--push'] : []), '--all', remote],
@@ -281,7 +399,10 @@ export class Accounts {
               background,
             },
           )
-          if (current.trim() !== url || !this.grant(target))
+          if (
+            current.trim() !== url ||
+            (once ? once.inherited !== this.policy(repo.loc) : !this.grant(target))
+          )
             throw Error(tr('The authorization or remote changed. Select it again.'))
         }
         return login

@@ -1433,9 +1433,8 @@ async function main() {
         } else {
           const data = {
             sources: [
-              { type: 'gcm', name: 'Git Credential Manager' },
-              { type: 'agent', name: ui('Local SSH Agent', '本机 SSH Agent') },
-              { type: 'server', name: 'server' },
+              { type: 'github', name: 'maya', id: 'github-maya', accountId: '110' },
+              { type: 'gcm', name: 'lab', id: 'gcm-lab' },
               { type: 'token', id: 'account-example', name: 'lab' },
             ],
             defaults: { global: 'auto', hosts: { local: '', 'Lab-GPU': 'server' }, repos: { repo: '' } },
@@ -1481,14 +1480,41 @@ async function main() {
             content:
               'body{--vscode-font-family:"Segoe UI","Microsoft YaHei",sans-serif;--vscode-font-size:13px}',
           })
-          await show({ ...data, sources: data.sources.slice(0, 3), repos: [], bindings: [] })
+          await show({ ...data, sources: [], repos: [], bindings: [] })
           await page.getByText(ui('No open repositories', '尚未打开仓库')).waitFor()
+          assert.equal(await page.locator('.access-source').count(), 0)
+          assert.equal(
+            await page.evaluate(() => window.calls.some((m) => m.type === 'discoverAccounts')),
+            false,
+          )
           await fits(956)
           const light = await page.addStyleTag({
             content:
               'body{--vscode-foreground:#3b3b3b;--vscode-editor-background:white;background:white;--vscode-panel-border:#ddd;--vscode-dropdown-background:white;--vscode-dropdown-foreground:#3b3b3b;--vscode-sideBar-background:#eee;--vscode-editorWarning-foreground:#be8900;--vscode-button-background:#005fb8;--vscode-textLink-foreground:#005fb8}',
           })
           await snap('git-accounts-empty')
+          await page.getByRole('button', { name: ui('Add Account', '添加账号') }).click()
+          await page.waitForFunction(() => window.calls.some((m) => m.type === 'discoverAccounts'))
+          await send({
+            type: 'accountDiscovery',
+            request: 1,
+            discovery: {
+              github: [{ id: '110', label: 'maya' }],
+              gcm: ['lab'],
+              agent: 0,
+            },
+          })
+          await page.getByText(ui('No SSH keys loaded', '未加载 SSH 密钥')).waitFor()
+          assert.equal(await page.locator('.access-source').count(), 4)
+          await snap('git-accounts-add')
+          for (const width of [600, 416, 320, 956]) await fits(width)
+          await page.locator('.access-source').first().getByRole('button').click()
+          await page.waitForFunction(() =>
+            window.calls.some(
+              (m) => m.type === 'addAccount' && m.provider === 'github' && m.account === '110',
+            ),
+          )
+          await send({ type: 'accountAdded' })
           await light.evaluate((el) => el.remove())
           await show(data)
           await page.getByText(ui('Push Access', '推送授权')).waitFor()
@@ -1508,6 +1534,20 @@ async function main() {
               parseFloat(typography.body) > parseFloat(typography.note),
           )
           await snap('git-accounts')
+          assert.equal(await page.locator('.linked-source').count(), 3)
+          assert.equal(await page.locator('.linked-source :is(.codicon-arrow-up,.codicon-arrow-down)').count(), 0)
+          await page.getByRole('slider').first().press('ArrowDown')
+          await page.waitForFunction(() =>
+            window.calls.some(
+              (m) => m.type === 'moveAccount' && m.id === 'github-maya' && m.to === 'gcm-lab',
+            ),
+          )
+          await page.locator('.linked-source').last().dragTo(page.locator('.linked-source').first())
+          await page.waitForFunction(() =>
+            window.calls.some(
+              (m) => m.type === 'moveAccount' && m.id === 'account-example' && m.to === 'github-maya',
+            ),
+          )
           await page.locator('select:has(option[value="auto"])').first().selectOption('local')
           await page.waitForFunction(() =>
             window.calls.some((x) => x.type === 'policy' && x.target === 'global' && x.value === 'local'),

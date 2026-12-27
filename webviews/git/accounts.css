@@ -124,7 +124,75 @@
 .access-source .access-actions {
   gap: 2px;
 }
-.access-source button,
+.account-name,
+.account-added {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.account-name > span {
+  min-width: 0;
+}
+.account-added,
+.account-grip {
+  color: var(--quiet);
+}
+.account-grip {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 26px;
+  margin-left: -4px;
+  cursor: grab;
+}
+.linked-source:hover,
+.linked-source:focus-within {
+  background: var(--vscode-list-hoverBackground, var(--hover));
+}
+.account-grip:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+.linked-source.dragging {
+  opacity: 0.5;
+}
+.linked-source[data-insert='before'] {
+  box-shadow: inset 0 2px var(--vscode-focusBorder, var(--link));
+}
+.linked-source[data-insert='after'] {
+  box-shadow: inset 0 -2px var(--vscode-focusBorder, var(--link));
+}
+@media (hover: hover) {
+  .linked-source:not(:hover, :focus-within) .access-actions {
+    opacity: 0;
+  }
+}
+.gaccounts .linked-source .tool {
+  padding: 3px;
+  min-height: 22px;
+  width: 24px;
+  color: var(--vscode-foreground);
+}
+.account-hint,
+.account-empty {
+  margin-top: 8px;
+}
+.account-empty {
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding-inline: 12px;
+}
+.account-check {
+  padding: 20px 0;
+  color: var(--quiet);
+}
+.account-add .access-source {
+  min-height: 4em;
+}
+.account-add .access-source strong {
+  font-weight: 500;
+}
+.access-source button:not(.tool, .access-secondary),
 .access-remote div button,
 .access-identity button {
   color: var(--link);
@@ -138,6 +206,9 @@
 .access-note i {
   color: var(--vscode-editorWarning-foreground, var(--quiet));
   margin-top: 1px;
+}
+.access-page > section > .access-note:only-child {
+  margin-top: 0;
 }
 .access-toolbar {
   border-bottom: 1px solid var(--gitline);

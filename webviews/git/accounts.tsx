@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { tr } from '../../src/i18n'
-import type { AccountData, Binding, Source } from '../../src/git/model'
+import type { AccountData, AccountDiscovery, Binding, Source } from '../../src/git/model'
 import { Button, icon, send, useMessages } from '../common'
 import { ErrorBar } from './parts'
 import './accounts.css'
@@ -53,34 +53,276 @@ function Policy({
 function policyHelp(value: string) {
   if (value === 'server') return tr('Use the Git configuration on the computer that holds the repository.')
   if (value === 'local')
-    return tr('Use local Git Credential Manager for HTTPS and the local SSH agent for SSH.')
+    return tr('Prefer compatible accounts in the order above, including in Remote-SSH windows.')
   if (value.startsWith('token:')) return tr('Use the selected token for HTTPS remotes.')
   return tr('Auto uses Git on the current Remote-SSH server and local credentials elsewhere.')
 }
 
-function SourceRow({ source, workspace }: { source: Source; workspace: boolean }) {
-  const { type, id, name } = source
-  const [symbol, description] = {
-    gcm: ['account', tr('HTTPS credentials on this computer')],
-    agent: [
-      'key',
-      workspace ? tr('Uses existing Remote-SSH agent forwarding') : tr('SSH agent forwarded per task'),
-    ],
-    server: ['server', tr('Credentials configured on the repository host')],
-    token: ['lock', 'HTTPS · SecretStorage · ' + id?.slice(0, 6)],
-  }[type]
+const accountIcons = { github: 'github', gcm: 'account', agent: 'key', token: 'lock', server: 'server' }
+
+function providerName(source: Source) {
+  switch (source.type) {
+    case 'github':
+      return 'GitHub · VS Code'
+    case 'gcm':
+      return 'Git Credential Manager'
+    case 'token':
+      return 'HTTPS · ' + source.id?.slice(0, 6)
+    case 'agent':
+      return 'SSH'
+    case 'server':
+      return tr('Host Git configuration')
+  }
+}
+
+function AccountList({ sources, add }: { sources: Source[]; add: () => void }) {
+  const [over, setOver] = useState('')
+  const [dragging, setDragging] = useState('')
+  const linked = sources.filter((s) => s.type !== 'server' && s.id)
+  const sortable = linked.length > 1
+  const stop = () => {
+    setOver('')
+    setDragging('')
+  }
   return (
-    <li className="access-source">
-      {icon(symbol)}
-      <span>{type === 'server' ? tr('Host Git configuration') : name}</span>
-      <small>{description}</small>
-      {id && (
-        <div className="access-actions">
-          <button onClick={() => send('token', { id })}>{tr('Update')}</button>
-          <button onClick={() => send('remove', { id })}>{tr('Remove')}</button>
+    <section>
+      <div className="access-heading">
+        <h2>{tr('Accounts')}</h2>
+        <button className="primary" onClick={add}>
+          {icon('add')}
+          {tr('Add Account')}
+        </button>
+      </div>
+      {linked.length ? (
+        <>
+          <ul className="access-sources">
+            {linked.map((s, i) => {
+              const move = (to?: string) => {
+                if (to && to !== s.id) send('moveAccount', { id: s.id, to })
+              }
+              return (
+                <li
+                  key={s.id}
+                  className={'access-source linked-source' + (dragging === s.id ? ' dragging' : '')}
+                  data-insert={
+                    dragging && over === s.id && dragging !== s.id
+                      ? i < linked.findIndex((x) => x.id === dragging)
+                        ? 'before'
+                        : 'after'
+                      : undefined
+                  }
+                  draggable={sortable}
+                  onDragStart={(e) => {
+                    setDragging(s.id!)
+                    e.dataTransfer.setData('application/x-resources-account', s.id!)
+                    e.dataTransfer.effectAllowed = 'move'
+                  }}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer.types.includes('application/x-resources-account')) {
+                      e.preventDefault()
+                      setOver(s.id!)
+                    }
+                  }}
+                  onDragEnd={stop}
+                  onDragLeave={(e) => {
+                    if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
+                      setOver('')
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const id = e.dataTransfer.getData('application/x-resources-account')
+                    if (linked.some((x) => x.id === id)) send('moveAccount', { id, to: s.id })
+                    stop()
+                  }}
+                >
+                  {sortable ? (
+                    <span
+                      className="account-grip"
+                      role="slider"
+                      tabIndex={0}
+                      aria-label={tr('Priority for {0}', s.name + ' · ' + providerName(s))}
+                      aria-orientation="vertical"
+                      aria-valuemin={1}
+                      aria-valuemax={linked.length}
+                      aria-valuenow={linked.length - i}
+                      aria-valuetext={tr('Position {0} of {1}', i + 1, linked.length)}
+                      onKeyDown={(e) => {
+                        const target = { ArrowUp: i - 1, ArrowDown: i + 1, Home: 0, End: linked.length - 1 }[
+                          e.key
+                        ]
+                        if (target === undefined) return
+                        e.preventDefault()
+                        move(linked[target]?.id)
+                      }}
+                    >
+                      {icon('gripper')}
+                    </span>
+                  ) : (
+                    icon(accountIcons[s.type])
+                  )}
+                  <div className="account-name">
+                    {sortable && icon(accountIcons[s.type])}
+                    <span>{s.name}</span>
+                  </div>
+                  <small>{providerName(s)}</small>
+                  <div className="access-actions">
+                    {s.type === 'token' && (
+                      <Button name="edit" title={tr('Update')} click={() => send('token', { id: s.id })} />
+                    )}
+                    <Button name="trash" title={tr('Remove')} click={() => send('remove', { id: s.id })} />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          {sortable && (
+            <small className="account-hint">
+              {tr('Drag to reorder. The first compatible account is preferred for new authorizations.')}
+            </small>
+          )}
+        </>
+      ) : (
+        <div className="access-empty account-empty">
+          {icon('account')}
+          <div>
+            <strong>{tr('No accounts added')}</strong>
+            <small>{tr('Add an account to use it with your Git remotes.')}</small>
+          </div>
         </div>
       )}
-    </li>
+    </section>
+  )
+}
+
+function AddAccount({ sources, back }: { sources: Source[]; back: () => void }) {
+  const [result, set] = useState<AccountDiscovery>()
+  const [busy, working] = useState(false)
+  const sequence = React.useRef(0)
+  const refresh = () => {
+    set(undefined)
+    send('discoverAccounts', { request: ++sequence.current })
+  }
+  useMessages((m) => {
+    if (m.type === 'accountDiscovery' && m.request === sequence.current) set(m.discovery)
+    if (m.type === 'accountDone') working(false)
+    if (m.type === 'accountAdded') back()
+  }, false)
+  React.useEffect(() => {
+    refresh()
+  }, [])
+  const add = (provider: string, account?: string) => {
+    working(true)
+    send('addAccount', { provider, account })
+  }
+  function method(
+    type: Source['type'],
+    title: string,
+    description: string,
+    label: string,
+    action: () => void,
+    added = false,
+  ) {
+    return (
+      <li className="access-source" key={type}>
+        {icon(accountIcons[type])}
+        <strong>{title}</strong>
+        <small>{description}</small>
+        <div className="access-actions">
+          {added ? (
+            <span className="account-added">
+              {icon('check')}
+              {tr('Added')}
+            </span>
+          ) : (
+            <button className="access-secondary" disabled={busy} onClick={action}>
+              {label}
+            </button>
+          )}
+        </div>
+      </li>
+    )
+  }
+  const unavailable = tr('Unavailable')
+  return (
+    <section className="account-add">
+      <div className="access-heading">
+        <div className="access-actions">
+          <Button name="arrow-left" title={tr('Back to accounts')} click={back} disabled={busy} />
+          <h2>{tr('Add Account')}</h2>
+        </div>
+        <Button name="refresh" title={tr('Refresh')} click={refresh} disabled={!result || busy} />
+      </div>
+      <small className="account-hint">
+        {tr('Only local account names and the number of loaded SSH keys are checked.')}
+      </small>
+      {!result ? (
+        <div role="status" className="account-check">
+          {tr('Checking local accounts…')}
+        </div>
+      ) : (
+        <ul className="access-sources">
+          {result.github?.length
+            ? result.github.map((a) => (
+                <React.Fragment key={'github:' + a.id}>
+                  {method(
+                    'github',
+                    'GitHub · VS Code',
+                    a.label,
+                    tr('Add'),
+                    () => add('github', a.id),
+                    sources.some((s) => s.type === 'github' && s.accountId === a.id),
+                  )}
+                </React.Fragment>
+              ))
+            : method(
+                'github',
+                'GitHub · VS Code',
+                result.github === null ? unavailable : tr('Not signed in'),
+                tr('Sign in'),
+                () => add('github'),
+              )}
+          {result.gcm?.length
+            ? result.gcm.map((name) => (
+                <React.Fragment key={'gcm:' + name}>
+                  {method(
+                    'gcm',
+                    'Git Credential Manager',
+                    'GitHub · ' + name,
+                    tr('Add'),
+                    () => add('gcm', name),
+                    sources.some((s) => s.type === 'gcm' && s.name === name),
+                  )}
+                </React.Fragment>
+              ))
+            : method(
+                'gcm',
+                'Git Credential Manager',
+                result.gcm === null ? unavailable : tr('No GitHub accounts found'),
+                tr('Set up'),
+                () => send('setupAccount', { provider: 'gcm' }),
+              )}
+          {method(
+            'agent',
+            tr('Local SSH Agent'),
+            result.agent === null
+              ? unavailable
+              : result.agent
+                ? tr('Loaded keys: {0}', result.agent)
+                : tr('No SSH keys loaded'),
+            result.agent ? tr('Add') : tr('Set up'),
+            () => (result.agent ? add('agent') : send('setupAccount', { provider: 'agent' })),
+            !!result.agent && sources.some((s) => s.type === 'agent'),
+          )}
+          {method('token', tr('HTTPS Token'), tr('Saved in VS Code SecretStorage'), tr('Add'), () =>
+            add('token'),
+          )}
+        </ul>
+      )}
+      <div className="access-note">
+        {icon('info')}
+        {tr('After setup, refresh Add Account in Resources.')}
+      </div>
+    </section>
   )
 }
 
@@ -156,6 +398,7 @@ function Permission({ binding: b }: { binding: Binding }) {
       </div>
       <div>
         {b.source.type === 'server' ? tr('Host Git configuration') : b.source.name}
+        {b.source.id && <small>{providerName(b.source)}</small>}
         {b.inherited && <small>{tr('Inherited')}</small>}
       </div>
       <button className="access-secondary" onClick={() => send('revoke', { scope: b.scope })}>
@@ -170,6 +413,7 @@ export function AccountsPage() {
   const [err, error] = useState('')
   const [filter, selectHost] = useState('')
   const [permissions, showPermissions] = useState(false)
+  const [adding, setAdding] = useState(false)
   useMessages((m) => {
     if (m.type === 'accounts') set(m.data)
     if (m.type === 'error') error(m.message)
@@ -203,127 +447,134 @@ export function AccountsPage() {
           />
         </header>
         <ErrorBar error={err} clear={() => error('')} />
-        {defaults && (
-          <section className="access-heading access-default">
-            <div>
-              <h2>{tr('Default authentication')}</h2>
-              <small>
-                {policyHelp(defaults.global)} {tr('Explicit remote grants take priority.')}
-              </small>
-            </div>
-            <Policy data={data} target="global" id="" label={tr('Default authentication')} />
-          </section>
-        )}
-        <section>
-          <div className="access-heading">
-            <h2>{tr('Credential sources')}</h2>
-            <button className="primary" onClick={() => send('token')}>
-              {icon('add')}
-              {tr('Add HTTPS Token')}
-            </button>
-          </div>
-          <ul className="access-sources">
-            {sources.map((s) => (
-              <SourceRow key={s.id || s.type} source={s} workspace={workspace} />
-            ))}
-          </ul>
-          <div className="access-note">
-            {icon('shield')}
-            <div>
-              {tr(
-                'Only authorize trusted servers. Remote processes can use your token or forwarded SSH agent. Revoke exposed tokens with your Git provider.',
-              )}
-              {workspace && (
+        {adding ? (
+          <AddAccount
+            sources={sources}
+            back={() => {
+              error('')
+              setAdding(false)
+            }}
+          />
+        ) : (
+          <>
+            <AccountList
+              sources={sources}
+              add={() => {
+                error('')
+                setAdding(true)
+              }}
+            />
+            {defaults && (
+              <section className="access-heading access-default">
+                <div>
+                  <h2>{tr('Default authentication')}</h2>
+                  <small>
+                    {policyHelp(defaults.global)} {tr('Explicit remote grants take priority.')}
+                  </small>
+                </div>
+                <Policy data={data} target="global" id="" label={tr('Default authentication')} />
+              </section>
+            )}
+            <section>
+              <div className="access-note">
+                {icon('shield')}
                 <div>
                   {tr(
-                    'Remote-SSH must already expose your local agent. Resources cannot turn off forwarding for the VS Code connection.',
+                    'Only authorize trusted servers. Remote processes can use your token or forwarded SSH agent. Revoke exposed tokens with your Git provider.',
+                  )}
+                  {workspace && (
+                    <div>
+                      {tr(
+                        'Remote-SSH must already expose your local agent. Resources cannot turn off forwarding for the VS Code connection.',
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
-          </div>
-        </section>
-        <section>
-          <div className="access-toolbar">
-            <div
-              role="tablist"
-              aria-label={tr('Accounts and Access')}
-              onKeyDown={(e) => {
-                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
-                e.preventDefault()
-                const next = e.key === 'Home' ? false : e.key === 'End' ? true : !permissions
-                showPermissions(next)
-                e.currentTarget.querySelectorAll('button')[Number(next)].focus()
-              }}
-            >
-              {[tr('Repositories'), tr('Saved Permissions')].map((title, index) => {
-                const active = index === Number(permissions)
-                return (
-                  <button
-                    key={title}
-                    role="tab"
-                    id={'access-tab-' + index}
-                    aria-controls="access-panel"
-                    tabIndex={active ? 0 : -1}
-                    aria-selected={active}
-                    onClick={() => showPermissions(index === 1)}
-                  >
-                    {title}
-                    <span>{index ? grants.length : repos.length}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <div className="access-actions">
-              {!permissions && repos.length > 0 && open}
-              <select aria-label={tr('Server')} value={host} onChange={(e) => selectHost(e.target.value)}>
-                <option value="">{tr('All Servers')}</option>
-                {[...hosts].map((h) => (
-                  <option key={h} value={h}>
-                    {displayHost(h)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div role="tabpanel" id="access-panel" aria-labelledby={'access-tab-' + Number(permissions)}>
-            {host && defaults && (
-              <div className="access-heading access-host">
-                <div>
-                  {icon('server')}
-                  <strong>{displayHost(host)}</strong> <small>{tr('Server authentication')}</small>
-                </div>
-                <Policy data={data} target="hosts" id={host} label={tr('Server authentication')} />
               </div>
-            )}
-            {permissions ? (
-              grants.length ? (
-                grants.map((b) => <Permission key={b.scope} binding={b} />)
-              ) : (
-                <div className="access-empty">
-                  {icon('shield')}
-                  <div>
-                    <strong>{tr('No saved permissions')}</strong>
-                    <small>
-                      {tr('The first Git network operation will ask for access to each repository.')}
-                    </small>
+            </section>
+            <section>
+              <div className="access-toolbar">
+                <div
+                  role="tablist"
+                  aria-label={tr('Accounts and Access')}
+                  onKeyDown={(e) => {
+                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+                    e.preventDefault()
+                    const next = e.key === 'Home' ? false : e.key === 'End' ? true : !permissions
+                    showPermissions(next)
+                    e.currentTarget.querySelectorAll('button')[Number(next)].focus()
+                  }}
+                >
+                  {[tr('Repositories'), tr('Saved Permissions')].map((title, index) => {
+                    const active = index === Number(permissions)
+                    return (
+                      <button
+                        key={title}
+                        role="tab"
+                        id={'access-tab-' + index}
+                        aria-controls="access-panel"
+                        tabIndex={active ? 0 : -1}
+                        aria-selected={active}
+                        onClick={() => showPermissions(index === 1)}
+                      >
+                        {title}
+                        <span>{index ? grants.length : repos.length}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="access-actions">
+                  {!permissions && repos.length > 0 && open}
+                  <select aria-label={tr('Server')} value={host} onChange={(e) => selectHost(e.target.value)}>
+                    <option value="">{tr('All Servers')}</option>
+                    {[...hosts].map((h) => (
+                      <option key={h} value={h}>
+                        {displayHost(h)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div role="tabpanel" id="access-panel" aria-labelledby={'access-tab-' + Number(permissions)}>
+                {host && defaults && (
+                  <div className="access-heading access-host">
+                    <div>
+                      {icon('server')}
+                      <strong>{displayHost(host)}</strong> <small>{tr('Server authentication')}</small>
+                    </div>
+                    <Policy data={data} target="hosts" id={host} label={tr('Server authentication')} />
                   </div>
-                </div>
-              )
-            ) : repos.length ? (
-              repos.map((repo) => <Repository key={repo.key} repo={repo} data={data} />)
-            ) : (
-              <div className="access-empty">
-                {icon('repo')}
-                <div>
-                  <strong>{tr('No open repositories')}</strong>
-                  <small>{tr('Open a repository to choose accounts for fetch and push.')}</small>
-                </div>
-                {open}
+                )}
+                {permissions ? (
+                  grants.length ? (
+                    grants.map((b) => <Permission key={b.scope} binding={b} />)
+                  ) : (
+                    <div className="access-empty">
+                      {icon('shield')}
+                      <div>
+                        <strong>{tr('No saved permissions')}</strong>
+                        <small>
+                          {tr('The first Git network operation will ask for access to each repository.')}
+                        </small>
+                      </div>
+                    </div>
+                  )
+                ) : repos.length ? (
+                  repos.map((repo) => <Repository key={repo.key} repo={repo} data={data} />)
+                ) : (
+                  <div className="access-empty">
+                    {icon('repo')}
+                    <div>
+                      <strong>{tr('No open repositories')}</strong>
+                      <small>{tr('Open a repository to choose accounts for fetch and push.')}</small>
+                    </div>
+                    {open}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </section>
+            </section>
+          </>
+        )}
       </div>
     </main>
   )
