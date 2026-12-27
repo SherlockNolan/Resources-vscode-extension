@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.16.1
+
+- Git 账号页的「添加账号」按钮改为纯文字，移除加号图标。
+
 ## 0.16.0
 
 - Git 账号页只列出已添加的账号，可拖动调整优先级。添加账号时可检测 VS Code GitHub 登录、Git Credential Manager 的 GitHub 账号和 SSH Agent 密钥，也可保存 HTTPS 令牌。

@@ -89,7 +89,6 @@ function AccountList({ sources, add }: { sources: Source[]; add: () => void }) {
       <div className="access-heading">
         <h2>{tr('Accounts')}</h2>
         <button className="primary" onClick={add}>
-          {icon('add')}
           {tr('Add Account')}
         </button>
       </div>

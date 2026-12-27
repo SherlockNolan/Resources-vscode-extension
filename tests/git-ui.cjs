@@ -1493,7 +1493,9 @@ async function main() {
               'body{--vscode-foreground:#3b3b3b;--vscode-editor-background:white;background:white;--vscode-panel-border:#ddd;--vscode-dropdown-background:white;--vscode-dropdown-foreground:#3b3b3b;--vscode-sideBar-background:#eee;--vscode-editorWarning-foreground:#be8900;--vscode-button-background:#005fb8;--vscode-textLink-foreground:#005fb8}',
           })
           await snap('git-accounts-empty')
-          await page.getByRole('button', { name: ui('Add Account', '添加账号') }).click()
+          const addAccount = page.getByRole('button', { name: ui('Add Account', '添加账号'), exact: true })
+          assert.equal(await addAccount.locator('.codicon-add').count(), 0)
+          await addAccount.click()
           await page.waitForFunction(() => window.calls.some((m) => m.type === 'discoverAccounts'))
           await send({
             type: 'accountDiscovery',
