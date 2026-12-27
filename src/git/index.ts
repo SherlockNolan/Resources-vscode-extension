@@ -12,7 +12,8 @@ import { Storage, paths, basename, child } from '../files/storage'
 import { uri, RemoteFiles } from '../files/provider'
 import type { Operations } from '../operations'
 import type { Location } from '../types'
-import { Accounts, ask, confirm } from './accounts'
+import { Accounts, ask, confirm, pick } from './accounts'
+import { inspectWorktree, worktreeOverview } from './worktrees'
 import { SCM, RepoTree, type Node } from './scm'
 import { Runner, checkedURL, clean } from './runner'
 import { repoKey, Repository, oid } from './repository'
@@ -38,6 +39,8 @@ type Render = (web: v.Webview, root: v.Uri, kind: string) => void
 type RepositoryChoice = v.QuickPickItem & { loc?: Location }
 type Tab = {
   p: v.WebviewPanel
+  scan?: AbortController
+  scanRequest?: number
   loc: Location
   repo?: Repository
   ready?: boolean
@@ -344,6 +347,7 @@ export class Git {
         if (tab.ready && tab.loc.host === host && !tab.repo) safely(this.attach(tab))
     } else {
       this.known.delete(host)
+      for (const tab of this.tabs) if (tab.loc.host === host) tab.scan?.abort()
       this.runner.disconnect(host)
       for (const r of this.repos.values())
         if (r.loc.host === host) {
@@ -846,6 +850,7 @@ export class Git {
     const r = await this.load(loc)
     if (!this.tabs.has(tab) || !tab.ready || tab.loc !== previous || r.key === repoKey(previous)) return
     tab.ready = false
+    tab.scan?.abort()
     tab.repo = undefined
     tab.loc = r.loc
     await tab.p.webview.postMessage({ type: 'repositoryChanged', loc: r.loc })
@@ -872,7 +877,10 @@ export class Git {
     const tab: Tab = { p, loc }
     this.tabs.add(tab)
     p.iconPath = v.Uri.joinPath(this.ctx.extensionUri, 'resources', 'git.svg')
-    p.onDidDispose(() => this.tabs.delete(tab))
+    p.onDidDispose(() => {
+      tab.scan?.abort()
+      this.tabs.delete(tab)
+    })
     const web = p.webview
     this.bind(web, 'git', async (m) => {
       if (m.type === 'ready') {
@@ -885,6 +893,10 @@ export class Git {
         return
       }
       if (!tab.ready) return
+      if (m.type === 'stopWorktrees') {
+        if (m.request === tab.scanRequest) tab.scan?.abort()
+        return
+      }
       if (m.type === 'switchRepository') return this.pickRepository(tab)
       if (m.type === 'connect') {
         await this.sessions.connect(tab.loc.host)
@@ -909,7 +921,40 @@ export class Git {
           return this.ctx.globalState.update('git.navigation.' + r.key, navigationLayout(m.layout))
         case 'refresh':
           await this.refresh(r)
+          this.post(r, { type: 'refreshWorktrees' })
           break
+        case 'pickWorktreeBase': {
+          const base = await pick(
+            tr('Choose Worktree Base Branch'),
+            r.state.refs.filter((x) => x.type === 'branch').map((x) => x.name),
+          )
+          if (tab.repo !== r) return
+          await this.ctx.globalState.update('git.worktreeBase.' + r.group, base)
+          for (const t of this.tabs)
+            if (t.ready && t.repo?.group === r.group)
+              void t.p.webview.postMessage({ type: 'refreshWorktrees' })
+          break
+        }
+        case 'worktrees': {
+          tab.scan?.abort()
+          tab.scanRequest = m.request
+          const scan = (tab.scan = new AbortController())
+          try {
+            const overview = await worktreeOverview(
+              r,
+              this.ctx.globalState.get('git.worktreeBase.' + r.group, ''),
+              scan.signal,
+            )
+            if (!scan.signal.aborted) return reply({ overview })
+          } catch (e) {
+            if (!scan.signal.aborted) throw e
+          }
+          break
+        }
+        case 'worktreeFiles': {
+          const { other } = await inspectWorktree(r, m.path, m.head)
+          return reply({ files: other.state.files })
+        }
         case 'draft':
           this.draft(r, m.draft)
           for (const other of this.tabs)
@@ -936,6 +981,14 @@ export class Git {
           return v.env.clipboard.writeText(oid(m.hash))
         case 'diff':
           try {
+            if (m.worktree) {
+              const { other } = await inspectWorktree(r, m.worktree.path, m.worktree.head)
+              const live = other.state.files.find(
+                (x) => x.file === f.file && x.area === f.area && x.kind === f.kind && x.old === f.old,
+              )
+              if (!live) throw Error(tr('The diff has changed'))
+              return reply(await this.diffContents(other, live, '', '', m.conflict))
+            }
             return reply(await this.diffContents(r, f, m.hash, m.base, m.conflict))
           } catch (error) {
             return reply({ error: clean(message(error)) })
@@ -1029,6 +1082,8 @@ export class Git {
         return this.command(m.id, [{ loc: r.loc }])
       case 'terminal':
         return this.ops.terminal(r.loc)
+      case 'treeTerminal':
+        return this.ops.terminal((await inspectWorktree(r, m.ref, m.hash)).other.loc)
       case 'rebase': {
         const base = m.hash
           ? oid(m.hash)

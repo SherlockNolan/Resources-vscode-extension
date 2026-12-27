@@ -1,7 +1,8 @@
 import { tr } from '../i18n'
 import * as v from 'vscode'
 import { ask, Accounts, confirm, pick } from './accounts'
-import { oid, Repository, valid, resolvePath } from './repository'
+import { oid, Repository, valid } from './repository'
+import { inspectWorktree, mergeWorktree, removeWorktree } from './worktrees'
 import type { FileChange, Ref } from './model'
 import { checkedURL, command } from './runner'
 import { uri } from '../files/provider'
@@ -32,6 +33,7 @@ const menu: Record<string, string> = {
   force: 'Force Push with Lease',
   addTree: 'Add Worktree',
   removeTree: 'Remove Worktree',
+  mergeTree: 'Merge Worktree into Current Branch',
   addModule: 'Add Submodule',
   updateModule: 'Initialize or Update Submodule',
   syncModule: 'Sync Submodule Configuration',
@@ -299,14 +301,32 @@ export async function operate(
     case 'removeRemote':
       await run(['remote', 'remove', await remote()], tr('Remove the remote and its tracking branches?'))
       break
-    case 'addTree':
-      await run(['worktree', 'add', valid(await ask(tr('New worktree path'))), await branch()])
+    case 'addTree': {
+      const path = valid(await ask(tr('New worktree path')))
+      const used = new Set(refs.filter((x) => x.type === 'worktree').map((x) => x.note))
+      const create = tr('Create Branch Here')
+      const source = await pick(tr('Select Branch'), [
+        create,
+        ...byType('branch').filter((x) => !used.has(x)),
+      ])
+      if (source === create)
+        await run(['worktree', 'add', '-b', valid(await ask(tr('New branch name'))), '--', path, 'HEAD'])
+      else await run(['worktree', 'add', '--', path, valid(source)])
       break
+    }
+    case 'mergeTree':
+      return mergeWorktree(r, m.ref ?? (await ref('worktree')), m.hash, { confirm, noDirty })
+    case 'cleanTree':
     case 'removeTree':
-      await run(['worktree', 'remove', await ref('worktree')], tr('Remove this worktree?'))
-      break
+      return removeWorktree(
+        r,
+        m.ref ?? (await ref('worktree')),
+        m.hash,
+        id === 'cleanTree' ? valid(m.base) : undefined,
+        { confirm, noDirty },
+      )
     case 'tree':
-      return open(resolvePath(r.loc, await ref('worktree')))
+      return open((await inspectWorktree(r, m.ref ?? (await ref('worktree')), m.hash)).other.loc)
     case 'moduleOpen':
       return open(r.file(valid(m.ref)))
     case 'addModule': {

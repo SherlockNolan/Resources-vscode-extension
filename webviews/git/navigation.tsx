@@ -1,12 +1,22 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { tr } from '../../src/i18n'
-import type { Ref, State } from '../../src/git/model'
+import type { Ref, State, WorktreeOverview } from '../../src/git/model'
 import { navigationLayout, type Section, type NavigationLayout, type Weights } from '../../src/git/navigation'
 import { Button, icon, send, useMessages } from '../common'
 import { MenuItem, MoreMenu } from '../menu'
 import { act, request } from './diff'
 import { clippedTitle } from './parts'
-import { branchRange, isBranch, navigationRefs, refKey, type Folder } from './refs'
+import {
+  branchRange,
+  isBranch,
+  navigationRefs,
+  refKey,
+  merged,
+  treeLabel,
+  type Folder,
+  type TreeFilter,
+} from './refs'
+import { treeStatus } from './worktrees'
 
 const info: Record<Section, { title: string; empty: string; action?: string }> = {
   worktree: { title: 'Worktrees', empty: 'No worktrees.', action: 'addTree' },
@@ -27,6 +37,9 @@ type Props = {
   onWork: () => void
   all: boolean
   onAll: () => void
+  overview?: WorktreeOverview
+  filter?: TreeFilter
+  onFilter: (mode: TreeFilter) => void
   selected: Ref[]
   choose: (refs: Ref[]) => void
   context: (e: React.MouseEvent, x: Ref) => void
@@ -89,7 +102,7 @@ function Disclosure({
   )
 }
 
-type TreeProps = Pick<Props, 'layout' | 'update' | 'context'> & {
+type TreeProps = Pick<Props, 'layout' | 'update' | 'context' | 'overview'> & {
   selected: ReadonlyMap<string, Ref>
   choose: (ref: Ref, event: React.MouseEvent) => void
 }
@@ -123,10 +136,13 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: TreeProps; d
       })}
       {root.entries.map(({ ref: x, current, glyph, detail, label }, index) => {
         const active = selected.has(refKey(x))
+        const tree =
+          x.type === 'worktree' && props.overview?.trees.find((t) => t.name === x.name && t.oid === x.oid)
+        const base = props.overview?.base || ''
         return (
           <button
             key={x.type === 'log' ? index : x.name}
-            className={'gref ' + (active ? 'gsel' : '')}
+            className={'gref ' + (tree ? 'gcheckout ' : '') + (active ? 'gsel' : '')}
             style={x.type === 'branch' || x.type === 'remote' ? { paddingLeft: 26 + depth * 14 } : style}
             data-ref={x.name}
             aria-pressed={isBranch(x) ? active : undefined}
@@ -134,7 +150,7 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: TreeProps; d
             onContextMenu={(e) => context(e, x)}
             onClick={(e) =>
               x.type === 'worktree'
-                ? act('tree', { ref: x.name })
+                ? act('tree', { ref: x.name, hash: x.oid })
                 : x.type === 'module'
                   ? context(e, x)
                   : choose(x, e)
@@ -146,13 +162,53 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: TreeProps; d
             onMouseEnter={(e) => {
               const el = e.currentTarget
               const cut = Array.from(el.children).some((c) => c.scrollWidth > c.clientWidth)
-              el.title = cut || x.type === 'worktree' ? [x.name, detail].filter(Boolean).join(' · ') : ''
+              el.title = tree
+                ? [tree.name, treeLabel(tree), treeStatus(tree, base)].join(' · ')
+                : cut || x.type === 'worktree'
+                  ? [x.name, detail].filter(Boolean).join(' · ')
+                  : ''
             }}
           >
             {icon(glyph)}
-            <span className="gname">{label}</span>
-            {detail && <small>{detail}</small>}
-            {current && icon('check')}
+            {tree ? (
+              <>
+                <span className="gcheckoutLabel grow">
+                  <span className="gname">
+                    {label}
+                    {current && icon('check')}
+                  </span>
+                  <small>{treeLabel(tree)}</small>
+                </span>
+                <span className="gcheckoutStatus" aria-label={treeStatus(tree, base)}>
+                  <small className={tree.conflicts ? 'gconflictCount' : tree.dirty ? 'gdirtyCount' : ''}>
+                    {tree.missing
+                      ? tr('Missing')
+                      : tree.unavailable
+                        ? tr('Unavailable')
+                        : tree.conflicts
+                          ? tr('{0} conflicts', tree.conflicts)
+                          : tree.dirty
+                            ? tr('{0} changed', tree.dirty)
+                            : tr('Clean')}
+                  </small>
+                  <small>
+                    {tree.locked && icon('lock')}
+                    {merged(tree, base)
+                      ? tr('Merged')
+                      : tree.ahead !== undefined && (tree.note !== base || tree.detached)
+                        ? '↑' + tree.ahead
+                        : ''}
+                    {!!tree.behind && ' ↓' + tree.behind}
+                  </small>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="gname">{label}</span>
+                {detail && <small>{detail}</small>}
+              </>
+            )}
+            {!tree && current && icon('check')}
           </button>
         )
       })}
@@ -343,7 +399,10 @@ export function GitNavigation(props: Props) {
   const visible = order.filter((k) => !hidden.includes(k))
   const flexible = visible.filter((k) => open(k) && (roots[k].entries.length || roots[k].folders.size))
   const weights: Weights = { ...layout.weights }
-  for (const k of flexible) weights[k] ??= defaultWeight(roots[k])
+  for (const k of flexible) {
+    const lines = k === 'worktree' && props.overview ? 2 : 1
+    weights[k] ??= Math.min(8, defaultWeight(roots[k]) * lines)
+  }
   // Normalize the visible weights so even the last open section transitions
   // smoothly from its full height. Keep saved and dragged weights unscaled.
   const total = flexible.reduce((sum, k) => sum + weights[k]!, 0) || 1
@@ -375,6 +434,30 @@ export function GitNavigation(props: Props) {
           {icon('history')}
           {tr('All Commits')}
         </button>
+        <div className="gtreeFilters">
+          <button className={props.filter === 'trees' ? 'gsel' : ''} onClick={() => props.onFilter('trees')}>
+            {icon('worktree')}
+            <span className="grow">{tr('Worktree Branches')}</span>
+          </button>
+          <div className="row">
+            <button
+              className={props.filter === 'unmerged' ? 'gsel grow' : 'grow'}
+              onClick={() => props.onFilter('unmerged')}
+            >
+              {icon('git-branch')}
+              <span className="grow">{tr('Unmerged Branches')}</span>
+            </button>
+            <button
+              className="tool gtreeBase"
+              title={tr('Choose Worktree Base Branch')}
+              aria-label={tr('Choose Worktree Base Branch')}
+              onClick={() => send('pickWorktreeBase')}
+            >
+              <span className="grow">{props.overview?.base || tr('Base')}</span>
+              {icon('chevron-down')}
+            </button>
+          </div>
+        </div>
         <div className="gscroll gsections" style={{ '--weight-total': total } as React.CSSProperties}>
           {visible.map((k) => {
             const group = roots[k]
@@ -451,7 +534,14 @@ export function GitNavigation(props: Props) {
                     <div className="gscroll gsectionBody">
                       <RefTree
                         root={group}
-                        props={{ layout, update, context: props.context, selected, choose }}
+                        props={{
+                          layout,
+                          update,
+                          context: props.context,
+                          selected,
+                          choose,
+                          overview: props.overview,
+                        }}
                       />
                     </div>
                   ) : failed[k] ? (

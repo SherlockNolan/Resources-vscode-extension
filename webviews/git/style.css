@@ -251,6 +251,64 @@ body[data-view^='git'] #root {
 .gpin button:first-child {
   flex: 1;
 }
+.gtreeFilters {
+  flex: none;
+}
+.gnav .gtreeBase {
+  min-width: 0;
+  max-width: 38%;
+  height: var(--nav-row-height);
+  min-height: var(--nav-row-height);
+  color: var(--nav-foreground);
+  font-size: 0.87em;
+  gap: 2px;
+  padding: 0 4px;
+}
+.gnav .gsectionBody button.gcheckout {
+  height: 42px;
+  padding-right: 7px;
+}
+.gcheckoutLabel,
+.gcheckoutStatus {
+  display: flex;
+  flex-direction: column;
+  line-height: 18px;
+  min-width: 0;
+}
+.gcheckoutStatus {
+  text-align: right;
+  flex-shrink: 0;
+  max-width: 46%;
+  font-variant-numeric: tabular-nums;
+}
+.gcheckoutStatus .codicon {
+  font-size: 12px;
+  vertical-align: middle;
+}
+.gsectionBody .gcheckout .gcheckoutLabel .gname {
+  max-width: 100%;
+}
+.gcheckoutLabel .codicon-check {
+  margin-inline-start: 5px;
+  vertical-align: middle;
+}
+.gcheckout .gdirtyCount {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--nav-foreground)) !important;
+}
+.gcheckout .gconflictCount {
+  color: var(--vscode-gitDecoration-conflictingResourceForeground, var(--vscode-errorForeground)) !important;
+}
+.gcommitRow.gpendingRow .gsubject {
+  grid-column: 2 / -1;
+}
+.gtimeline:not(.gcompact) .gpendingRow .gcounts {
+  margin-inline-start: 10px;
+  display: inline-flex;
+  gap: 6px;
+}
+.gcompact .gpendingRow .gcounts span {
+  margin-inline-start: 6px;
+}
 .gsections {
   display: flex;
   flex-direction: column;

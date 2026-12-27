@@ -6,6 +6,7 @@ import { Runner, type Options, quote } from './runner'
 import {
   parseLog,
   parseStatus,
+  parseWorktrees,
   isCommitQuery,
   changes,
   selectedPatch,
@@ -37,8 +38,12 @@ export function relative(s: string, local: boolean) {
   return s
 }
 export function resolvePath(loc: Location, s: string) {
-  if (loc.host && /^\/[a-z]:\//i.test(loc.path) && /^[a-z]:[\\/]/i.test(s))
-    return { host: loc.host, path: '/' + s[0].toLowerCase() + s.slice(1).replaceAll('\\', '/') }
+  // Git for Windows reports D:/... even when the SSH shell uses /d/... or /d:/... .
+  if (loc.host && /^\/[a-z]:?\//i.test(loc.path) && /^[a-z]:[\\/]/i.test(s))
+    return {
+      host: loc.host,
+      path: '/' + s[0].toLowerCase() + s.slice(loc.path[2] === ':' ? 1 : 2).replaceAll('\\', '/'),
+    }
   const p = loc.host ? path.posix : path.win32
   return { host: loc.host, path: p.resolve(loc.path, s) }
 }
@@ -74,10 +79,11 @@ export class Repository {
       account: '',
     }
   }
-  static async open(runner: Runner, at: Location, stall?: () => number) {
+  static async open(runner: Runner, at: Location, stall?: () => number, options?: Options) {
     const fields = lines(
       await runner.text(at, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'], {
         label: tr('Open Repository'),
+        ...options,
       }),
     )
     if (fields.length !== 3) throw Error(tr('Select a Git working tree'))
@@ -97,6 +103,12 @@ export class Repository {
   }
   run(argv: string[], opt: Options = {}) {
     return this.runner.text(this.loc, argv, { group: this.group, stall: this.stall(), ...opt })
+  }
+  worktrees(list: string) {
+    return parseWorktrees(list).map((tree) => ({
+      ...tree,
+      current: repoKey(resolvePath(this.loc, tree.name)) === this.key,
+    }))
   }
   async refresh(full = true) {
     const read = (argv: string[]) => this.run(argv, { background: true, label: tr('Refresh Repository') })
@@ -128,16 +140,7 @@ export class Repository {
         const [hash, name, note] = s.split('\0')
         refs.push({ type: 'stash', name, oid: hash, note })
       }
-      for (const s of worktrees.split('\0\0')) {
-        const [root, head, branch] = s.split('\0')
-        if (root)
-          refs.push({
-            type: 'worktree',
-            name: root.slice(9),
-            oid: head?.slice(5) || '',
-            note: branch?.replace('branch refs/heads/', ''),
-          })
-      }
+      refs.push(...this.worktrees(worktrees))
       const identity = Object.fromEntries(
         lines(config).map((x) => [x.split(' ')[0], x.slice(x.indexOf(' ') + 1)]),
       )

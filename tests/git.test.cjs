@@ -13,7 +13,7 @@ buildSync({
   stdin: {
     contents:
       "export * from './src/git/runner';export * from './src/git/model';export * from './src/git/repository';" +
-      "export * from './src/git/navigation';export * from './webviews/git/refs'",
+      "export * from './src/git/navigation';export * from './webviews/git/refs';export * from './src/git/worktrees'",
     resolveDir: process.cwd(),
   },
   platform: 'node',
@@ -24,6 +24,15 @@ const { Repository, Runner, clean, checkedURL, launch, parseStatus, graph, hunks
   target + '/git.cjs',
 )
 const { navigationLayout, navigationRefs, repoKey } = require(target + '/git.cjs')
+const {
+  inspectWorktree,
+  checkMerged,
+  worktreeOverview,
+  mergeWorktree,
+  removeWorktree,
+  historyRows,
+  parseWorktrees,
+} = require(target + '/git.cjs')
 
 test('Git navigation validates saved layout and keys each server and Windows checkout separately', () => {
   const defaults = navigationLayout()
@@ -302,6 +311,135 @@ test('branch filters page one union, excluding unrelated heads and duplicate anc
   assert.equal((await repo.history(0, [feature, feature], '', ''))[0].oid, feature)
   await assert.rejects(repo.history(0, [main, '--all'], '', ''))
 })
+test('worktree graph distinguishes shared tips, missing paths and unborn HEAD', () => {
+  const tip = '9'.repeat(40)
+  const records = [
+    ['worktree /bare', 'bare'],
+    ['worktree /alpha', 'HEAD ' + tip, 'branch refs/heads/alpha'],
+    ['worktree /beta', 'HEAD ' + tip, 'branch refs/heads/beta', 'locked reason'],
+    ['worktree /missing', 'HEAD ' + tip, 'branch refs/heads/gone', 'prunable moved'],
+    ['worktree /empty', 'HEAD ' + '0'.repeat(40), 'branch refs/heads/new'],
+  ]
+  const trees = parseWorktrees(records.map((lines) => lines.join('\0') + '\0\0').join(''))
+  assert.equal(trees.length, 4)
+  assert.equal(trees[0].primary, false)
+  assert.equal(trees[1].locked, true)
+  assert.equal(trees[2].missing, true)
+  for (const tree of trees) tree.dirty = 1
+  const commits = [
+    { oid: tip, parents: ['base'] },
+    { oid: 'base', parents: [] },
+  ]
+  const rows = historyRows(commits, trees, [])
+  assert.deepEqual(
+    rows.map((x) => x.tree?.note || x.oid),
+    ['new', 'alpha', 'beta', tip, 'base'],
+  )
+  assert.deepEqual(rows[0].parents, [])
+  const lanes = graph(rows, tip)
+  assert.equal(lanes[3].edges.filter((e) => e.dashed).length, 2)
+  assert.equal(
+    lanes[4].edges.some((e) => e.dashed),
+    false,
+  )
+  assert.equal(historyRows(commits, trees, [{ type: 'branch', name: 'alpha' }]).length, 3)
+  assert.equal(historyRows(commits, trees, [{ type: 'tag', name: 'v1' }]).length, 2)
+})
+
+test('worktree merge and cleanup revalidate before writing and keep the merged branch', async (t) => {
+  const { repo, git, write, file } = await fixture(t)
+  await write('base\n')
+  git('add', '.')
+  git('commit', '-qm', 'base')
+  const dir = path.join(await folder(t), 'side')
+  git('worktree', 'add', '-qb', 'side', '--', dir, 'HEAD')
+  await fs.writeFile(path.join(dir, file), 'feature\n')
+  git('-C', dir, 'commit', '-qam', 'feature')
+  await repo.refresh()
+  const { name, oid } = repo.state.refs.find((x) => x.type === 'worktree' && x.note === 'side')
+  const reviews = []
+  const review = { confirm: async (title, detail) => reviews.push(detail), noDirty: () => {} }
+  const remove = (options = review) => removeWorktree(repo, name, oid, 'main', options)
+  await assert.rejects(remove(), /not merged/)
+  assert.equal(reviews.length, 0)
+  await mergeWorktree(repo, name, oid, review)
+  assert.match(reviews[0], /git merge --no-edit/)
+  assert.equal(git('rev-parse', 'main'), oid)
+  await repo.refresh()
+  const newFile = path.join(dir, 'unsaved')
+  await assert.rejects(
+    remove({ ...review, confirm: async () => fs.writeFile(newFile, 'keep') }),
+    /contains changes/,
+  )
+  assert.equal(await fs.readFile(newFile, 'utf8'), 'keep')
+  await fs.unlink(newFile)
+  await remove()
+  assert.match(reviews.at(-1), /git worktree remove -- /)
+  assert.equal(git('rev-parse', 'side'), oid)
+  await assert.rejects(fs.stat(dir), { code: 'ENOENT' })
+})
+
+test('worktree overview measures branch distance, isolates diffs and guards cleanup', async (t) => {
+  const { repo, git, root, file, write } = await fixture(t)
+  await write('original\n')
+  git('add', '.')
+  git('commit', '-qm', 'original')
+  const dir = path.join(await folder(t), 'linked space')
+  git('worktree', 'add', '-qb', 'feat/test', '--', dir, 'HEAD')
+  await repo.refresh()
+  const first = await worktreeOverview(repo, '')
+  const wt = first.trees[1]
+  assert.equal(first.base, 'main')
+  assert.equal(first.trees[0].current, true)
+  assert.equal(wt.dirty, 0)
+  assert.equal(wt.ahead, 0)
+  assert.equal(wt.note, 'feat/test')
+  assert.deepEqual(first.unmerged, [])
+  await checkMerged(repo, wt, 'main')
+  await inspectWorktree(repo, wt.name, wt.oid, true)
+  await assert.rejects(inspectWorktree(repo, root.replaceAll('\\', '/'), undefined, true))
+  await assert.rejects(inspectWorktree(repo, dir + '/unregistered'))
+  git('worktree', 'lock', dir)
+  await assert.rejects(inspectWorktree(repo, wt.name, wt.oid, true))
+  git('worktree', 'unlock', dir)
+  const targetFile = path.join(dir, file)
+  await fs.writeFile(targetFile, 'branch\n')
+  git('-C', dir, 'commit', '-qam', 'add to feature')
+  await write('main\n')
+  git('commit', '-qam', 'add to main')
+  await fs.writeFile(targetFile, 'staged\n')
+  git('-C', dir, 'add', '.')
+  await fs.writeFile(targetFile, 'unstaged\nextra\n')
+  await fs.writeFile(path.join(dir, 'new'), 'untracked')
+  await repo.refresh()
+  const next = await worktreeOverview(repo, 'missing')
+  const other = next.trees[1]
+  assert.deepEqual(next.unmerged, ['feat/test'])
+  assert.deepEqual([other.ahead, other.behind, other.dirty, other.added, other.deleted], [1, 1, 2, 2, 1])
+  assert.equal(next.trees[0].dirty, 0)
+  await assert.rejects(checkMerged(repo, other, 'main'))
+  await assert.rejects(inspectWorktree(repo, wt.name, wt.oid))
+  await assert.rejects(inspectWorktree(repo, other.name, other.oid, true))
+  const view = (await inspectWorktree(repo, other.name, other.oid)).other
+  assert.equal(view.group, repo.group)
+  assert.equal(view.state.files.length, 3)
+  assert.equal(await view.blob(':', file), 'staged\n')
+  assert.equal(await repo.blob(':', file), 'main\n')
+  assert.deepEqual((await worktreeOverview(repo, 'feat/test')).unmerged, ['main'])
+  git('-C', dir, 'stash', 'push', '-u')
+  assert.throws(() => git('-C', dir, 'merge', '--no-edit', 'main'))
+  assert.equal((await worktreeOverview(repo, 'main')).trees[1].conflicts, 1)
+  git('-C', dir, 'merge', '--abort')
+  git('-C', dir, 'switch', '--detach')
+  const detached = (await worktreeOverview(repo, 'main')).trees[1]
+  assert.equal(detached.detached, true)
+  assert.equal(detached.dirty, 0)
+  await assert.rejects(checkMerged(repo, detached, 'main'))
+  await fs.appendFile(path.join(root, '.git/info/exclude'), '\nignored\n')
+  await fs.writeFile(path.join(dir, 'ignored'), 'keep')
+  await assert.rejects(inspectWorktree(repo, wt.name, detached.oid, true), /ignored/)
+})
+
 test('conflict stages, merge graph, linked worktree, stash, reword, squash, reset', async (t) => {
   const { repo, git, file, write, root, runner } = await fixture(t)
   const commit = async (value) => {
@@ -539,6 +677,17 @@ test(
     assert.equal(all[1].toString(), 'remote\n')
     assert.deepEqual([...new Set(commands.map((x) => x[0]))].sort(), ['build', 'lab'])
     const revision = git('rev-parse', 'HEAD')
+    const linkedPath = path.join(await folder(t), 'linked checkout')
+    git('worktree', 'add', '-qb', 'feature', '--', linkedPath, 'HEAD')
+    await fs.writeFile(path.join(linkedPath, file), 'linked stage\n')
+    git('-C', linkedPath, 'add', '.')
+    const before = commands.length
+    const lab = await Repository.open(runner, loc('lab'))
+    const { other } = await inspectWorktree(lab, linkedPath.replaceAll('\\', '/'), revision)
+    assert.equal(other.loc.host, 'lab')
+    assert.equal(other.state.files[0].area, 'index')
+    assert.equal(await other.blob(':', file), 'linked stage\n')
+    assert.deepEqual([...new Set(commands.slice(before).map(([host]) => host))], ['lab'])
     await Promise.all(
       ['lab', 'build'].map(async (h) => {
         const repo = new Repository(loc(h), loc(h), loc(h), runner)

@@ -31,6 +31,43 @@ export interface Ref {
   type: 'branch' | 'remote' | 'tag' | 'stash' | 'worktree' | 'log' | 'module'
   note?: string
 }
+export interface Worktree extends Ref {
+  type: 'worktree'
+  primary: boolean
+  detached: boolean
+  locked: boolean
+  missing: boolean
+  current?: boolean
+  unavailable?: boolean
+  dirty?: number
+  conflicts?: number
+  ahead?: number
+  behind?: number
+  added?: number
+  deleted?: number
+}
+export type WorktreeOverview = { base: string; trees: Worktree[]; unmerged: string[] }
+export function parseWorktrees(text: string): Worktree[] {
+  const trees: Worktree[] = []
+  for (const [i, record] of text.split('\0\0').entries()) {
+    const [root, ...fields] = record.split('\0')
+    if (!root.startsWith('worktree ') || fields.includes('bare')) continue
+    const field = (key: string) => fields.find((s) => s === key || s.startsWith(key + ' '))
+    const head = field('HEAD')?.slice(5) || ''
+    const detached = fields.includes('detached')
+    trees.push({
+      type: 'worktree',
+      name: root.slice(9),
+      oid: /^0+$/.test(head) ? '' : head,
+      note: detached ? 'detached' : field('branch')?.slice('branch refs/heads/'.length),
+      primary: i === 0,
+      detached,
+      locked: !!field('locked'),
+      missing: !!field('prunable'),
+    })
+  }
+  return trees
+}
 export const isCommitQuery = (query: string) => /^[0-9a-f]{7,64}$/i.test(query)
 export interface Commit {
   oid: string
@@ -236,11 +273,16 @@ export function changes(text: string) {
   }
   return files
 }
-type Route = { target: string; from: number; index: number; color: number; first: boolean }
+type Route = { target: string; from: number; index: number; color: number; first: boolean; dashed?: true }
 
 // Every edge spans two row centres. Keep separate routes to a shared parent
 // until its own row, even when two children are waiting for the same oid.
-export function graph(commits: Pick<Commit, 'oid' | 'parents'>[], head = '', more = false, colorCount = 7) {
+export function graph(
+  commits: (Pick<Commit, 'oid' | 'parents'> & { tree?: Worktree })[],
+  head = '',
+  more = false,
+  colorCount = 7,
+) {
   const positions = new Map(commits.map((c, i) => [c.oid, i]))
   const current = positions.get(head) ?? 0
   let routes: Route[] = []
@@ -271,6 +313,7 @@ export function graph(commits: Pick<Commit, 'oid' | 'parents'>[], head = '', mor
         from: r.from,
         to: ends ? index : r.index,
         color: ends && r.from !== r.index ? color : r.color,
+        ...(r.dashed && { dashed: true }),
       }
     })
     routes = routes.filter((r) => r.target !== c.oid)
@@ -282,7 +325,7 @@ export function graph(commits: Pick<Commit, 'oid' | 'parents'>[], head = '', mor
       if (dest === undefined ? !more : dest <= i) continue
       const first = p === 0
       const lane = first ? { index, color } : allocate()
-      routes.push({ target, from: index, ...lane, first })
+      routes.push({ target, from: index, ...lane, first, dashed: c.tree ? true : undefined })
     }
     const width = 1 + Math.max(index, ...edges.map((e) => Math.max(e.from, e.to)))
     return { index, color, edges, width }

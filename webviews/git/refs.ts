@@ -1,4 +1,4 @@
-import type { Ref, State } from '../../src/git/model'
+import type { Commit, Ref, State, Worktree, WorktreeOverview } from '../../src/git/model'
 import type { NavigationLayout, Section } from '../../src/git/navigation'
 import { displayLanguage, tr } from '../../src/i18n'
 
@@ -21,6 +21,45 @@ export interface Folder {
 
 export const refKey = (ref: Ref) => ref.type + ':' + ref.name
 export const isBranch = (ref: Ref) => ref.type === 'branch' || ref.type === 'remote'
+
+export type TreeFilter = 'trees' | 'unmerged'
+export type HistoryRow = Commit & { tree?: Worktree }
+export const treeId = (tree: Worktree) => 'worktree:' + tree.name
+export const treeLabel = (tree: Worktree) =>
+  tree.detached ? tr('Detached at {0}', tree.oid.slice(0, 8)) : tree.note || tree.name
+export const merged = (tree: Worktree, base: string) =>
+  !!base && !tree.detached && tree.note !== base && tree.ahead === 0
+
+export function scopedBranches(refs: Ref[], mode: TreeFilter, overview?: WorktreeOverview) {
+  const names = new Set(
+    mode === 'trees'
+      ? overview?.trees.filter((t) => !t.missing && !t.detached).map((t) => t.note)
+      : overview?.unmerged,
+  )
+  return refs.filter((x) => x.type === 'branch' && names.has(x.name))
+}
+
+// Insert display rows after pagination. Git never receives synthetic IDs or offsets.
+export function historyRows(commits: Commit[], trees: Worktree[], refs: Ref[]): HistoryRow[] {
+  const dirty = new Map<string, HistoryRow[]>()
+  for (const t of trees) {
+    if (!t.dirty || t.missing || t.unavailable) continue
+    if (refs.length && (t.detached || !refs.some((x) => x.type === 'branch' && x.name === t.note))) continue
+    const row = {
+      oid: treeId(t),
+      parents: t.oid ? [t.oid] : [],
+      subject: tr('Working Changes'),
+      author: '',
+      time: 0,
+      tree: t,
+    }
+    dirty.set(t.oid, [...(dirty.get(t.oid) || []), row])
+  }
+  if (!dirty.size) return commits
+  const out = dirty.get('') || []
+  for (const c of commits) out.push(...(dirty.get(c.oid) || []), c)
+  return out
+}
 
 // Match RefTree's order, including section moves and collapsed folders. During
 // a collapse animation the DOM still contains rows that are no longer selectable.
@@ -120,7 +159,7 @@ export function navigationRefs(
       detail = [note || tr('local only'), current ? state.ahead : trees.get(name)].filter(Boolean).join(' · ')
     } else if (type === 'worktree') {
       label = base(name)
-      current = pathKey(name) === currentPath
+      current = 'current' in ref ? ref.current === true : pathKey(name) === currentPath
       const branch = note && note !== 'detached' ? note : detail
       detail = current
         ? [state.branch || branch, state.files.length ? '*' : '', state.ahead].filter(Boolean).join(' ')

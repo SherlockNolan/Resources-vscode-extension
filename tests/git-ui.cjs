@@ -661,6 +661,125 @@ async function checkInspector(page, ui, snap) {
   await row(0).click()
   await page.locator('.ginspector .monaco-diff-editor').waitFor()
 }
+async function checkWorktrees(page, ui, send, snap) {
+  const current = {
+    ...refs.at(-1),
+    current: true,
+    primary: true,
+    note: state.branch,
+    dirty: 0,
+    ahead: 2,
+    behind: 1,
+  }
+  const other = {
+    type: 'worktree',
+    name: '/home/lab/loader',
+    note: 'fix/loader',
+    oid: sha(3),
+    dirty: 2,
+    conflicts: 0,
+    ahead: 1,
+    behind: 2,
+    added: 9,
+    deleted: 3,
+  }
+  const clean = {
+    type: 'worktree',
+    name: '/home/lab/ready',
+    note: 'ready',
+    oid: sha(6),
+    dirty: 0,
+    ahead: 0,
+    behind: 0,
+  }
+  const overview = { trees: [current, other, clean], base: 'main', unmerged: [state.branch, other.note] }
+  const latest = (type) => page.evaluate((type) => window.calls.filter((m) => m.type === type).at(-1), type)
+  await page.evaluate((data) => {
+    window.overview = data
+  }, overview)
+  await send({
+    type: 'state',
+    state: {
+      ...state,
+      files: [],
+      refs: [...refs.slice(0, -1), { type: 'branch', name: 'ready', oid: sha(6) }, ...overview.trees],
+    },
+  })
+  const row = page.locator('.gpendingRow')
+  await row.waitFor()
+  assert.equal(await page.locator('.ggraph [stroke-dasharray]').count(), 1)
+  assert.equal(await page.locator('.gsubject em.branch .codicon-worktree').count(), 3)
+  const linked = page.locator('[data-ref="/home/lab/loader"]')
+  assert.match(await linked.innerText(), /↑1 ↓2/)
+  await row.click({ modifiers: ['Control'] })
+  const preview = page.locator('.gtreePreview')
+  await preview.locator('.monaco-diff-editor').waitFor()
+  assert.deepEqual((await latest('diff')).worktree, { path: other.name, head: other.oid })
+  assert.equal(
+    await preview
+      .locator('.codicon-add,.codicon-discard,.codicon-edit,.codicon-diff-added,.codicon-remove')
+      .count(),
+    0,
+  )
+  await preview.getByRole('button', { name: 'config.yaml' }).click()
+  await page.waitForFunction(
+    () => window.calls.filter((m) => m.type === 'diff').at(-1).change.area === 'index',
+  )
+  await preview.getByRole('button', { name: ui('Side by Side', '并排') }).click()
+  await preview.locator('.monaco-diff-editor.side-by-side').waitFor()
+  await snap('git-linked-worktrees')
+  await preview.locator('.codicon-terminal').click()
+  assert.equal((await latest('action')).id, 'treeTerminal')
+  assert.equal((await latest('action')).ref, other.name)
+  await send({ type: 'commitDetailsPosition', position: 'right' })
+  await page.locator('[data-split="worktreeRight"]').waitFor()
+  await linked.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: ui('Merge into Current Branch', '合并到当前分支') }).waitFor()
+  assert.equal(
+    await page.getByRole('menuitem', { name: ui('Clean Up Merged Worktree', '清理已合并的工作树') }).count(),
+    0,
+  )
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+  const ready = page.locator('[data-ref="/home/lab/ready"]')
+  await ready.scrollIntoViewIfNeeded()
+  await ready.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: ui('Clean Up Merged Worktree', '清理已合并的工作树') }).waitFor()
+  await page.keyboard.press('Escape')
+  await send({ type: 'commitDetailsPosition', position: 'bottom' })
+  await page.locator('.gtreeBase').click()
+  assert.ok(await latest('pickWorktreeBase'))
+  await page.getByText(ui('Worktree Branches', '工作树分支'), { exact: true }).click()
+  await page.waitForFunction(
+    () => window.calls.filter((m) => m.type === 'history').at(-1).filter.length === 3,
+  )
+  assert.deepEqual((await latest('history')).filter, [sha(0), sha(3), sha(6)])
+  await page.locator('.gtreeFilters').getByText(ui('Unmerged Branches', '未合并分支')).click()
+  await page.waitForFunction(
+    () => window.calls.filter((m) => m.type === 'history').at(-1).filter.length === 2,
+  )
+  assert.deepEqual((await latest('history')).filter, [sha(0), sha(3)])
+  const before = await latest('history')
+  await page.evaluate(() => {
+    window.overview.unmerged = []
+  })
+  await send({ type: 'refreshWorktrees' })
+  await row.waitFor({ state: 'detached' })
+  assert.deepEqual(await latest('history'), before)
+  assert.equal(await page.locator('.gcommitRow').count(), 0)
+  await page.locator('.gnav > button').click()
+  await row.waitFor()
+  await page.locator('.gtimeline > .gscroll').evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await page.waitForFunction(() => window.calls.filter((m) => m.type === 'history').at(-1).skip === 160)
+  assert.ok(await page.evaluate(() => window.calls.every((m) => !m.hash?.startsWith('worktree:'))))
+  await page.evaluate(() => {
+    delete window.overview
+  })
+  await send({ type: 'state', state })
+  await page.locator('.ginspector .monaco-diff-editor').waitFor()
+}
 async function checkHistoryLayout(page, width) {
   await page.setViewportSize({ width, height: 790 })
   const layout = await page.evaluate(() => {
@@ -785,7 +904,20 @@ async function main() {
               },
               postMessage: (m) => {
                 window.calls.push(m)
-                if (m.type === 'history') window.postMessage({ ...m, rows }, '*')
+                if (m.type === 'history') window.postMessage({ ...m, rows: m.skip ? [] : rows }, '*')
+                if (m.type === 'worktrees' && window.overview)
+                  window.postMessage({ ...m, overview: window.overview }, '*')
+                if (m.type === 'worktreeFiles')
+                  window.postMessage(
+                    {
+                      ...m,
+                      files: [
+                        { file: 'train.py', kind: 'M', area: 'changes' },
+                        { file: 'config.yaml', kind: 'M', area: 'index' },
+                      ],
+                    },
+                    '*',
+                  )
                 if (m.type === 'detail') {
                   const row = rows.find((r) => r.oid === m.hash)
                   window.postMessage(
@@ -1037,6 +1169,7 @@ async function main() {
           assert.equal(await page.locator('.gbaseActive code').innerText(), sha(1).slice(0, 8))
           await page.locator('.gbaseActive').click()
           await checkInspector(page, ui, snap)
+          await checkWorktrees(page, ui, send, snap)
           await page.getByText(ui('Working Tree Changes', '工作区更改')).click()
           await file('config.yaml').click()
           assert.equal((await requests()).at(-1).change.area, 'index')

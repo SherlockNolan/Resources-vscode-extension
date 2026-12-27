@@ -126,6 +126,28 @@ exports.run = async () => {
     assert.equal(r.state.files.length, 0)
     await report('Native working file, repository focus, staging and unstaging after opening the diff')
     await report('SCM commit, shared state and resources-git snapshot')
+    const linked = path.join(root, 'linked checkout')
+    await fs.appendFile(path.join(root, '.git', 'info', 'exclude'), '\n/linked checkout/\n')
+    git('worktree', 'add', '-qb', 'linked', '--', linked, 'HEAD')
+    await fs.writeFile(path.join(linked, 'sample.txt'), 'linked\n')
+    await app.refresh(r)
+    await wait(
+      () =>
+        app.runner.history.some(
+          (x) =>
+            path.normalize(x.path).toLowerCase() === linked.toLowerCase() &&
+            x.command.includes('--numstat') &&
+            x.status === 'Succeeded',
+        ),
+      'linked worktree scan',
+    )
+    assert.equal(app.repos.size, 1)
+    assert.equal(api.sessions.all.size, 0)
+    assert.equal(r.state.files.length, 0)
+    const ref = r.state.refs.find((x) => x.type === 'worktree' && x.note === 'linked')
+    await assert.rejects(app.action(r, { id: 'cleanTree', ref: ref.name, hash: ref.oid, base: 'main' }))
+    assert.equal((await fs.readFile(path.join(linked, 'sample.txt'), 'utf8')).trim(), 'linked')
+    await report('Linked checkout scanned without extra SCM registration or SSH. Dirty cleanup refused.')
     await command('accounts')
     await command('activities')
     await wait(() => app.activity?.visible && app.account, 'accounts / activity')

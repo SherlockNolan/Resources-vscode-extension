@@ -19,7 +19,9 @@ export function Diff({
   clear,
   files,
   mode,
+  worktree,
 }: Revisions & {
+  worktree?: { path: string; head: string }
   change?: FileChange
   clear: () => void
   files?: FileChange[]
@@ -34,7 +36,7 @@ export function Diff({
   const pending = useRef(0)
   const [saved, refresh] = useState(0)
   const conflictSide = f && f.area === 'conflicts' && choice?.file === f.file ? choice.value : undefined
-  const key = JSON.stringify([f?.file, f?.area, f?.kind, f?.old, hash, base, conflictSide])
+  const key = JSON.stringify([f?.file, f?.area, f?.kind, f?.old, hash, base, conflictSide, worktree])
   const data = result?.key === key ? result.data : undefined
   useMessages((m) => {
     if (m.type === 'saved' && f?.area === 'changes' && f.file === m.file) refresh((n) => n + 1)
@@ -49,7 +51,7 @@ export function Diff({
     setResult((previous) => (previous?.key === key ? previous : undefined))
     const id = request()
     pending.current = id
-    send('diff', { request: id, change: f, hash, base, conflict: conflictSide })
+    send('diff', { request: id, change: f, hash, base, conflict: conflictSide, worktree })
     return () => {
       pending.current = 0
     }
@@ -126,56 +128,71 @@ export function Diff({
             <button aria-pressed={conflictSide === 'theirs'} onClick={() => compare('theirs')}>
               {tr('Base ↔ Theirs')}
             </button>
-            <button onClick={() => act('useOurs', { file })}>{tr('Accept Current')}</button>
-            <button onClick={() => act('useTheirs', { file })}>{tr('Accept Incoming')}</button>
-            <button className="primary" onClick={() => act('stage', { files: [f] })}>
-              {tr('Mark Resolved')}
-            </button>
           </>
         )}
-        {(index || f.area === 'changes') && (f.kind === 'M' || f.kind === '?') && (
+        {!worktree && (
           <>
-            <Button
-              name={index ? 'diff-removed' : 'diff-added'}
-              title={index ? tr('Unstage Hunks or Lines…') : tr('Stage Hunks or Lines…')}
-              click={() => patch(index ? 'unstage' : 'stage')}
-            />
-            {!index && f.kind === 'M' && (
-              <Button name="discard" title={tr('Discard Hunks or Lines…')} click={() => patch('discard')} />
+            {conflict && (
+              <>
+                <button onClick={() => act('useOurs', { file })}>{tr('Accept Current')}</button>
+                <button onClick={() => act('useTheirs', { file })}>{tr('Accept Incoming')}</button>
+                <button className="primary" onClick={() => act('stage', { files: [f] })}>
+                  {tr('Mark Resolved')}
+                </button>
+              </>
             )}
-          </>
-        )}
-        {f.area === 'history' && (
-          <>
+            {(index || f.area === 'changes') && (f.kind === 'M' || f.kind === '?') && (
+              <>
+                <Button
+                  name={index ? 'diff-removed' : 'diff-added'}
+                  title={index ? tr('Unstage Hunks or Lines…') : tr('Stage Hunks or Lines…')}
+                  click={() => patch(index ? 'unstage' : 'stage')}
+                />
+                {!index && f.kind === 'M' && (
+                  <Button
+                    name="discard"
+                    title={tr('Discard Hunks or Lines…')}
+                    click={() => patch('discard')}
+                  />
+                )}
+              </>
+            )}
+            {f.area === 'history' && (
+              <>
+                <Button
+                  name="file-code"
+                  title={tr('Open Historical Version')}
+                  disabled={f.kind === 'D'}
+                  click={() => send('snapshot', { rev: hash, file })}
+                />
+                <Button
+                  name="discard"
+                  title={tr('Restore This Version')}
+                  disabled={f.kind === 'D'}
+                  click={() => act('restore', { file, hash })}
+                />
+              </>
+            )}
+            <Button name="history" title={tr('File History')} click={() => act('history', { file })} />
             <Button
-              name="file-code"
-              title={tr('Open Historical Version')}
-              disabled={f.kind === 'D'}
-              click={() => send('snapshot', { rev: hash, file })}
+              name="person"
+              title={tr('Blame')}
+              click={() =>
+                act('blame', {
+                  file: f.kind === 'D' ? f.old || file : file,
+                  hash: f.kind === 'D' ? base : hash,
+                })
+              }
+              disabled={f.kind === 'D' && !base}
             />
             <Button
-              name="discard"
-              title={tr('Restore This Version')}
+              name="edit"
+              title={conflict ? tr('Edit Merge Result') : tr('Edit Working Tree File')}
               disabled={f.kind === 'D'}
-              click={() => act('restore', { file, hash })}
+              click={() => send('edit', { file })}
             />
           </>
         )}
-        <Button name="history" title={tr('File History')} click={() => act('history', { file })} />
-        <Button
-          name="person"
-          title={tr('Blame')}
-          click={() =>
-            act('blame', { file: f.kind === 'D' ? f.old || file : file, hash: f.kind === 'D' ? base : hash })
-          }
-          disabled={f.kind === 'D' && !base}
-        />
-        <Button
-          name="edit"
-          title={conflict ? tr('Edit Merge Result') : tr('Edit Working Tree File')}
-          disabled={f.kind === 'D'}
-          click={() => send('edit', { file })}
-        />
         <Button name="close" title={tr('Close Diff')} click={clear} />
       </div>
       {visible ? (
@@ -193,7 +210,9 @@ export function FileList({
   select,
   chosen,
   group,
+  readOnly,
 }: {
+  readOnly?: boolean
   items: FileChange[]
   select: (f: FileChange) => void
   chosen?: FileChange
@@ -209,7 +228,7 @@ export function FileList({
           <b className="grow">
             {group}　{items.length}
           </b>
-          {!!items.length && area !== 'conflicts' && (
+          {!readOnly && !!items.length && area !== 'conflicts' && (
             <Button
               name={index ? 'remove' : 'add'}
               title={index ? tr('Unstage All Changes') : tr('Stage All Changes')}
@@ -240,10 +259,10 @@ export function FileList({
           {group ? (
             <>
               <small>{f.kind}</small>
-              {area === 'changes' && (
+              {!readOnly && area === 'changes' && (
                 <Button name="discard" title={tr('Discard')} click={() => act('discard', { files: [f] })} />
               )}
-              {area !== 'conflicts' && (
+              {!readOnly && area !== 'conflicts' && (
                 <Button
                   name={index ? 'remove' : 'add'}
                   title={index ? tr('Unstage') : tr('Stage')}

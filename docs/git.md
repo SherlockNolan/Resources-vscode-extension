@@ -48,6 +48,14 @@ The outer ring marks **HEAD**. Hollow circles mark merges. Each branch label fol
 
 Use **File History** to narrow the graph to one path. **Blame** shows which revision last changed each line. **Open Historical Version** opens a snapshot. **Restore This Version** changes the working file, so review any local edits first.
 
+## Follow work across checkouts
+
+Expand **Worktrees** to inspect the checkouts registered in this repository on this host. The check mark identifies the open directory. A file with both staged and unstaged edits counts once. Use **Refresh Worktrees** after making changes in another directory. The scan uses the existing connection and runs without fetching or opening the other repositories.
+
+- **Worktree Branches** shows history reachable from checked-out local branches. **Unmerged Branches** includes all local branches with commits outside the selected base, even without a checkout. Use the dropdown beside this filter to change the base. It defaults to `main` when present and is shared by linked worktrees. The arrows show commits ahead (↑) and behind (↓) that base. This setting is independent of **Set Comparison Base** for individual commits.
+- In **All Commits**, a worktree icon marks checked-out branches. Select a hollow node with a dashed line to inspect uncommitted changes. The file list separates conflicts, unstaged and staged edits. Line counts reflect the net tracked text diff against HEAD. The preview is read-only. Click the worktree in the sidebar to open it for editing.
+- Use **+** to check out a free branch or create one at HEAD. Right-click a worktree to open its terminal or merge its committed changes into the current branch. Review the target in the confirmation dialog. **Clean Up Merged Worktree** removes a clean, merged linked checkout after confirmation and keeps its branch. The primary, current and locked directories are protected, as are directories with changes, untracked or ignored files.
+
 ## Stage and commit
 
 1. Save your edits. Select **Working Tree Changes**.

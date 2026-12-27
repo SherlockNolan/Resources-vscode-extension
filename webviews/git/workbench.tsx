@@ -9,13 +9,25 @@ import {
   type State,
   type Step,
   type DetailsPosition,
+  type WorktreeOverview,
 } from '../../src/git/model'
 import { remember, Split, ErrorBar, clippedTitle } from './parts'
 import { act, request, Workspace } from './diff'
 import { navigationLayout } from '../../src/git/navigation'
 import { Inspector, type DetailTab } from './inspector'
 import { GitNavigation } from './navigation'
-import { isBranch, refKey } from './refs'
+import {
+  historyRows,
+  isBranch,
+  merged,
+  refKey,
+  scopedBranches,
+  treeId,
+  treeLabel,
+  type HistoryRow,
+  type TreeFilter,
+} from './refs'
+import { useWorktrees, WorktreeChanges } from './worktrees'
 import { atPointer, Menu, MenuItem, MoreMenu, type MenuTarget } from '../menu'
 const actions: Record<string, string[][]> = {
   branch: [
@@ -38,7 +50,7 @@ const actions: Record<string, string[][]> = {
   ],
   worktree: [
     ['tree', 'Open Worktree'],
-    ['removeTree', 'Remove This Worktree'],
+    ['treeTerminal', 'Open Terminal'],
   ],
   module: [
     ['moduleOpen', 'Open Submodule'],
@@ -63,7 +75,7 @@ const palette = [
   'var(--vscode-scmGraph-foreground3, #994f00)',
   'var(--vscode-scmGraph-foreground5, #b66dff)',
 ]
-type Scope = { refs: Ref[]; query: string; file: string }
+type Scope = { refs: Ref[]; query: string; file: string; mode?: TreeFilter }
 const empty: Scope = { refs: [], query: '', file: '' }
 
 function refreshScope(scope: Scope, state: State): Scope {
@@ -72,9 +84,20 @@ function refreshScope(scope: Scope, state: State): Scope {
   const refs = scope.refs.flatMap((x) => current.get(refKey(x)) ?? (isBranch(x) ? [] : [x]))
   return { ...scope, refs }
 }
-function GitActions({ item, compare }: { item: Ref; compare: (hash: string) => void }) {
+function GitActions({
+  item,
+  compare,
+  overview,
+}: {
+  item: Ref
+  compare: (hash: string) => void
+  overview?: WorktreeOverview
+}) {
   const { name: ref, oid: hash, type } = item
   const commands = actions[type === 'log' ? 'commit' : type] || []
+  const tree = type === 'worktree' && overview?.trees.find((t) => t.name === ref && t.oid === hash)
+  const base = overview?.base || ''
+  const removable = tree && !tree.current && !tree.primary && !tree.locked && tree.dirty === 0
   return (
     <>
       {hash && <MenuItem label={tr('Set Comparison Base')} run={() => compare(hash)} />}
@@ -82,6 +105,17 @@ function GitActions({ item, compare }: { item: Ref; compare: (hash: string) => v
       {commands.map(([id, label]) => (
         <MenuItem key={id} label={tr(label)} run={() => act(id, { ref, hash })} />
       ))}
+      {tree && !tree.current && !tree.detached && !tree.missing && hash && (
+        <MenuItem label={tr('Merge into Current Branch')} run={() => act('mergeTree', { ref, hash })} />
+      )}
+      {removable && merged(tree, base) ? (
+        <MenuItem label={tr('Clean Up Merged Worktree')} run={() => act('cleanTree', { ref, hash, base })} />
+      ) : (
+        type === 'worktree' &&
+        (!tree || removable) && (
+          <MenuItem label={tr('Remove This Worktree')} run={() => act('removeTree', { ref, hash })} />
+        )
+      )}
       {hash && <hr />}
       {hash && <MenuItem label={tr('Copy Commit ID')} run={() => send('copyHash', { hash })} />}
     </>
@@ -100,7 +134,7 @@ function CommitGraph({
   rowHeight,
 }: {
   lanes: ReturnType<typeof graph>
-  rows: Commit[]
+  rows: HistoryRow[]
   head: string
   from: number
   end: number
@@ -118,15 +152,23 @@ function CommitGraph({
       y = i * rowHeight + Math.floor(rowHeight / 2)
     const cx = x(lane.index),
       color = palette[lane.color]
-    const merge = c.parents.length > 1,
+    const merge = c.parents.length > 1 || !!c.tree,
       current = c.oid === head
     lane.edges.forEach((edge, k) => {
       const left = x(edge.from),
         right = x(edge.to),
         key = i + ':' + k
       const start = y - rowHeight
+      const strokeDasharray = edge.dashed ? '3 4' : undefined
       if (left === right) {
-        straight.push(<path key={key} d={`M${left} ${start}V${y}`} stroke={palette[edge.color]} />)
+        straight.push(
+          <path
+            key={key}
+            d={`M${left} ${start}V${y}`}
+            stroke={palette[edge.color]}
+            strokeDasharray={strokeDasharray}
+          />,
+        )
       } else {
         const d = `M${left} ${start}C${left} ${start + rowHeight * 0.55} ${right} ${y - rowHeight * 0.55} ${right} ${y}`
         curves.push(
@@ -134,7 +176,7 @@ function CommitGraph({
             {Math.abs(edge.from - edge.to) > 1 && (
               <path d={d} stroke="var(--surface)" strokeWidth={5} strokeLinecap="butt" />
             )}
-            <path d={d} stroke={palette[edge.color]} />
+            <path d={d} stroke={palette[edge.color]} strokeDasharray={strokeDasharray} />
           </g>,
         )
       }
@@ -169,6 +211,7 @@ function CommitGraph({
   )
 }
 function History({
+  overview,
   scope,
   state,
   context,
@@ -182,6 +225,7 @@ function History({
   expanded,
   maximize,
 }: {
+  overview?: WorktreeOverview
   selection: string
   select: (hash: string) => void
   position: DetailsPosition
@@ -195,7 +239,7 @@ function History({
   compare: string
   setCompare: (s: string) => void
 }) {
-  const [rows, setRows] = useState<Commit[]>([]),
+  const [commits, setRows] = useState<Commit[]>([]),
     [more, next] = useState(true),
     [pos, scroll] = useState(0)
   const [wide, setWide] = useState(false)
@@ -208,7 +252,31 @@ function History({
     append = useRef(false)
   const [maxWidth, setMaxWidth] = useState(220)
   const paged = more && !scope.query && !scope.file
-  const lanes = useMemo(() => graph(rows, state.head, paged, palette.length), [rows, state.head, paged])
+  const rows = useMemo<HistoryRow[]>(
+    () =>
+      scope.query || scope.file || !overview || (scope.mode && !scope.refs.length)
+        ? commits
+        : historyRows(commits, overview.trees, scope.refs),
+    [commits, overview, scope],
+  )
+  const preview = overview?.trees.find((tree) => treeId(tree) === selection)
+  const graphHead = useMemo(() => rows.find((c) => c.tree?.current)?.oid || state.head, [rows, state.head])
+  const lanes = useMemo(() => graph(rows, graphHead, paged, palette.length), [rows, graphHead, paged])
+  const occupied = useMemo(
+    () =>
+      new Map(
+        state.refs
+          .filter(
+            (t) =>
+              t.type === 'worktree' &&
+              t.note &&
+              !('detached' in t && t.detached) &&
+              !('missing' in t && t.missing),
+          )
+          .map((t) => [t.note, t]),
+      ),
+    [state.refs],
+  )
   const columns = Math.max(1, ...lanes.slice(Math.max(0, pos - 8), pos + count + 10).map((l) => l.width))
   const width = Math.min(maxWidth, Math.max(right ? 49 : 76, (columns - 1) * 16 + 30))
   const refs = useMemo(() => {
@@ -221,9 +289,14 @@ function History({
     append.current = skip > 0
     const { refs, query, file } = scope
     const filter = [...new Set(refs.map((x) => x.oid))]
+    if (scope.mode && !filter.length) {
+      pending.current = 0
+      next(false)
+      return
+    }
     send('history', { filter, query, file, skip, request: (pending.current = request()) })
   }
-  const key = JSON.stringify([scope.query, scope.file, scope.refs.map(refKey)]),
+  const key = JSON.stringify([scope.mode, scope.query, scope.file, scope.refs.map(refKey)]),
     sig = state.head + state.refs.map((x) => x.oid).join()
   useEffect(() => {
     setRows([])
@@ -232,6 +305,12 @@ function History({
     if (list.current) list.current.scrollTop = 0
     load(0)
   }, [key, sig])
+  useEffect(() => {
+    if (selection.startsWith('worktree:') && !rows.some((row) => row.oid === selection)) {
+      select(commits[0]?.oid || '')
+      if (expanded) maximize()
+    } else if (!selection && rows[0]?.tree && !rows[0].tree.oid) select(rows[0].oid)
+  }, [rows, selection])
   useEffect(() => {
     const el = list.current
     if (!el) return
@@ -290,7 +369,7 @@ function History({
             const el = e.currentTarget
             scroll(Math.floor(el.scrollTop / rowHeight))
             if (el.scrollHeight - el.scrollTop - el.clientHeight < 360 && more && !pending.current)
-              load(rows.length)
+              load(commits.length)
           }}
         >
           <div style={{ height: rows.length * rowHeight, position: 'relative' }}>
@@ -298,6 +377,46 @@ function History({
               const i = from + j,
                 l = lanes[i],
                 stamp = new Date(c.time * 1000)
+              if (c.tree) {
+                const tree = c.tree
+                return (
+                  <button
+                    key={c.oid}
+                    className={'gcommitRow gpendingRow' + (selection === c.oid ? ' gsel' : '')}
+                    style={{ ...col, top: i * rowHeight, height: rowHeight }}
+                    title={tree.name}
+                    aria-pressed={selection === c.oid}
+                    onClick={() => select(c.oid)}
+                    onContextMenu={(e) => context(e, tree)}
+                  >
+                    <span aria-hidden="true" />
+                    <span
+                      className="gsubject"
+                      style={{ '--ref-color': palette[l.color] } as React.CSSProperties}
+                    >
+                      <span>
+                        <em>
+                          {icon('worktree')}
+                          {treeLabel(tree)}
+                        </em>
+                        {c.subject}
+                      </span>
+                      <small className="gcounts">
+                        {tr('{0} changed', tree.dirty!)}
+                        {!!tree.conflicts && (
+                          <span className="gdel">{tr('{0} conflicts', tree.conflicts)}</span>
+                        )}
+                        {tree.added !== undefined && (
+                          <>
+                            <span className="gadd">+{tree.added}</span>
+                            <span className="gdel">−{tree.deleted}</span>
+                          </>
+                        )}
+                      </small>
+                    </span>
+                  </button>
+                )
+              }
               return (
                 <button
                   key={c.oid}
@@ -323,6 +442,8 @@ function History({
                         <small>
                           {compare === c.oid && <em className="gbaseMark">{tr('BASE')}</em>}
                           {c.oid.slice(0, 8)} · {stamp.toTimeString().slice(0, 5)} ·{' '}
+                          {refs.get(c.oid)?.some((x) => x.type === 'branch' && occupied.has(x.name)) &&
+                            icon('worktree')}
                           {refs.get(c.oid)?.[0]?.name || c.author}
                         </small>
                       </>
@@ -338,13 +459,28 @@ function History({
                           <em
                             key={x.type + x.name}
                             className={x.type}
-                            onMouseEnter={(e) => clippedTitle(e.currentTarget, x.name)}
+                            onMouseEnter={(e) =>
+                              clippedTitle(
+                                e.currentTarget,
+                                x.name,
+                                x.type === 'branch' ? occupied.get(x.name)?.name : undefined,
+                              )
+                            }
                           >
+                            {x.type === 'branch' && occupied.has(x.name) && icon('worktree')}
                             {x.type === 'remote' && icon('cloud')}
                             {x.type === 'tag' && icon('tag')}
                             {x.name}
                           </em>
                         ))}
+                        {overview?.trees
+                          .filter((t) => t.detached && !t.missing && t.oid === c.oid)
+                          .map((t) => (
+                            <em key={t.name} title={t.name}>
+                              {icon('worktree')}
+                              {treeLabel(t)}
+                            </em>
+                          ))}
                         {c.subject}
                       </>
                     )}
@@ -368,31 +504,51 @@ function History({
               rowHeight={rowHeight}
             />
           </div>
-          {more && rows.length > 0 && <button onClick={() => load(rows.length)}>{tr('Load More')}</button>}
+          {more && commits.length > 0 && (
+            <button onClick={() => load(commits.length)}>{tr('Load More')}</button>
+          )}
           {!rows.length && (
             <div className="resourcesEmptyState">
               {icon('git-commit')}
-              {state.head ? tr('No matching commits') : tr('No commits yet')}
+              {scope.mode && !overview
+                ? tr('Loading…')
+                : state.head
+                  ? tr('No matching commits')
+                  : tr('No commits yet')}
             </div>
           )}
         </div>
       </div>
-      {!!rows.length && selection && (
-        <Inspector
+      {preview ? (
+        <WorktreeChanges
           key={selection}
           mode={mode}
-          hash={selection}
-          repo={state.path.split(/[\\/]/).pop() || state.path}
-          refs={refs.get(selection) || []}
-          compare={compare}
-          setCompare={setCompare}
-          tab={tab}
-          setTab={setTab}
+          tree={preview}
+          currentFiles={preview.current ? state.files : undefined}
+          right={right && !expanded}
           expanded={expanded}
           maximize={maximize}
-          right={right && !expanded}
-          actions={<GitActions item={{ type: 'log', name: '', oid: selection }} compare={setCompare} />}
         />
+      ) : (
+        !!rows.length &&
+        selection &&
+        !selection.startsWith('worktree:') && (
+          <Inspector
+            key={selection}
+            mode={mode}
+            hash={selection}
+            repo={state.path.split(/[\\/]/).pop() || state.path}
+            refs={refs.get(selection) || []}
+            compare={compare}
+            setCompare={setCompare}
+            tab={tab}
+            setTab={setTab}
+            expanded={expanded}
+            maximize={maximize}
+            right={right && !expanded}
+            actions={<GitActions item={{ type: 'log', name: '', oid: selection }} compare={setCompare} />}
+          />
+        )
       )}
     </Split>
   )
@@ -478,6 +634,15 @@ function RepositoryView() {
     [expanded, expand] = useState(false),
     [plan, rebase] = useState<{ base: string; steps: Step[] }>()
   const [nav, setNav] = useState(() => navigationLayout())
+  const overview = useWorktrees(
+    state,
+    !offline && (!!scope.mode || (!nav.hidden.includes('worktree') && !nav.closed.includes('worktree'))),
+  )
+  const effective = useMemo(
+    () =>
+      scope.mode && state ? { ...scope, refs: scopedBranches(state.refs, scope.mode, overview) } : scope,
+    [scope, overview, state?.refs],
+  )
   function setCompare(hash: string) {
     pin(hash)
     if (hash) {
@@ -494,7 +659,7 @@ function RepositoryView() {
   // A SHA starts its own history walk. Don't show branch chips for a query
   // that replaces the branch tips.
   function submitSearch() {
-    go({ ...scope, query, refs: isCommitQuery(query) ? [] : scope.refs })
+    go(isCommitQuery(query) ? { ...empty, query } : { ...scope, query })
   }
   useMessages((m) => {
     if (m.type === 'error') error(m.message)
@@ -622,8 +787,11 @@ function RepositoryView() {
             working(true)
           }}
           onAll={() => go(empty)}
-          all={!work && !scope.refs.length}
-          selected={work ? [] : scope.refs}
+          all={!work && !scope.mode && !scope.refs.length}
+          overview={overview}
+          filter={work ? undefined : scope.mode}
+          onFilter={(mode) => go({ ...empty, mode })}
+          selected={work ? [] : effective.refs}
           choose={(refs) =>
             go({ ...empty, refs, query: work || isCommitQuery(scope.query) ? '' : scope.query })
           }
@@ -633,10 +801,18 @@ function RepositoryView() {
           <Workspace state={state} drafted={(draft) => set({ ...state, draft })} />
         ) : (
           <>
-            {(scope.refs.length > 0 || scope.file || scope.query) && (
+            {(scope.mode || scope.refs.length > 0 || scope.file || scope.query) && (
               <div className="gbar">
                 {icon('filter')}
                 <div className="gfilterItems">
+                  {scope.mode && (
+                    <button className="gfilterChip" onClick={() => go({ ...empty, query: scope.query })}>
+                      {scope.mode === 'trees'
+                        ? tr('Worktree Branches')
+                        : tr('Not merged into {0}', overview?.base || '…')}
+                      {icon('close')}
+                    </button>
+                  )}
                   {scope.refs.map((ref) => (
                     <button
                       key={refKey(ref)}
@@ -661,7 +837,8 @@ function RepositoryView() {
               </div>
             )}
             <History
-              scope={scope}
+              scope={effective}
+              overview={overview}
               state={state}
               selection={selection}
               select={select}
@@ -681,6 +858,7 @@ function RepositoryView() {
         <Menu target={menu.target} close={() => popup(undefined)} className="gmenu">
           <GitActions
             item={menu.item}
+            overview={overview}
             compare={(hash) => {
               working(false)
               setCompare(hash)
