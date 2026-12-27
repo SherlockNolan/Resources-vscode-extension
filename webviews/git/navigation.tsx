@@ -7,8 +7,8 @@ import { MenuItem, MoreMenu } from '../menu'
 import { act, request } from './diff'
 import { clippedTitle } from './parts'
 import {
-  branchRange,
-  isBranch,
+  filterRange,
+  isFilterRef,
   navigationRefs,
   refKey,
   merged,
@@ -41,6 +41,7 @@ type Props = {
   filter?: TreeFilter
   onFilter: (mode: TreeFilter) => void
   selected: Ref[]
+  highlight: (ref?: Ref) => void
   choose: (refs: Ref[]) => void
   context: (e: React.MouseEvent, x: Ref) => void
 }
@@ -102,7 +103,7 @@ function Disclosure({
   )
 }
 
-type TreeProps = Pick<Props, 'layout' | 'update' | 'context' | 'overview'> & {
+type TreeProps = Pick<Props, 'layout' | 'update' | 'context' | 'overview' | 'highlight'> & {
   selected: ReadonlyMap<string, Ref>
   choose: (ref: Ref, event: React.MouseEvent) => void
 }
@@ -134,7 +135,7 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: TreeProps; d
           </React.Fragment>
         )
       })}
-      {root.entries.map(({ ref: x, current, glyph, detail, label }, index) => {
+      {root.entries.map(({ ref: x, current, glyph, detail, label, title }, index) => {
         const active = selected.has(refKey(x))
         const tree =
           x.type === 'worktree' && props.overview?.trees.find((t) => t.name === x.name && t.oid === x.oid)
@@ -145,29 +146,30 @@ function RefTree({ root, props, depth = 0 }: { root: Folder; props: TreeProps; d
             className={'gref ' + (tree ? 'gcheckout ' : '') + (active ? 'gsel' : '')}
             style={x.type === 'branch' || x.type === 'remote' ? { paddingLeft: 26 + depth * 14 } : style}
             data-ref={x.name}
-            aria-pressed={isBranch(x) ? active : undefined}
+            aria-pressed={isFilterRef(x) ? active : undefined}
             aria-current={current || undefined}
+            title={title || (x.type === 'worktree' ? x.name : undefined)}
             onContextMenu={(e) => context(e, x)}
-            onClick={(e) =>
-              x.type === 'worktree'
-                ? act('tree', { ref: x.name, hash: x.oid })
-                : x.type === 'module'
-                  ? context(e, x)
-                  : choose(x, e)
-            }
+            onClick={(e) => (x.type === 'module' ? context(e, x) : choose(x, e))}
             onDoubleClick={(e) => {
               if (x.type === 'branch' && !current && !e.ctrlKey && !e.metaKey && !e.shiftKey)
                 act('switch', { ref: x.name })
             }}
             onMouseEnter={(e) => {
+              if (isFilterRef(x)) props.highlight(x)
               const el = e.currentTarget
               const cut = Array.from(el.children).some((c) => c.scrollWidth > c.clientWidth)
               el.title = tree
                 ? [tree.name, treeLabel(tree), treeStatus(tree, base)].join(' · ')
-                : cut || x.type === 'worktree'
-                  ? [x.name, detail].filter(Boolean).join(' · ')
-                  : ''
+                : [title || (cut || x.type === 'worktree' ? x.name : ''), cut && detail]
+                    .filter(Boolean)
+                    .join(' · ')
             }}
+            onMouseLeave={() => props.highlight()}
+            onFocus={(e) => {
+              if (isFilterRef(x) && e.currentTarget.matches(':focus-visible')) props.highlight(x)
+            }}
+            onBlur={() => props.highlight()}
           >
             {icon(glyph)}
             {tree ? (
@@ -343,7 +345,7 @@ function Options({
           {item(tr('Name Ascending'), { sort: 'asc' }, sort === 'asc')}
           {item(tr('Name Descending'), { sort: 'desc' }, sort === 'desc')}
           <hr />
-          {item(tr('Reset Navigation Layout'), navigationLayout())}
+          {item(tr('Reset Navigation Layout'), { ...navigationLayout(), columns: layout.columns })}
         </>
       )}
     </>
@@ -375,21 +377,30 @@ export function GitNavigation(props: Props) {
   const anchor = useRef('')
   const selected = new Map(props.selected.map((x) => [refKey(x), x]))
   function choose(ref: Ref, event: React.MouseEvent) {
+    props.highlight()
     const key = refKey(ref)
     const additive = event.ctrlKey || event.metaKey
-    if (!isBranch(ref) || (!additive && !event.shiftKey)) {
+    const remove = !event.shiftKey && selected.has(key) && (additive || ref.type === 'worktree')
+    if (!isFilterRef(ref) || (!additive && !event.shiftKey && !remove)) {
       anchor.current = key
       return props.choose([ref])
     }
     const next = new Map<string, Ref>()
-    if (additive) {
-      for (const [id, item] of selected) if (isBranch(item)) next.set(id, item)
-    }
     if (!selected.has(anchor.current)) anchor.current = [...selected.keys()].at(-1) || ''
+    // Extending a branch range preserves explicitly selected directories, and vice versa.
+    const sameGroup = (x: Ref) => (x.type === 'worktree') === (ref.type === 'worktree')
+    const start = selected.get(anchor.current)
+    for (const [id, item] of selected) {
+      if (
+        isFilterRef(item) &&
+        (additive || remove || (event.shiftKey && start && sameGroup(start) && !sameGroup(item)))
+      )
+        next.set(id, item)
+    }
     if (event.shiftKey && selected.has(anchor.current)) {
-      for (const x of branchRange(roots, layout, anchor.current, ref)) next.set(refKey(x), x)
+      for (const x of filterRange(roots, layout, anchor.current, ref)) next.set(refKey(x), x)
     } else {
-      if (!event.shiftKey && next.has(key)) next.delete(key)
+      if (remove) next.delete(key)
       else next.set(key, ref)
       anchor.current = next.has(key) ? key : [...next.keys()].at(-1) || ''
     }
@@ -539,6 +550,7 @@ export function GitNavigation(props: Props) {
                           update,
                           context: props.context,
                           selected,
+                          highlight: props.highlight,
                           choose,
                           overview: props.overview,
                         }}

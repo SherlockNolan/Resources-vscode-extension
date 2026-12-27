@@ -273,7 +273,15 @@ export function changes(text: string) {
   }
   return files
 }
-type Route = { target: string; from: number; index: number; color: number; first: boolean; dashed?: true }
+type Route = {
+  source: string
+  target: string
+  from: number
+  index: number
+  color: number
+  first: boolean
+  dashed?: true
+}
 
 // Every edge spans two row centres. Keep separate routes to a shared parent
 // until its own row, even when two children are waiting for the same oid.
@@ -310,6 +318,8 @@ export function graph(
     const edges = routes.map((r) => {
       const ends = r.target === c.oid
       return {
+        // Keep the child, even on intermediate rows where the lane just passes through.
+        source: r.source,
         from: r.from,
         to: ends ? index : r.index,
         color: ends && r.from !== r.index ? color : r.color,
@@ -325,7 +335,7 @@ export function graph(
       if (dest === undefined ? !more : dest <= i) continue
       const first = p === 0
       const lane = first ? { index, color } : allocate()
-      routes.push({ target, from: index, ...lane, first, dashed: c.tree ? true : undefined })
+      routes.push({ source: c.oid, target, from: index, ...lane, first, dashed: c.tree ? true : undefined })
     }
     const width = 1 + Math.max(index, ...edges.map((e) => Math.max(e.from, e.to)))
     return { index, color, edges, width }

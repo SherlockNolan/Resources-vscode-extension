@@ -1,4 +1,4 @@
-import { tr, displayLanguage } from '../../src/i18n'
+import { tr } from '../../src/i18n'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { send, Button, icon, useMessages } from '../common'
 import {
@@ -11,19 +11,29 @@ import {
   type DetailsPosition,
   type WorktreeOverview,
 } from '../../src/git/model'
-import { remember, Split, ErrorBar, clippedTitle } from './parts'
+import { remember, Split, ErrorBar } from './parts'
 import { act, request, Workspace } from './diff'
-import { navigationLayout } from '../../src/git/navigation'
+import { navigationLayout, type HistoryColumns, type NavigationLayout } from '../../src/git/navigation'
+import {
+  ColumnOptions,
+  HistoryCells,
+  historyLabels,
+  historyLayout,
+  historyOffsets,
+  rowAt,
+  type Highlight,
+} from './history'
 import { Inspector, type DetailTab } from './inspector'
 import { GitNavigation } from './navigation'
 import {
   historyRows,
-  isBranch,
+  branchTitle,
+  isFilterRef,
+  filterLabel,
+  historyFocus,
   merged,
   refKey,
   scopedBranches,
-  treeId,
-  treeLabel,
   type HistoryRow,
   type TreeFilter,
 } from './refs'
@@ -81,7 +91,7 @@ const empty: Scope = { refs: [], query: '', file: '' }
 function refreshScope(scope: Scope, state: State): Scope {
   if (!scope.refs.length) return scope
   const current = new Map(state.refs.map((x) => [refKey(x), x]))
-  const refs = scope.refs.flatMap((x) => current.get(refKey(x)) ?? (isBranch(x) ? [] : [x]))
+  const refs = scope.refs.flatMap((x) => current.get(refKey(x)) ?? (isFilterRef(x) ? [] : [x]))
   return { ...scope, refs }
 }
 function GitActions({
@@ -131,7 +141,8 @@ function CommitGraph({
   end,
   width,
   columns,
-  rowHeight,
+  offsets,
+  focus,
 }: {
   lanes: ReturnType<typeof graph>
   rows: HistoryRow[]
@@ -140,16 +151,18 @@ function CommitGraph({
   end: number
   width: number
   columns: number
-  rowHeight: number
+  offsets: number[]
+  focus?: Highlight
 }) {
   const pitch = Math.min(16, (width - 30) / Math.max(1, columns - 1))
   const x = (n: number) => 15 + Math.round(n * pitch)
   const visible = lanes.slice(from, end)
+  const center = (n: number) => Math.floor((offsets[n] + offsets[n + 1]) / 2) - offsets[from]
   const straight: React.ReactNode[] = [],
     curves: React.ReactNode[] = []
   const nodes = visible.map((lane, i) => {
     const c = rows[from + i],
-      y = i * rowHeight + Math.floor(rowHeight / 2)
+      y = center(from + i)
     const cx = x(lane.index),
       color = palette[lane.color]
     const merge = c.parents.length > 1 || !!c.tree,
@@ -158,12 +171,15 @@ function CommitGraph({
       const left = x(edge.from),
         right = x(edge.to),
         key = i + ':' + k
-      const start = y - rowHeight
+      const start = center(from + i - 1)
+      const rowHeight = y - start
+      const muted = focus && !focus.active.has(edge.source) ? 'gmutedHistory' : undefined
       const strokeDasharray = edge.dashed ? '3 4' : undefined
       if (left === right) {
         straight.push(
           <path
             key={key}
+            className={muted}
             d={`M${left} ${start}V${y}`}
             stroke={palette[edge.color]}
             strokeDasharray={strokeDasharray}
@@ -172,7 +188,7 @@ function CommitGraph({
       } else {
         const d = `M${left} ${start}C${left} ${start + rowHeight * 0.55} ${right} ${y - rowHeight * 0.55} ${right} ${y}`
         curves.push(
-          <g key={key}>
+          <g key={key} className={muted}>
             {Math.abs(edge.from - edge.to) > 1 && (
               <path d={d} stroke="var(--surface)" strokeWidth={5} strokeLinecap="butt" />
             )}
@@ -182,7 +198,12 @@ function CommitGraph({
       }
     })
     return (
-      <g key={c.oid} transform={`translate(${cx} ${y})`} fill={color}>
+      <g
+        key={c.oid}
+        className={focus && !focus.active.has(c.oid) ? 'gmutedHistory' : undefined}
+        transform={`translate(${cx} ${y})`}
+        fill={color}
+      >
         {current && <circle r={7} stroke={color} fill="var(--surface)" strokeWidth={1.5} />}
         <circle
           r={merge ? 4.5 : 4.8}
@@ -198,8 +219,8 @@ function CommitGraph({
       className="ggraph"
       aria-hidden="true"
       width={width}
-      height={visible.length * rowHeight}
-      style={{ top: from * rowHeight }}
+      height={offsets[end] - offsets[from]}
+      style={{ top: offsets[from] }}
       fill="none"
       strokeWidth={2}
       strokeLinecap="round"
@@ -211,6 +232,10 @@ function CommitGraph({
   )
 }
 function History({
+  labels,
+  settings,
+  showColumns,
+  hoverRef,
   overview,
   scope,
   state,
@@ -227,6 +252,10 @@ function History({
 }: {
   overview?: WorktreeOverview
   selection: string
+  settings: HistoryColumns
+  labels: ReturnType<typeof historyLabels>
+  showColumns: (target: MenuTarget) => void
+  hoverRef: React.RefObject<((ref?: Ref) => void) | null>
   select: (hash: string) => void
   position: DetailsPosition
   tab: DetailTab
@@ -245,61 +274,50 @@ function History({
   const [wide, setWide] = useState(false)
   const mode = useState(false)
   const right = position === 'right' && wide
-  const rowHeight = right ? 44 : 27
-  const [count, size] = useState(35),
+  const [count, size] = useState(500),
     list = useRef<HTMLDivElement>(null)
   const pending = useRef(0),
     append = useRef(false)
-  const [maxWidth, setMaxWidth] = useState(220)
+  const [available, setAvailable] = useState(0)
+  const [hover, highlight] = useState<Ref>()
+  React.useImperativeHandle(hoverRef, () => highlight, [])
+  const layout = useMemo(() => historyLayout(available, settings, right), [available, settings, right])
   const paged = more && !scope.query && !scope.file
   const rows = useMemo<HistoryRow[]>(
     () =>
       scope.query || scope.file || !overview || (scope.mode && !scope.refs.length)
         ? commits
-        : historyRows(commits, overview.trees, scope.refs),
+        : historyRows(commits, overview.trees, scope.refs, scope.mode),
     [commits, overview, scope],
   )
-  const preview = overview?.trees.find((tree) => treeId(tree) === selection)
+  const preview = overview?.trees.find((tree) => refKey(tree) === selection)
   const graphHead = useMemo(() => rows.find((c) => c.tree?.current)?.oid || state.head, [rows, state.head])
   const lanes = useMemo(() => graph(rows, graphHead, paged, palette.length), [rows, graphHead, paged])
-  const occupied = useMemo(
-    () =>
-      new Map(
-        state.refs
-          .filter(
-            (t) =>
-              t.type === 'worktree' &&
-              t.note &&
-              !('detached' in t && t.detached) &&
-              !('missing' in t && t.missing),
-          )
-          .map((t) => [t.note, t]),
-      ),
-    [state.refs],
-  )
-  const columns = Math.max(1, ...lanes.slice(Math.max(0, pos - 8), pos + count + 10).map((l) => l.width))
-  const width = Math.min(maxWidth, Math.max(right ? 49 : 76, (columns - 1) * 16 + 30))
-  const refs = useMemo(() => {
-    const map = new Map<string, Ref[]>()
-    for (const x of state.refs)
-      if (['branch', 'remote', 'tag'].includes(x.type)) map.set(x.oid, [...(map.get(x.oid) || []), x])
-    return map
-  }, [state.refs])
+  const focus = useMemo(() => historyFocus(rows, hover), [rows, hover])
+  const offsets = useMemo(() => historyOffsets(rows, labels, layout), [rows, labels, layout])
+  const from = Math.max(0, rowAt(offsets, pos) - 5)
+  const end = Math.min(rows.length, rowAt(offsets, pos + count) + 6)
+  const columns = Math.max(1, ...lanes.slice(from, end).map((l) => l.width))
+  const maxWidth = available <= 470 ? 90 : Math.min(220, available * 0.25)
+  const width = Math.min(Math.max(49, maxWidth), Math.max(right ? 49 : 76, (columns - 1) * 16 + 30))
+  // Directory choices can change the pending rows without changing the Git walk.
+  const filter = useMemo(() => [...new Set(scope.refs.map((x) => x.oid).filter(Boolean))], [scope.refs])
+  const noTips = !!(scope.mode || scope.refs.length) && !filter.length
   const load = (skip: number) => {
     append.current = skip > 0
-    const { refs, query, file } = scope
-    const filter = [...new Set(refs.map((x) => x.oid))]
-    if (scope.mode && !filter.length) {
+    const { query, file } = scope
+    if (noTips) {
       pending.current = 0
       next(false)
       return
     }
     send('history', { filter, query, file, skip, request: (pending.current = request()) })
   }
-  const key = JSON.stringify([scope.mode, scope.query, scope.file, scope.refs.map(refKey)]),
+  const key = JSON.stringify([noTips, scope.query, scope.file, filter]),
     sig = state.head + state.refs.map((x) => x.oid).join()
   useEffect(() => {
     setRows([])
+    highlight(undefined)
     select('')
     scroll(0)
     if (list.current) list.current.scrollTop = 0
@@ -318,20 +336,22 @@ function History({
     const observe = new ResizeObserver(() => {
       if (!expanded) setWide(container.clientWidth >= 680)
       if (!el.clientHeight) return
-      size(Math.ceil(el.clientHeight / rowHeight) + 6)
-      setMaxWidth(el.clientWidth <= 470 ? 90 : 220)
+      size(el.clientHeight)
+      setAvailable(el.clientWidth)
     })
     observe.observe(el)
     observe.observe(container)
     return () => observe.disconnect()
-  }, [rowHeight, expanded])
+  }, [expanded])
   useEffect(() => {
     const el = list.current
     if (!el || expanded) return
-    const top = rows.findIndex((c) => c.oid === selection) * rowHeight
-    if (top >= 0 && (top < el.scrollTop || top + rowHeight > el.scrollTop + el.clientHeight))
+    const index = rows.findIndex((c) => c.oid === selection)
+    if (index < 0) return
+    const top = offsets[index]
+    if (top < el.scrollTop || offsets[index + 1] > el.scrollTop + el.clientHeight)
       el.scrollTop = Math.max(0, top - el.clientHeight / 2)
-  }, [rowHeight, expanded])
+  }, [layout.compact, layout.split, layout.stacked, expanded])
   useMessages((m) => {
     if (m.request === pending.current) {
       pending.current = 0
@@ -349,147 +369,84 @@ function History({
     }
     select(commit.oid)
   }
-  const from = Math.max(0, pos - 5),
-    end = Math.min(rows.length, pos + count)
-  const col = { '--graph-width': width + 'px' } as React.CSSProperties
+  const col = { '--graph-width': width + 'px', '--history-columns': layout.tracks } as React.CSSProperties
   return (
     <Split vertical={!right} start={right ? 0.45 : 0.48} id={right ? 'timelineRight' : 'timeline'}>
-      <div className={'gcol gtimeline' + (right ? ' gcompact' : '')}>
-        <div className="growHead" style={col}>
-          <span>{tr('Graph')}</span>
-          <span>{tr('Message')}</span>
-          <span>{tr('Author')}</span>
-          <span>{tr('Date')}</span>
-          <span>{tr('Commit ID')}</span>
+      <div
+        className={
+          'gcol gtimeline' +
+          (layout.compact ? ' gcompact' : '') +
+          (layout.split ? ' gshowTrees' : '') +
+          (layout.stacked ? ' gstackedHistory' : '')
+        }
+        style={col}
+      >
+        <div className="growHead" onContextMenu={(e) => showColumns(atPointer(e))}>
+          <span className="ggraphTitle">
+            {tr('Graph')}
+            <button
+              className="tool"
+              aria-label={tr('Columns')}
+              title={tr('Columns')}
+              aria-haspopup="menu"
+              onClick={(e) => showColumns({ anchor: e.currentTarget, keyboard: !e.detail })}
+            >
+              {icon('layout-column')}
+            </button>
+          </span>
+          {layout.split && (
+            <>
+              <span>{tr('Branch')}</span>
+              <span>{tr('Worktree')}</span>
+            </>
+          )}
+          {!layout.stacked && <span>{tr('Message')}</span>}
+          {layout.author && <span>{tr('Author')}</span>}
+          {layout.date && <span>{tr('Date')}</span>}
+          {layout.commit && <span>{tr('Commit ID')}</span>}
         </div>
         <div
           className="gscroll"
           ref={list}
           onScroll={(e) => {
             const el = e.currentTarget
-            scroll(Math.floor(el.scrollTop / rowHeight))
+            scroll(el.scrollTop)
             if (el.scrollHeight - el.scrollTop - el.clientHeight < 360 && more && !pending.current)
               load(commits.length)
           }}
         >
-          <div style={{ height: rows.length * rowHeight, position: 'relative' }}>
+          <div style={{ height: offsets[rows.length], position: 'relative' }}>
             {rows.slice(from, end).map((c, j) => {
-              const i = from + j,
-                l = lanes[i],
-                stamp = new Date(c.time * 1000)
-              if (c.tree) {
-                const tree = c.tree
-                return (
-                  <button
-                    key={c.oid}
-                    className={'gcommitRow gpendingRow' + (selection === c.oid ? ' gsel' : '')}
-                    style={{ ...col, top: i * rowHeight, height: rowHeight }}
-                    title={tree.name}
-                    aria-pressed={selection === c.oid}
-                    onClick={() => select(c.oid)}
-                    onContextMenu={(e) => context(e, tree)}
-                  >
-                    <span aria-hidden="true" />
-                    <span
-                      className="gsubject"
-                      style={{ '--ref-color': palette[l.color] } as React.CSSProperties}
-                    >
-                      <span>
-                        <em>
-                          {icon('worktree')}
-                          {treeLabel(tree)}
-                        </em>
-                        {c.subject}
-                      </span>
-                      <small className="gcounts">
-                        {tr('{0} changed', tree.dirty!)}
-                        {!!tree.conflicts && (
-                          <span className="gdel">{tr('{0} conflicts', tree.conflicts)}</span>
-                        )}
-                        {tree.added !== undefined && (
-                          <>
-                            <span className="gadd">+{tree.added}</span>
-                            <span className="gdel">−{tree.deleted}</span>
-                          </>
-                        )}
-                      </small>
-                    </span>
-                  </button>
-                )
-              }
+              const i = from + j
+              const hot = focus && (c.oid === focus.tip || c.oid === focus.ref.oid)
               return (
                 <button
                   key={c.oid}
-                  className={
-                    'gcommitRow ' +
-                    ((selection === c.oid ? 'gsel ' : '') + (compare === c.oid ? 'gpick' : ''))
-                  }
-                  style={{ ...col, top: i * rowHeight, height: rowHeight }}
+                  className={[
+                    'gcommitRow',
+                    c.tree && 'gpendingRow',
+                    selection === c.oid && 'gsel',
+                    compare === c.oid && 'gpick',
+                    hot && 'ghistoryFocus',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  style={{ top: offsets[i], height: offsets[i + 1] - offsets[i] }}
+                  title={c.tree?.name}
                   aria-pressed={selection === c.oid}
-                  aria-description={tr('Ctrl+click to set the comparison base')}
-                  onClick={(e) => pick(c, e)}
-                  onContextMenu={(e) => context(e, { type: 'log', name: '', oid: c.oid })}
+                  aria-description={c.tree ? undefined : tr('Ctrl+click to set the comparison base')}
+                  onClick={(e) => (c.tree ? select(c.oid) : pick(c, e))}
+                  onContextMenu={(e) => context(e, c.tree ?? { type: 'log', name: '', oid: c.oid })}
                 >
-                  <span aria-hidden="true" />
-                  <span
-                    className="gsubject"
-                    onMouseEnter={(e) => clippedTitle(e.currentTarget, c.subject)}
-                    style={{ '--ref-color': palette[l.color] } as React.CSSProperties}
-                  >
-                    {right ? (
-                      <>
-                        <span>{c.subject}</span>
-                        <small>
-                          {compare === c.oid && <em className="gbaseMark">{tr('BASE')}</em>}
-                          {c.oid.slice(0, 8)} · {stamp.toTimeString().slice(0, 5)} ·{' '}
-                          {refs.get(c.oid)?.some((x) => x.type === 'branch' && occupied.has(x.name)) &&
-                            icon('worktree')}
-                          {refs.get(c.oid)?.[0]?.name || c.author}
-                        </small>
-                      </>
-                    ) : (
-                      <>
-                        {compare === c.oid && <em className="gbaseMark">{tr('BASE')}</em>}
-                        {c.oid === state.head && (
-                          <em className="gheadRef" title="">
-                            HEAD
-                          </em>
-                        )}
-                        {refs.get(c.oid)?.map((x) => (
-                          <em
-                            key={x.type + x.name}
-                            className={x.type}
-                            onMouseEnter={(e) =>
-                              clippedTitle(
-                                e.currentTarget,
-                                x.name,
-                                x.type === 'branch' ? occupied.get(x.name)?.name : undefined,
-                              )
-                            }
-                          >
-                            {x.type === 'branch' && occupied.has(x.name) && icon('worktree')}
-                            {x.type === 'remote' && icon('cloud')}
-                            {x.type === 'tag' && icon('tag')}
-                            {x.name}
-                          </em>
-                        ))}
-                        {overview?.trees
-                          .filter((t) => t.detached && !t.missing && t.oid === c.oid)
-                          .map((t) => (
-                            <em key={t.name} title={t.name}>
-                              {icon('worktree')}
-                              {treeLabel(t)}
-                            </em>
-                          ))}
-                        {c.subject}
-                      </>
-                    )}
-                  </span>
-                  <span>{c.author}</span>
-                  <span>
-                    {stamp.toLocaleDateString(displayLanguage())} {stamp.toTimeString().slice(0, 5)}
-                  </span>
-                  <code title={c.oid}>{c.oid.slice(0, 8)}</code>
+                  <HistoryCells
+                    row={c}
+                    labels={labels}
+                    layout={layout}
+                    head={state.head}
+                    compare={compare}
+                    highlight={focus}
+                    color={palette[lanes[i].color]}
+                  />
                 </button>
               )
             })}
@@ -501,7 +458,8 @@ function History({
               end={end}
               width={width}
               columns={columns}
-              rowHeight={rowHeight}
+              offsets={offsets}
+              focus={focus}
             />
           </div>
           {more && commits.length > 0 && (
@@ -538,7 +496,7 @@ function History({
             mode={mode}
             hash={selection}
             repo={state.path.split(/[\\/]/).pop() || state.path}
-            refs={refs.get(selection) || []}
+            refs={labels.byHash.get(selection) || []}
             compare={compare}
             setCompare={setCompare}
             tab={tab}
@@ -634,9 +592,16 @@ function RepositoryView() {
     [expanded, expand] = useState(false),
     [plan, rebase] = useState<{ base: string; steps: Step[] }>()
   const [nav, setNav] = useState(() => navigationLayout())
+  const labels = useMemo(() => historyLabels(state?.refs || []), [state?.refs])
+  const [columnMenu, showColumns] = useState<MenuTarget>()
+  const hoverRef = useRef<((ref?: Ref) => void) | null>(null)
+  function updateNav(layout: NavigationLayout) {
+    setNav(layout)
+    send('gitNavigation', { layout })
+  }
   const overview = useWorktrees(
     state,
-    !offline && (!!scope.mode || (!nav.hidden.includes('worktree') && !nav.closed.includes('worktree'))),
+    !offline && (!work || (!nav.hidden.includes('worktree') && !nav.closed.includes('worktree'))),
   )
   const effective = useMemo(
     () =>
@@ -699,8 +664,31 @@ function RepositoryView() {
     )
   const context = (e: React.MouseEvent, item: Ref) => popup({ target: atPointer(e), item })
   return (
-    <div className={'git gcol' + (expanded && !work && selection ? ' gexpanded' : '')}>
-      <div className="gbar gtop">
+    <div
+      className={'git gcol' + (expanded && !work && selection ? ' gexpanded' : '')}
+      onKeyDown={(e) => {
+        if (
+          e.key === 'Escape' &&
+          !e.defaultPrevented &&
+          !work &&
+          !expanded &&
+          !plan &&
+          !menu &&
+          !columnMenu &&
+          (scope.mode || scope.refs.length) &&
+          !(e.target as HTMLElement).closest(
+            'input, textarea, select, [contenteditable], .monaco-editor, [role="menu"]',
+          )
+        )
+          go(empty)
+      }}
+    >
+      <div
+        className="gbar gtop"
+        onContextMenu={(e) => {
+          if (!(e.target as HTMLElement).closest('input')) showColumns(atPointer(e))
+        }}
+      >
         <button
           className="tool gproject"
           aria-label={tr('Switch Repository')}
@@ -777,10 +765,8 @@ function RepositoryView() {
         <GitNavigation
           state={state}
           layout={nav}
-          update={(layout) => {
-            setNav(layout)
-            send('gitNavigation', { layout })
-          }}
+          update={updateNav}
+          highlight={(ref) => hoverRef.current?.(ref)}
           work={work}
           onWork={() => {
             expand(false)
@@ -802,7 +788,7 @@ function RepositoryView() {
         ) : (
           <>
             {(scope.mode || scope.refs.length > 0 || scope.file || scope.query) && (
-              <div className="gbar">
+              <div className="gbar" onContextMenu={(e) => showColumns(atPointer(e))}>
                 {icon('filter')}
                 <div className="gfilterItems">
                   {scope.mode && (
@@ -817,13 +803,21 @@ function RepositoryView() {
                     <button
                       key={refKey(ref)}
                       className="gfilterChip"
+                      title={
+                        ref.type === 'branch' ? branchTitle(ref, labels.checkouts.get(ref.name)) : ref.name
+                      }
                       aria-label={tr('Remove filter: {0}', ref.name)}
                       onClick={() => go({ ...scope, refs: scope.refs.filter((x) => x !== ref) })}
                     >
-                      {isBranch(ref) && icon(ref.type === 'remote' ? 'cloud' : 'git-branch')}
-                      <span className="grow" onMouseEnter={(e) => clippedTitle(e.currentTarget, ref.name)}>
-                        {ref.name}
-                      </span>
+                      {isFilterRef(ref) &&
+                        icon(
+                          ref.type === 'worktree'
+                            ? 'worktree'
+                            : ref.type === 'remote'
+                              ? 'cloud'
+                              : 'git-branch',
+                        )}
+                      <span className="grow">{filterLabel(ref)}</span>
                       {icon('close')}
                     </button>
                   ))}
@@ -837,6 +831,10 @@ function RepositoryView() {
               </div>
             )}
             <History
+              labels={labels}
+              hoverRef={hoverRef}
+              settings={nav.columns}
+              showColumns={showColumns}
               scope={effective}
               overview={overview}
               state={state}
@@ -854,6 +852,11 @@ function RepositoryView() {
           </>
         )}
       </Split>
+      {columnMenu && (
+        <Menu target={columnMenu} className="gmenu" close={() => showColumns(undefined)}>
+          <ColumnOptions columns={nav.columns} change={(columns) => updateNav({ ...nav, columns })} />
+        </Menu>
+      )}
       {menu && (
         <Menu target={menu.target} close={() => popup(undefined)} className="gmenu">
           <GitActions

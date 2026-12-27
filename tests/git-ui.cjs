@@ -708,9 +708,112 @@ async function checkWorktrees(page, ui, send, snap) {
   const row = page.locator('.gpendingRow')
   await row.waitFor()
   assert.equal(await page.locator('.ggraph [stroke-dasharray]').count(), 1)
-  assert.equal(await page.locator('.gsubject em.branch .codicon-worktree').count(), 3)
+  assert.equal(await page.locator('.gsubject em.branch .codicon-worktree').count(), 0)
+  assert.equal(await page.locator('.gsubject em.branch .codicon-git-branch').count(), 4)
+  assert.equal(await row.locator('.ghistoryDirectory').innerText(), 'loader')
   const linked = page.locator('[data-ref="/home/lab/loader"]')
   assert.match(await linked.innerText(), /↑1 ↓2/)
+  const loader = page.locator('[data-ref="fix/loader"]')
+  const main = page.locator('[data-ref="main"]')
+  const beforeHover = await latest('history')
+  await linked.hover()
+  await page.locator('.gpendingRow.ghistoryFocus').waitFor()
+  assert.ok((await linked.getAttribute('title')).includes(other.name))
+  assert.equal(await page.locator('.branch.gmutedHistory').count(), 0)
+  assert.equal(await page.locator('em.grefFocus').innerText(), other.note)
+  assert.ok(await page.locator('.ggraph > .gmutedHistory').count())
+  await loader.hover()
+  await page.locator('.branch.gmutedHistory').first().waitFor()
+  assert.ok((await loader.getAttribute('title')).includes(other.name))
+  assert.ok((await page.locator('em.grefFocus').getAttribute('title')).includes(other.name))
+  await page.locator('.growHead').hover()
+  assert.equal(await page.locator('.gmutedHistory').count(), 0)
+  assert.deepEqual(await latest('history'), beforeHover)
+  const tips = async (...ids) => {
+    await page.waitForFunction(
+      (expected) =>
+        JSON.stringify(window.calls.filter((x) => x.type === 'history').at(-1).filter) ===
+        JSON.stringify(expected),
+      ids.map(sha),
+    )
+    assert.equal(
+      await page.locator('.gref[aria-pressed=true]').count(),
+      await page.locator('.gfilterChip').count(),
+    )
+  }
+  const ctrl = { modifiers: ['Control'] }
+  const shift = { modifiers: ['Shift'] }
+  await linked.click()
+  await tips(3)
+  assert.equal(await page.locator('.gfilterChip').getAttribute('title'), other.name)
+  await linked.click()
+  await tips()
+  await linked.click()
+  await tips(3)
+  const sharedRequest = await latest('history')
+  assert.equal(await page.locator('.gfilterChip .codicon-worktree').count(), 1)
+  await loader.click(ctrl)
+  await page.waitForFunction(() => document.querySelectorAll('.gfilterChip').length === 2)
+  await tips(3)
+  await linked.click()
+  await row.waitFor({ state: 'detached' })
+  await tips(3)
+  assert.equal(await loader.getAttribute('aria-pressed'), 'true')
+  assert.ok((await page.locator('.gfilterChip').getAttribute('title')).includes(other.name))
+  assert.deepEqual(await latest('history'), sharedRequest)
+  await page.locator('[data-ref="/home/lab/training"]').click(ctrl)
+  await page.locator('[data-ref="/home/lab/ready"]').click(shift)
+  await tips(3, 0, 6)
+  await row.waitFor()
+  assert.equal(await page.locator('.gfilterChip').count(), 4)
+  await main.click(ctrl)
+  await page.locator('[data-ref="origin/main"]').click(ctrl)
+  await tips(3, 0, 6, 7)
+  assert.equal(await page.locator('.gfilterChip').count(), 6)
+  assert.equal(await page.evaluate(() => window.calls.some((x) => x.id === 'tree')), false)
+  await page.locator('.gfilterItems').click({ button: 'right' })
+  await page.getByRole('menuitemcheckbox', { name: ui('Worktree', '工作树'), exact: true }).click()
+  const shared = page.locator('.gcommitRow').filter({ hasText: 'Merge branch main into feature/amp' }).first()
+  await shared.locator('.gpairStack').first().waitFor()
+  assert.equal((await latest('gitNavigation')).layout.columns.worktree, true)
+  assert.equal(await shared.locator('em.branch').count(), 2)
+  assert.equal(await shared.locator('.ghistoryDirectory').innerText(), 'ready')
+  const alignment = await shared.evaluate((el) => {
+    const center = (item) => item.getBoundingClientRect().top + item.getBoundingClientRect().height / 2
+    const point =
+      document.querySelectorAll('.ggraph g[transform]')[
+        [...document.querySelectorAll('.gcommitRow')].indexOf(el)
+      ]
+    return [
+      el.clientHeight,
+      Math.abs(center(el.querySelectorAll('em.branch')[1]) - center(el.querySelector('.ghistoryDirectory'))),
+      Math.abs(center(el) - center(point)),
+    ]
+  })
+  assert.equal(alignment[0], 48)
+  assert.ok(alignment[1] < 3 && alignment[2] <= 1, JSON.stringify(alignment))
+  await snap('git-combined-filters')
+  await send({ type: 'commitDetailsPosition', position: 'right' })
+  await page.locator('.gstackedHistory').waitFor()
+  await page.waitForFunction(() => document.querySelector('.gstackedHistory .gpairStack'))
+  assert.equal(await shared.evaluate((el) => el.clientHeight), 69)
+  assert.ok(
+    await shared.evaluate((el) => {
+      const label = el.querySelector('.ghistoryDirectory').getBoundingClientRect()
+      const message = el.querySelector('.gmessage').getBoundingClientRect()
+      return message.top >= label.bottom && message.bottom <= el.getBoundingClientRect().bottom
+    }),
+  )
+  await snap('git-worktree-columns-right')
+  await send({ type: 'commitDetailsPosition', position: 'bottom' })
+  await page.locator('.gstackedHistory').waitFor({ state: 'detached' })
+  await page.locator('.growHead').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: ui('Reset Columns', '重置列') }).click()
+  await page.locator('.gpairStack').first().waitFor({ state: 'detached' })
+  await main.focus()
+  await page.keyboard.press('Escape')
+  await tips()
+  await row.waitFor()
   await row.click({ modifiers: ['Control'] })
   const preview = page.locator('.gtreePreview')
   await preview.locator('.monaco-diff-editor').waitFor()
@@ -734,6 +837,7 @@ async function checkWorktrees(page, ui, send, snap) {
   await send({ type: 'commitDetailsPosition', position: 'right' })
   await page.locator('[data-split="worktreeRight"]').waitFor()
   await linked.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: ui('Open Worktree', '打开工作树') }).waitFor()
   await page.getByRole('menuitem', { name: ui('Merge into Current Branch', '合并到当前分支') }).waitFor()
   assert.equal(
     await page.getByRole('menuitem', { name: ui('Clean Up Merged Worktree', '清理已合并的工作树') }).count(),
@@ -1160,7 +1264,11 @@ async function main() {
           assert.equal(await firstCommit.locator('code').getAttribute('title'), rows[0].oid)
           const branch = page.locator('[data-section="branch"] .gref').first()
           await branch.hover()
-          assert.equal(await branch.evaluate((el) => el.title), '')
+          assert.ok(
+            (await branch.getAttribute('title')).includes(
+              ui('Not checked out in any worktree', '未在任何工作树中检出'),
+            ),
+          )
           await page
             .locator('.gcommitRow')
             .nth(1)

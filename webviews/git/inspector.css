@@ -20,12 +20,6 @@
 .git .gcounts .gdel {
   color: var(--vscode-errorForeground, #db4747);
 }
-.git .gcompact :is(.growHead, .gcommitRow) {
-  grid-template-columns: var(--graph-width) minmax(0, 1fr);
-}
-.gcompact :is(.growHead, .gcommitRow) > :nth-child(n + 3) {
-  display: none;
-}
 .gcompact .gsubject > :is(span, small) {
   display: block;
   overflow: hidden;

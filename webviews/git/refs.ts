@@ -7,6 +7,7 @@ interface Entry {
   glyph: string
   detail?: string
   current?: boolean
+  title?: string
   ref: Ref
 }
 
@@ -21,10 +22,38 @@ export interface Folder {
 
 export const refKey = (ref: Ref) => ref.type + ':' + ref.name
 export const isBranch = (ref: Ref) => ref.type === 'branch' || ref.type === 'remote'
+export const isFilterRef = (ref: Ref) => isBranch(ref) || ref.type === 'worktree'
+export const directoryName = (name: string) => name.split(/[\\/]/).pop() || name
+export const filterLabel = (ref: Ref) => (ref.type === 'worktree' ? directoryName(ref.name) : ref.name)
+export function checkoutMap(refs: Ref[]) {
+  const map = new Map<string, Ref[]>()
+  for (const ref of refs) {
+    if (
+      ref.type !== 'worktree' ||
+      !ref.note ||
+      ('missing' in ref && ref.missing) ||
+      ('detached' in ref ? ref.detached : ref.note === 'detached')
+    )
+      continue
+    const entries = map.get(ref.note) ?? []
+    entries.push(ref)
+    map.set(ref.note, entries)
+  }
+  return map
+}
+
+export function branchTitle(ref: Ref, trees?: Ref[]) {
+  return (
+    ref.name +
+    ' · ' +
+    (trees?.length
+      ? tr('Worktree: {0}', trees.map((t) => t.name).join(', '))
+      : tr('Not checked out in any worktree'))
+  )
+}
 
 export type TreeFilter = 'trees' | 'unmerged'
 export type HistoryRow = Commit & { tree?: Worktree }
-export const treeId = (tree: Worktree) => 'worktree:' + tree.name
 export const treeLabel = (tree: Worktree) =>
   tree.detached ? tr('Detached at {0}', tree.oid.slice(0, 8)) : tree.note || tree.name
 export const merged = (tree: Worktree, base: string) =>
@@ -40,13 +69,21 @@ export function scopedBranches(refs: Ref[], mode: TreeFilter, overview?: Worktre
 }
 
 // Insert display rows after pagination. Git never receives synthetic IDs or offsets.
-export function historyRows(commits: Commit[], trees: Worktree[], refs: Ref[]): HistoryRow[] {
+export function historyRows(
+  commits: Commit[],
+  trees: Worktree[],
+  refs: Ref[],
+  mode?: TreeFilter,
+): HistoryRow[] {
   const dirty = new Map<string, HistoryRow[]>()
+  // Local paths and branch names remain separate selections even at a shared HEAD.
+  const selected = new Set(refs.map(refKey))
   for (const t of trees) {
     if (!t.dirty || t.missing || t.unavailable) continue
-    if (refs.length && (t.detached || !refs.some((x) => x.type === 'branch' && x.name === t.note))) continue
+    if (mode ? t.detached || !selected.has('branch:' + t.note) : refs.length && !selected.has(refKey(t)))
+      continue
     const row = {
-      oid: treeId(t),
+      oid: refKey(t),
       parents: t.oid ? [t.oid] : [],
       subject: tr('Working Changes'),
       author: '',
@@ -61,9 +98,25 @@ export function historyRows(commits: Commit[], trees: Worktree[], refs: Ref[]): 
   return out
 }
 
+// Limit hover to the loaded commit DAG. No log, checkout or other request on pointer movement.
+export function historyFocus(rows: HistoryRow[], ref?: Ref) {
+  if (!ref) return
+  const tip = ref.type === 'worktree' ? refKey(ref) : ref.oid
+  const active = new Set<string>()
+  let found = false
+  for (const row of rows) {
+    if (row.oid === tip || row.oid === ref.oid || active.has(row.oid)) {
+      found = true
+      active.add(row.oid)
+      for (const parent of row.parents) active.add(parent)
+    }
+  }
+  if (found) return { ref, tip, active }
+}
+
 // Match RefTree's order, including section moves and collapsed folders. During
 // a collapse animation the DOM still contains rows that are no longer selectable.
-export function branchRange(
+export function filterRange(
   roots: Record<Section, Folder>,
   layout: NavigationLayout,
   anchor: string,
@@ -76,7 +129,7 @@ export function branchRange(
     for (const entry of folder.entries) rows.push(entry.ref)
   }
   for (const section of layout.order) {
-    if (section !== 'branch' && section !== 'remote') continue
+    if (section !== 'branch' && section !== 'remote' && section !== 'worktree') continue
     if (!layout.hidden.includes(section) && !layout.closed.includes(section)) visit(roots[section])
   }
   const from = rows.findIndex((x) => refKey(x) === anchor)
@@ -98,7 +151,6 @@ function child(root: Folder, name: string, remote = false) {
   return f
 }
 
-const base = (name: string) => name.split(/[\\/]/).pop() || name
 const glyphs = {
   branch: 'git-branch',
   remote: 'git-branch',
@@ -128,11 +180,7 @@ export function navigationRefs(
   const pathKey = (path: string) =>
     !state.host && /^[a-z]:|^\\\\/i.test(path) ? path.replaceAll('\\', '/').toLowerCase() : path
   const currentPath = pathKey(state.path)
-  const trees = new Map(
-    state.refs
-      .filter((x) => x.type === 'worktree' && x.note && x.note !== 'detached')
-      .map((x) => [x.note, base(x.name)]),
-  )
+  const trees = checkoutMap(state.refs)
   const remotes = [...state.remotes].sort((a, b) => b.length - a.length)
   for (const name of remotes) child(roots.remote, name, true)
   const collator = new Intl.Collator(displayLanguage(), { numeric: true })
@@ -156,16 +204,22 @@ export function navigationRefs(
     }
     if (type === 'branch') {
       current = state.branch === name
-      detail = [note || tr('local only'), current ? state.ahead : trees.get(name)].filter(Boolean).join(' · ')
+      detail = [
+        note || tr('local only'),
+        current ? state.ahead : trees.get(name)?.map(filterLabel).join(', '),
+      ]
+        .filter(Boolean)
+        .join(' · ')
     } else if (type === 'worktree') {
-      label = base(name)
+      label = directoryName(name)
       current = 'current' in ref ? ref.current === true : pathKey(name) === currentPath
       const branch = note && note !== 'detached' ? note : detail
       detail = current
         ? [state.branch || branch, state.files.length ? '*' : '', state.ahead].filter(Boolean).join(' ')
         : branch
     } else if (type === 'stash' || type === 'log') detail = note || detail
-    group.entries.push({ label, glyph: glyphs[type], detail, current, ref })
+    const title = type === 'branch' ? branchTitle(ref, trees.get(name)) : undefined
+    group.entries.push({ label, glyph: glyphs[type], detail, current, ref, title })
   }
   function order(group: Folder) {
     group.folders = new Map([...group.folders].sort(([a], [b]) => compare(a, b)))

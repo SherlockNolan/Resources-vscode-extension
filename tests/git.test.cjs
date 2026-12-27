@@ -31,13 +31,16 @@ const {
   mergeWorktree,
   removeWorktree,
   historyRows,
+  historyFocus,
   parseWorktrees,
 } = require(target + '/git.cjs')
 
 test('Git navigation validates saved layout and keys each server and Windows checkout separately', () => {
   const defaults = navigationLayout()
+  assert.deepEqual(defaults.columns, { worktree: false, author: true, date: true, commit: true })
   assert.deepEqual(defaults.closed, ['log', 'module'])
   const saved = navigationLayout({
+    columns: { worktree: true, date: false, commit: 0, extra: true },
     order: ['tag', 'tag', 'invalid'],
     hidden: ['branch', 'bad'],
     closed: [],
@@ -52,6 +55,7 @@ test('Git navigation validates saved layout and keys each server and Windows che
   assert.deepEqual(saved.folders, ['branch/feat'])
   assert.deepEqual(saved.weights, { tag: 1.25 })
   assert.equal(saved.sort, 'default')
+  assert.deepEqual(saved.columns, { worktree: true, author: true, date: false, commit: true })
   assert.deepEqual(navigationLayout(saved), saved)
   assert.notEqual(repoKey({ host: 'A', path: '/work' }), repoKey({ host: 'B', path: '/work' }))
   assert.equal(repoKey({ host: '', path: 'D:/Code/Lab' }), repoKey({ host: '', path: 'd:\\code\\lab' }))
@@ -142,10 +146,10 @@ test('graph keeps independent tips separate until the common parent and colours 
   const [head, tip, fork, branch] = layout
   assert.deepEqual(head.edges, [])
   assert.equal(tip.index, 1)
-  assert.deepEqual(tip.edges, [{ from: 0, to: 0, color: head.color }])
+  assert.deepEqual(tip.edges, [{ from: 0, to: 0, color: head.color, source: rows[0].oid }])
   assert.deepEqual(fork.edges, [
-    { from: 0, to: 0, color: head.color },
-    { from: 1, to: 0, color: tip.color },
+    { from: 0, to: 0, color: head.color, source: rows[0].oid },
+    { from: 1, to: 0, color: tip.color, source: rows[1].oid },
   ])
   assert.equal(branch.index, tip.index)
   assert.notEqual(branch.color, tip.color)
@@ -172,7 +176,7 @@ test('graph reserves the HEAD track and skips absent parents in filtered history
   assert.equal(head.index, 0)
   assert.equal(base.index, 0)
   assert.equal(base.color, head.color)
-  assert.deepEqual(head.edges, [{ from: 1, to: 1, color: other.color }])
+  assert.deepEqual(head.edges, [{ from: 1, to: 1, color: other.color, source: 'other' }])
   const filtered = graph(rows.slice(0, 2))
   assert.ok(filtered.every((r) => r.edges.length === 0 && r.width === 1))
 })
@@ -342,8 +346,34 @@ test('worktree graph distinguishes shared tips, missing paths and unborn HEAD', 
     lanes[4].edges.some((e) => e.dashed),
     false,
   )
-  assert.equal(historyRows(commits, trees, [{ type: 'branch', name: 'alpha' }]).length, 3)
+  const alpha = { type: 'branch', name: 'alpha', oid: tip }
+  assert.deepEqual(historyRows(commits, trees, [alpha]), commits)
+  assert.equal(historyRows(commits, trees, [alpha], 'trees')[0].tree.name, '/alpha')
+  const mixed = historyRows(commits, trees, [alpha, trees[1]])
+  assert.deepEqual(
+    mixed.map((r) => r.oid),
+    ['worktree:/beta', tip, 'base'],
+  )
+  assert.deepEqual(
+    historyRows([], trees, [trees[3]]).map((r) => r.oid),
+    ['worktree:/empty'],
+  )
+  assert.deepEqual(historyFocus(rows, trees[1]).active, new Set(['worktree:/beta', tip, 'base']))
+  assert.deepEqual(historyFocus(rows, alpha).active, new Set([tip, 'base']))
   assert.equal(historyRows(commits, trees, [{ type: 'tag', name: 'v1' }]).length, 2)
+})
+
+test('hover follows both parents of a merge and leaves unrelated tips alone', () => {
+  const rows = [
+    { oid: 'merge', parents: ['a', 'b'] },
+    { oid: 'other', parents: ['a'] },
+    { oid: 'a', parents: ['base'] },
+    { oid: 'b', parents: ['base'] },
+    { oid: 'base', parents: [] },
+  ]
+  const ref = { type: 'remote', name: 'origin/main', oid: 'merge' }
+  assert.deepEqual(historyFocus(rows, ref).active, new Set(['merge', 'a', 'b', 'base']))
+  assert.equal(historyFocus(rows.slice(1), ref), undefined)
 })
 
 test('worktree merge and cleanup revalidate before writing and keep the merged branch', async (t) => {

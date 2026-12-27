@@ -298,8 +298,20 @@ body[data-view^='git'] #root {
 .gcheckout .gconflictCount {
   color: var(--vscode-gitDecoration-conflictingResourceForeground, var(--vscode-errorForeground)) !important;
 }
-.gcommitRow.gpendingRow .gsubject {
+.gcommitRow.gpendingRow .gmessage {
   grid-column: 2 / -1;
+}
+.gshowTrees .gpendingRow .gmessage {
+  grid-column: 4 / -1;
+}
+.gstackedHistory .gcommitRow .gmessage {
+  grid-column: 2 / -1;
+}
+.gpendingRow .gcounts {
+  color: var(
+    --vscode-gitDecoration-modifiedResourceForeground,
+    var(--vscode-editorWarning-foreground, #ce942e)
+  );
 }
 .gtimeline:not(.gcompact) .gpendingRow .gcounts {
   margin-inline-start: 10px;
@@ -671,32 +683,80 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
     padding-inline: 5px;
   }
 }
-.gtimeline {
-  container-type: inline-size;
-}
 .growHead,
 .git .gcommitRow {
-  grid-template-columns: var(--graph-width) minmax(0, 1fr) minmax(76px, 12%) 135px 85px;
+  grid-template-columns: var(--history-columns);
 }
-@container (max-width: 670px) {
-  .growHead,
-  .git .gcommitRow {
-    grid-template-columns: var(--graph-width) minmax(0, 1fr) 90px 82px;
-  }
-  .growHead > :nth-child(4),
-  .gcommitRow > :nth-child(4) {
-    display: none;
+.growHead .ggraphTitle {
+  line-height: 22px;
+}
+.ggraphTitle .tool {
+  position: absolute;
+  right: 1px;
+  top: 0;
+  height: 22px;
+  width: 22px;
+  background: var(--surface);
+  opacity: 0;
+}
+.growHead:hover .tool,
+.ggraphTitle:focus-within .tool {
+  opacity: 1;
+}
+.gcommitRow .gpairStack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gpairStack > span {
+  height: 21px;
+  line-height: 21px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gpairStack em.branch {
+  max-width: 100%;
+  margin: 0;
+}
+.ghistoryDirectory {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  color: var(--vscode-descriptionForeground, color-mix(in srgb, currentColor 75%, var(--surface)));
+}
+.gmessage .ghistoryDirectory {
+  max-width: 45%;
+  margin-right: 9px;
+}
+.ghistoryDirectory .codicon {
+  margin-right: 5px;
+  vertical-align: -3px;
+}
+.gtimeline .gmutedHistory {
+  opacity: 0.47;
+}
+.gsubject em.grefFocus {
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--ref-color) 27%, var(--surface));
+}
+.gtimeline .ghistoryFocus:not(.gsel) {
+  background: var(--vscode-list-hoverBackground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.vscode-reduce-motion)
+    .gtimeline
+    :is(.ggraph > *, .gcommitRow > *, .gsubject em, .gmessage > span, .gpairStack > span) {
+    transition: opacity 130ms ease-out;
   }
 }
-@container (max-width: 470px) {
-  .growHead,
-  .git .gcommitRow {
-    grid-template-columns: min(var(--graph-width), 90px) minmax(0, 1fr) 77px;
-  }
-  .growHead > :nth-child(3),
-  .gcommitRow > :nth-child(3) {
-    display: none;
-  }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .gtimeline .gmutedHistory {
+  opacity: 0.8;
+}
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .gtimeline .ghistoryFocus {
+  outline: 1px dashed var(--vscode-contrastActiveBorder, var(--accent));
+  outline-offset: -1px;
 }
 .git .gpick {
   box-shadow: inset 3px 0 var(--accent);
