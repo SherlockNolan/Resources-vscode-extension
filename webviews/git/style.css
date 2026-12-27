@@ -569,6 +569,24 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
 .gcommitRow > span.gsubject {
   font-size: 1em;
 }
+.gtimeline:not(.gcompact) .gmessage,
+.gcompact .gmessage > .gworkingTitle,
+.gpairStack > span {
+  display: flex;
+  align-items: center;
+}
+.gtimeline:not(.gcompact) .gworkingTitle {
+  display: contents;
+}
+.gmessage > em,
+.gmessage .ghistoryDirectory {
+  flex: none;
+}
+.gsummaryText,
+.gworkingTitle > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .gsubject em,
 .gbadge {
   display: inline-block;

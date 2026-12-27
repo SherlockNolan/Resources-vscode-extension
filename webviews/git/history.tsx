@@ -177,9 +177,9 @@ export function HistoryCells({
   }
   const details = tree ? (
     <>
-      <span>
+      <span className="gworkingTitle">
         {!split && directory(tree)}
-        {subject}
+        <span>{subject}</span>
       </span>
       <small className="gcounts">
         {tr('{0} changed', tree.dirty!)}
@@ -208,7 +208,7 @@ export function HistoryCells({
       {base}
       {headLabel}
       {refs.map((x) => (split && x.type === 'branch' ? null : badge(x)))}
-      <span className={muted}>{subject}</span>
+      <span className={'gsummaryText' + muted}>{subject}</span>
     </>
   )
   return (
@@ -242,7 +242,11 @@ export function HistoryCells({
       <span
         className={'gsubject gmessage' + (tree ? muted : '')}
         style={style}
-        onMouseEnter={(e) => clippedTitle(e.currentTarget, subject, tree?.name)}
+        onMouseEnter={(e) => {
+          const text = e.currentTarget.querySelector<HTMLElement>('.gsummaryText')
+          if (text && text.scrollWidth > text.clientWidth) e.currentTarget.title = subject
+          else clippedTitle(e.currentTarget, subject, tree?.name)
+        }}
       >
         {details}
       </span>

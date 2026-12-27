@@ -711,6 +711,16 @@ async function checkWorktrees(page, ui, send, snap) {
   assert.equal(await page.locator('.gsubject em.branch .codicon-worktree').count(), 0)
   assert.equal(await page.locator('.gsubject em.branch .codicon-git-branch').count(), 4)
   assert.equal(await row.locator('.ghistoryDirectory').innerText(), 'loader')
+  const offsets = await page.locator('.gcommitRow').evaluateAll((rows) => {
+    const center = (el) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2
+    return rows.flatMap((row) =>
+      Array.from(
+        row.querySelectorAll('.gmessage em, .ghistoryDirectory, .gworkingTitle > span:last-child, .gcounts, .gsummaryText'),
+        (el) => [el.textContent, Math.abs(center(el) - center(row))],
+      ),
+    )
+  })
+  assert.ok(offsets.every(([, offset]) => offset <= 0.5), JSON.stringify(offsets))
   const linked = page.locator('[data-ref="/home/lab/loader"]')
   assert.match(await linked.innerText(), /↑1 ↓2/)
   const loader = page.locator('[data-ref="fix/loader"]')
