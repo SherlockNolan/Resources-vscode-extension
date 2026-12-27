@@ -34,7 +34,9 @@ Already in a Remote-SSH window? Files uses the current connection. Install the b
 
 ## Files and Explorer
 
-![Explorer groups the training and results folders by server. The full-page browser shows the contents of training on lab-gpu.](docs/images/files-explorer.png)
+<p align="center">
+  <img src="docs/images/files-explorer.png" width="100%" alt="Explorer groups the training and results folders by server. The full-page browser shows the contents of training on lab-gpu.">
+</p>
 
 Add `lab-gpu:~/training`, `lab-cpu:~/results`, and a local reports folder to one [Resources Workspace profile](docs/files.md#workspace-profiles). Your VS Code workspace stays unchanged. Open each folder in its own tab, split the editor, and copy `metrics.json` between servers with `Ctrl+C` and `Ctrl+V`.
 
@@ -42,7 +44,9 @@ The full-page folder tree follows the active editor. Hide the browser and Explor
 
 ## Remote Monitor
 
-![Monitor on lab-gpu shows CPU, memory, storage and network trends. GPUs 2 and 3 are idle and selected.](docs/images/monitor.png)
+<p align="center">
+  <img src="docs/images/monitor.png" width="40%" alt="Monitor on lab-gpu shows CPU, memory, storage and network trends. GPUs 2 and 3 are idle and selected.">
+</p>
 
 Check the machine before starting a run. GPUs **2** and **3** are idle, but `/data` is **91% full**. Check where the job will save its checkpoints. Choose **Copy Env Var**, select the two cards, and click **Copy (2)**.
 
@@ -50,7 +54,9 @@ If a card looks idle but still holds memory, use **View Procs** to [find the pro
 
 ## SSH tunnels across servers
 
-![Two Jupyter servers both listen on port 8888. Local ports 8888 and 8889 reach lab-gpu and lab-cpu respectively.](docs/images/ssh-tunnels.png)
+<p align="center">
+  <img src="docs/images/ssh-tunnels.png" width="90%" alt="Two Jupyter servers both listen on port 8888. Local ports 8888 and 8889 reach lab-gpu and lab-cpu respectively.">
+</p>
 
 Open **SSH Tunnels** and filter by `Jupyter`. Both servers can keep port `8888`. In this example, **127.0.0.1:8888** opens the training notebook and **127.0.0.1:8889** opens the results notebook. With **Auto**, the free local port can change. Use the **Forwarded Address** shown for each host.
 
@@ -58,7 +64,9 @@ Open **SSH Tunnels** and filter by `Jupyter`. Both servers can keep port `8888`.
 
 ## Git where the code lives
 
-![The feature/amp branch, commit graph and inline diff show where train.py started using mixed precision.](docs/images/git.png)
+<p align="center">
+  <img src="docs/images/git.png" width="100%" alt="The feature/amp branch, commit graph and inline diff show where train.py started using mixed precision.">
+</p>
 
 Which revision changed the training loop? Right-click the repository in **Source Control → Repositories** and choose **Open Full-Page Git in Resources**. Pick a commit in the graph and select **Changes → train.py** to see the patch. Switch to **File Tree** to read the whole file at that revision without changing your checkout.
 

@@ -4,7 +4,9 @@
 
 Open **Monitor** in the Activity Bar. Choose **Local · Windows**, **Local · Linux**, or an SSH alias to start sampling. To keep the monitor beside your code, choose **Open in Editor** and move the tab to another editor group.
 
-![Overview on lab-gpu with GPU selection active. GPUs 2 and 3 are idle, and the data volume is 91 percent full.](images/monitor.png)
+<p align="center">
+  <img src="images/monitor.png" width="414" alt="Overview on lab-gpu with GPU selection active. GPUs 2 and 3 are idle, and the data volume is 91 percent full.">
+</p>
 
 **Read the host before you launch.** The average GPU utilization here is 33%, but two cards are already in use. Cards 2 and 3 each have 48 GB free. The more immediate limit may be disk space. If checkpoints go to `/data`, compare their expected size with the **98.0G available** on that mount.
 
