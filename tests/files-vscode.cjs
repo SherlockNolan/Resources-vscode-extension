@@ -54,9 +54,30 @@ exports.run = async () => {
     const other = path.join(root, 'sample.txt')
     await fs.writeFile(other, 'test')
     await command('addProject', v.Uri.file(root))
-    await command('addProject', v.Uri.file(nested))
-    await command('addProject', v.Uri.file(nested))
+    const selectedRoot = tree.projectItem(loc(root))
+    const child = { kind: 'folder', loc: loc(nested), parent: selectedRoot }
+    // A view title action receives the focused item and selection, just like a context action.
+    const pick = sidebar.pickProject
+    let picks = 0
+    try {
+      sidebar.pickProject = async () => {
+        picks++
+      }
+      await command('pickProject', selectedRoot, [selectedRoot])
+      await command('pickProject', child, [selectedRoot, child])
+      await command('addProject')
+      assert.equal(picks, 3)
+      assert.deepEqual(profiles.active.roots, [loc(root)])
+      await command('addProject', child, [selectedRoot, child])
+      assert.equal(picks, 3)
+    } finally {
+      sidebar.pickProject = pick
+    }
+    await waitFor(() => sidebar.workspace.selection[0]?.loc?.path === nested, 'reveal newly added folder')
+    await command('addProject', v.Uri.file(root))
+    await waitFor(() => sidebar.workspace.selection[0]?.loc?.path === root, 'reveal duplicate root')
     assert.equal(profiles.active.roots.length, 2)
+    await report('Header ignores focus and selection, context adds directly, duplicates reveal the saved root')
     const initial = await tree.projects.getChildren()
     for (const name of ['.gitignore', '.gitattributes', 'temp.log', 'main.js', 'main.ts'])
       await fs.writeFile(path.join(root, name), '')

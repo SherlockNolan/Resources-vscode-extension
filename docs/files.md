@@ -27,7 +27,7 @@ The three Resources views appear in Explorer by default.
 A profile can group folders from several machines without changing your VS Code `.code-workspace` file.
 
 1. Run **Resources: New Workspace Profile…** and give the profile a name such as `Training`.
-2. Right-click a local or connected Linux folder and choose **Add Folder to Resources Workspace**. In a Files tab, use **Add Current Folder to Resources Workspace**.
+2. Click **Add Folder to Resources Workspace** in the view header to choose a folder, even if another folder is selected. To add a specific folder directly, right-click it and choose the same action. In a Files tab, use **Add Current Folder to Resources Workspace**.
 3. Run **Resources: Group and Sort…** to group roots by host or show a flat list. Drag one project root onto another to reorder the shortcuts. Removing a project from the profile keeps the folder on disk.
 4. Use **Resources: Switch Workspace Profile…** to change sets. Resources saves your folders and the Git repositories you open in each profile. After restarting VS Code, choose a profile from **Resources Workspace** or **Resources Repositories**. The picker lists the last selection first. Offline shortcuts stay available until you choose to connect.
 

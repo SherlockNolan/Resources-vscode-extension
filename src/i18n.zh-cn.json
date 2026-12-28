@@ -925,6 +925,7 @@
   "Last folder · {0}": "上次位置 · {0}",
   "Clear recent folders, last locations and visit counts?": "清除最近访问的目录、各主机上次位置和访问次数？",
   "Added to workspace · {0}": "已添加到工作区 · {0}",
+  "Already in workspace · {0}": "目录已在工作区中 · {0}",
   "Browse Local Folders…": "浏览本机文件夹…",
   "Enter remote folder path": "输入远程目录路径",
   "Add Folder to {0}": "添加目录到 {0}",

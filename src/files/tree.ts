@@ -193,6 +193,14 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       return Array.isArray(match) ? !match.some((sibling) => names.has(excludes.nameKey(sibling))) : !match
     })
   }
+  // Saved roots can be selected even when their SSH server is offline.
+  projectItem(folder: Location) {
+    const group = this.profiles.active.grouped
+      ? this.projectItems().find((i) => i.host === folder.host)
+      : undefined
+    const id = locationId(folder)
+    return this.projectItems(group).find((i) => i.loc && locationId(i.loc) === id)
+  }
   // Construct only the ancestor chain. VS Code loads each visible parent on demand.
   async target(loc: Location, file: boolean, workspace: boolean): Promise<Item | undefined> {
     if (!this.online(loc)) return
@@ -200,10 +208,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     if (workspace) {
       const folder = closestRoot(this.projectRoots(), loc)
       if (!folder) return
-      const group = this.profiles.active.grouped
-        ? this.projectItems().find((i) => i.host === loc.host)
-        : undefined
-      node = this.projectItems(group).find((i) => i.loc && locationId(i.loc) === locationId(folder))
+      node = this.projectItem(folder)
     } else {
       const pin = closestRoot(this.pins, loc)
       if (pin) node = { label: basename(pin), loc: pin, kind: 'pin', parent: this.groups.favorites }

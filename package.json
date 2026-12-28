@@ -13,7 +13,7 @@
     "url": "https://github.com/SherlockNolan/Resources-vscode-extension/issues"
   },
   "description": "Files and Git over SSH with on-demand Windows and Linux monitoring on local and remote hosts",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -532,6 +532,12 @@
         "icon": "$(trash)"
       },
       {
+        "command": "personalResources.pickProject",
+        "title": "%addProject.title%",
+        "category": "Resources",
+        "icon": "$(new-folder)"
+      },
+      {
         "command": "personalResources.addProject",
         "title": "%addProject.title%",
         "category": "Resources",
@@ -693,7 +699,7 @@
           "group": "navigation@0"
         },
         {
-          "command": "personalResources.addProject",
+          "command": "personalResources.pickProject",
           "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
           "group": "navigation@1"
         },
@@ -1001,6 +1007,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "personalResources.pickProject",
+          "when": "false"
+        },
         {
           "command": "personalResources.cut",
           "when": "false"

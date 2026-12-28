@@ -133,6 +133,20 @@ test('Explorer and dedicated Files use distinct views with complementary conditi
       assert.ok(keys[k], nls + ' missing ' + k)
   }
 })
+test('workspace header opens a picker independently of the folder context menus', () => {
+  const { menus } = require('../package.json').contributes
+  const picker = 'personalResources.pickProject'
+  const add = 'personalResources.addProject'
+  const button = menus['view/title'].find((entry) => entry.command === picker)
+  assert.ok(button.group.startsWith('navigation'))
+  assert.ok(button.when.includes('workspace|explorerWorkspace'))
+  assert.ok(!menus['view/title'].some((entry) => entry.command === add))
+  for (const menu of ['view/item/context', 'explorer/context']) {
+    assert.ok(menus[menu].some((entry) => entry.command === add))
+    assert.ok(!menus[menu].some((entry) => entry.command === picker))
+  }
+  assert.ok(menus.commandPalette.some((entry) => entry.command === picker && entry.when === 'false'))
+})
 test('folder menus group native actions first and scope transfers and root operations to the right nodes', () => {
   const { menus, keybindings } = require('../package.json').contributes
   const server = menus['view/item/context'].filter(({ group }) => group?.startsWith('1_server@'))

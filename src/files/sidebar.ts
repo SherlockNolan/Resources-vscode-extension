@@ -87,6 +87,8 @@ export class FilesSidebar {
     register('newProfile', () => this.editName(false))
     register('renameProfile', () => this.editName(true))
     register('deleteProfile', () => this.deleteProfile())
+    // VS Code forwards the focused tree item and selection to view title actions too.
+    register('pickProject', () => this.pickProject())
     register('addProject', (arg?: v.Uri | Item, multi?: (v.Uri | Item)[]) => this.addProject(arg, multi))
     register('removeProject', async (arg?: Item, multi?: Item[]) => {
       const items = multi?.length ? multi : arg ? [arg] : this.selection
@@ -262,18 +264,27 @@ export class FilesSidebar {
       await this.chooseProfile()
       if (!this.profiles.opened) return
     }
-    await this.profiles.add(folders)
-    this.titles()
-    this.tree.refresh()
+    const existing = new Set(this.profiles.active.roots.map(locationId))
+    const additions = folders.filter((folder) => !existing.has(locationId(folder)))
+    if (additions.length) {
+      await this.profiles.add(additions)
+      this.titles()
+      this.tree.refresh()
+    }
     // Adding a root is explicit, so show the result even when Explorer initially collapsed the view.
     if (reveal) {
-      const node = await this.tree.target(folders[0], false, true)
+      const node = this.tree.projectItem(additions[0] ?? folders[0])
       if (node) await this.show(this.workspace, node, false)
     }
-    v.window.setStatusBarMessage(tr('Added to workspace · {0}', this.profiles.title()), 3000)
+    const message = additions.length
+      ? tr('Added to workspace · {0}', this.profiles.title())
+      : tr('Already in workspace · {0}', this.profiles.title())
+    v.window.setStatusBarMessage(message, 3000)
   }
   private async addProject(arg?: v.Uri | Item, multi?: (v.Uri | Item)[]) {
     const selected = multi?.length ? multi : arg ? [arg] : []
+    // Preserve the existing command ID for the command palette and Welcome link.
+    if (!selected.length) return this.pickProject()
     const folders: Location[] = []
     for (const item of selected) {
       if (item instanceof v.Uri) {
@@ -281,7 +292,9 @@ export class FilesSidebar {
         if (loc) folders.push((await this.storage.stat(loc, true)).directory ? loc : parent(loc))
       } else if (item.loc) folders.push(item.kind === 'file' ? parent(item.loc) : item.loc)
     }
-    if (selected.length) return this.add(folders)
+    return this.add(folders)
+  }
+  private async pickProject() {
     const active = this.active()
     const here = active && (active.file ? parent(active.loc) : active.loc)
     const choices: (v.QuickPickItem & { loc?: Location; host?: string })[] = [
