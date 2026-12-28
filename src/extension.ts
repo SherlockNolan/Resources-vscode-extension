@@ -109,6 +109,9 @@ export async function activate(ctx: v.ExtensionContext) {
     boards = new Set<Board>()
   let visibleMonitor: Board | undefined
   const native = detectWorkspace(ctx)
+  let helperInstall: Promise<void> | undefined
+  let helperNeedsReload = false
+  let helperInstallError: string | undefined
   const sessions = new Connections((host) => transfers.disconnect(host), native)
   const storage = new Storage((host) => sessions.get(host))
   const directories = new DirectoryListings(storage, () =>
@@ -502,6 +505,9 @@ export async function activate(ctx: v.ExtensionContext) {
   function cadence() {
     for (const s of sessions.monitored()) s.setInterval(interval(s))
   }
+  function needsHelper(host?: string) {
+    return !!native && host === native.host && !native.info
+  }
   function send(board: Board) {
     if (!board.ready || !board.target.visible) return
     const s = sessions.monitor(board.host)
@@ -518,6 +524,18 @@ export async function activate(ctx: v.ExtensionContext) {
       details: s?.details,
       warnings: s?.warnings,
       interval: s?.interval,
+      helper: needsHelper(board.host)
+        ? {
+            state: !v.workspace.isTrusted
+              ? 'untrusted'
+              : helperInstall
+                ? 'installing'
+                : helperNeedsReload
+                  ? 'reload'
+                  : 'required',
+            error: helperInstallError,
+          }
+        : undefined,
     }
     void board.target.webview.postMessage({ type: 'monitor', page, append: offset !== -1 })
   }
@@ -590,9 +608,20 @@ export async function activate(ctx: v.ExtensionContext) {
               board.host = s.host
               if ('title' in target && 'onDidChangeViewState' in target)
                 target.title = 'Monitor · ' + (s.host || tr('Local'))
-              s.startMonitor(interval(s))
+              if (!needsHelper(s.host)) s.startMonitor(interval(s))
               cadence()
               send(board)
+            }
+            return
+          }
+          if (m.type === 'installHelper' || m.type === 'reloadWindow') {
+            if (!board.ready || m.host !== board.host || !needsHelper(board.host) || !v.workspace.isTrusted)
+              return
+            if (m.type === 'reloadWindow') {
+              if (helperNeedsReload && !helperInstall)
+                await v.commands.executeCommand('workbench.action.reloadWindow')
+            } else if (!helperNeedsReload) {
+              await install(true)
             }
             return
           }
@@ -660,7 +689,7 @@ export async function activate(ctx: v.ExtensionContext) {
     const target = panel('metrics', host === undefined ? 'Monitor' : 'Monitor · ' + (host || tr('Local')))
     bindBoard(target, host)
     const s = sessions.monitor(host ?? native?.host)
-    if (explicit && s?.online && !s.monitoring) s.startMonitor(interval(s))
+    if (explicit && s?.online && !s.monitoring && !needsHelper(s.host)) s.startMonitor(interval(s))
     cadence()
   }
   ctx.subscriptions.push(
@@ -849,15 +878,41 @@ export async function activate(ctx: v.ExtensionContext) {
     refresh()
     return available
   }
-  const install = async () => {
+  async function install(inMonitor = false) {
     if (!native) throw Error(tr('Open a folder with Remote-SSH first.'))
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
-    const vsix = v.Uri.joinPath(ctx.extensionUri, 'dist', 'resources-remote.vsix')
-    await v.commands.executeCommand('workbench.extensions.installExtension', vsix)
-    if (!(await attach()))
+    const updateBoards = () => {
+      for (const board of boards) if (board.host === native.host) send(board)
+    }
+    if (!helperInstall) {
+      helperInstallError = undefined
+      helperNeedsReload = false
+      helperInstall = Promise.resolve()
+        .then(async () => {
+          const vsix = v.Uri.joinPath(ctx.extensionUri, 'dist', 'resources-remote.vsix')
+          await v.commands.executeCommand('workbench.extensions.installExtension', vsix)
+          helperNeedsReload = !(await attach())
+        })
+        .catch((error) => {
+          if (!(error instanceof v.CancellationError)) helperInstallError = message(error)
+          throw error
+        })
+        .finally(() => {
+          helperInstall = undefined
+          updateBoards()
+        })
+      updateBoards()
+    }
+    try {
+      await helperInstall
+    } catch (error) {
+      if (!inMonitor || native.info) throw error
+      return
+    }
+    if (helperNeedsReload && !inMonitor)
       void v.window.showInformationMessage(tr('Reload this SSH window to activate Resources Remote Helper.'))
   }
-  register('installHelper', install)
+  register('installHelper', () => install())
   const offer = async () => {
     if (!native || !v.workspace.isTrusted || (await attach())) return
     const button = tr('Install Remote Helper')

@@ -14,7 +14,9 @@ The example shows [GPU selection](#select-gpus-for-a-job). Press `Esc` to return
 
 ## Switch machines or pause sampling
 
-In a trusted Remote-SSH folder, the [helper](getting-started.md#work-in-an-existing-remote-ssh-window) starts monitoring the current host by default. Disable `personalResources.remote.autoMonitor` to start manually. Stopping collection on a host marked **VS Code** keeps the window and its SSH connection open.
+In a trusted Remote-SSH folder, choose **Install Remote Helper** in Monitor if the [helper](getting-started.md#work-in-an-existing-remote-ssh-window) is unavailable. If VS Code needs to reload to activate it, choose **Reload Window** in the panel.
+
+The helper starts monitoring the current host by default. Disable `personalResources.remote.autoMonitor` to start manually. Stopping collection on a host marked **VS Code** keeps the window and its SSH connection open.
 
 Click the machine name at the top to switch targets. Each active target keeps up to 30 minutes of samples in memory. Choose **1 min**, **5 min**, **10 min**, or **30 min** to change the time span behind the cards.
 

@@ -618,6 +618,42 @@ async function test() {
           interval: 1,
           details: { cpuLimit: 120, cpuUsed: 42, memoryLimit: 900 * 1024 ** 3, memoryUsed: 270 * 1024 ** 3 },
         }
+        const workspace = { ...hosts[0], workspace: true, monitoring: false }
+        const setup = (helper) =>
+          send({ type: 'monitor', page: { host: workspace.host, hosts: [workspace], interval: 1, helper } })
+        const install = page.getByRole('button', { name: label('Install Remote Helper', '安装远程辅助扩展') })
+        const installing = page.getByRole('button', {
+          name: label('Installing Remote Helper…', '正在安装远程辅助扩展…'),
+        })
+        const start = page.getByRole('button', { name: label('Start Monitoring demo-1', '开始监控 demo-1') })
+        await setup({ state: 'required' })
+        await install.waitFor()
+        assert.equal(await start.count(), 0)
+        assert.equal(await page.evaluate(() => window.calls.some((m) => m.type === 'installHelper')), false)
+        await page.setViewportSize({ width: 414, height: 250 })
+        await snap('monitor-helper')
+        await install.click()
+        assert.equal(
+          await page.evaluate(() => window.calls.find((m) => m.type === 'installHelper').host),
+          'demo-1',
+        )
+        await setup({ state: 'installing' })
+        await installing.waitFor()
+        assert.ok(await installing.isDisabled())
+        await setup({ state: 'required', error: 'Fixture install error' })
+        await page.getByRole('alert').filter({ hasText: 'Fixture install error' }).waitFor()
+        assert.ok(await install.isEnabled())
+        await setup({ state: 'reload' })
+        await page.getByRole('button', { name: label('Reload Window', '重新加载窗口') }).click()
+        assert.equal(
+          await page.evaluate(() => window.calls.find((m) => m.type === 'reloadWindow').host),
+          'demo-1',
+        )
+        await setup({ state: 'untrusted' })
+        await page.getByText(label('Trust this workspace first', '请先信任工作区')).waitFor()
+        assert.equal(await install.count(), 0)
+        await setup()
+        await start.waitFor()
         const frame = () => send({ type: 'monitor', page: sample })
         await frame()
         const tunnels = page.getByTitle(label('SSH Tunnels', 'SSH 隧道'))

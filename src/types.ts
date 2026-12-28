@@ -205,4 +205,5 @@ export interface MonitorPage {
   details?: Details
   warnings?: string[]
   interval?: number
+  helper?: { state: 'required' | 'installing' | 'reload' | 'untrusted'; error?: string }
 }

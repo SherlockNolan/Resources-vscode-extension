@@ -644,6 +644,14 @@ footer {
   color: var(--muted);
   margin: 6px 0;
 }
+.monitor .monitorHelper p {
+  margin: 0;
+  max-width: 28em;
+  text-align: center;
+}
+.monitor .monitorHelper [role='alert'] {
+  color: var(--vscode-errorForeground, var(--vscode-editorError-foreground));
+}
 .monitor small {
   display: block;
   margin: 1px 0;

@@ -58,8 +58,14 @@ exports.activate = async (ctx) => {
       },
     },
   )
+  const helperInstalls = []
   const commands = shadow(v.commands, {
     async executeCommand(id, ...args) {
+      if (id === 'workbench.extensions.installExtension') {
+        helperInstalls.push(args[0])
+        await start()
+        return
+      }
       if (!id.startsWith('_personal.resources.')) return v.commands.executeCommand(id, ...args)
       return wire(await v.commands.executeCommand(id, ...wire(args)))
     },
@@ -93,5 +99,5 @@ exports.activate = async (ctx) => {
     installed.fire()
   }
   const app = await load(path.join(__dirname, 'ui.cjs'), ui).activate(ctx)
-  return { app, repo, uri, start, prompts }
+  return { app, repo, uri, helperInstalls, prompts }
 }

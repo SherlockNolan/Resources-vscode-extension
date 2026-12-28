@@ -183,6 +183,39 @@ function Processes({ rows, gpu, clear }: { rows: ProcessRow[]; gpu?: number; cle
     </section>
   )
 }
+function HelperSetup({ host, helper }: { host: string; helper: NonNullable<MonitorPage['helper']> }) {
+  const { state, error } = helper
+  const reload = state === 'reload'
+  const installing = state === 'installing'
+  const untrusted = state === 'untrusted'
+  const explanation = untrusted
+    ? tr('Trust this workspace first')
+    : reload
+      ? tr('Reload this SSH window to activate Resources Remote Helper.')
+      : tr('Install Resources Remote Helper to monitor this SSH workspace.')
+  const label = reload
+    ? tr('Reload Window')
+    : installing
+      ? tr('Installing Remote Helper…')
+      : tr('Install Remote Helper')
+  return (
+    <div className="resourcesEmptyState monitorHelper">
+      <p>{explanation}</p>
+      {state === 'required' && error && <p role="alert">{error}</p>}
+      {!untrusted && (
+        <button
+          className="primary"
+          type="button"
+          disabled={installing}
+          onClick={() => send(reload ? 'reloadWindow' : 'installHelper', { host })}
+        >
+          {label}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function Monitor() {
   const [page, setPage] = useState<MonitorPage>({ hosts: [] })
   const [filter, setFilter] = useState('')
@@ -199,7 +232,7 @@ export function Monitor() {
         return { ...m.page, points: points.filter((p) => p.t >= cutoff) }
       })
   })
-  const { host, model, details: d = {}, hosts } = page
+  const { host, model, details: d = {}, hosts, helper } = page
   const current = hosts.find((h) => h.host === host)
   const local = hosts.find((h) => h.local)
   const localLabel = tr('Local') + ' · ' + (local?.platform === 'windows' ? 'Windows' : 'Linux')
@@ -332,15 +365,17 @@ export function Monitor() {
           </strong>
           {icon('chevron-down')}
         </button>
-        {tool(
-          'pause',
-          current.paused ? 'play' : 'debug-pause',
-          current.paused ? tr('Resume Refreshing') : tr('Pause Refreshing'),
-        )}
+        {!helper &&
+          tool(
+            'pause',
+            current.paused ? 'play' : 'debug-pause',
+            current.paused ? tr('Resume Refreshing') : tr('Pause Refreshing'),
+          )}
         {tool('full', 'open-preview', tr('Open in Editor'))}
-        {current.local || current.workspace
-          ? tool('disconnect', 'debug-stop', tr('Stop Monitoring'))
-          : tool('disconnect', 'debug-disconnect', tr('Disconnect'))}
+        {!helper &&
+          (current.local || current.workspace
+            ? tool('disconnect', 'debug-stop', tr('Stop Monitoring'))
+            : tool('disconnect', 'debug-disconnect', tr('Disconnect')))}
       </header>
       <div className="row monitorTools">
         {(current.local || current.workspace || current.platform !== 'windows') &&
@@ -348,7 +383,7 @@ export function Monitor() {
         {tool('terminal', 'terminal', current.local ? tr('Open Terminal') : tr('SSH Terminal'))}
         {!current.local &&
           tool('forward', 'radio-tower', tr('SSH Tunnels'), page.tunnels ? String(page.tunnels) : undefined)}
-        {!current.local && current.platform !== 'windows' && (
+        {!helper && !current.local && current.platform !== 'windows' && (
           <>
             {tool(
               'services',
@@ -365,21 +400,25 @@ export function Monitor() {
             {tool('batch', 'run-all', tr('Batch Command'))}
           </>
         )}
-        <span className="grow" />
-        <small className={current.paused ? '' : 'live'}>
-          {current.paused ? tr('Paused') : page.interval + ' s'}
-        </small>
-        <select
-          value={minutes}
-          aria-label={tr('History range')}
-          onChange={(e) => setMinutes(+e.target.value)}
-        >
-          {[1, 5, 10, 30].map((n) => (
-            <option key={n} value={n}>
-              {tr('{0} min', n)}
-            </option>
-          ))}
-        </select>
+        {!helper && (
+          <>
+            <span className="grow" />
+            <small className={current.paused ? '' : 'live'}>
+              {current.paused ? tr('Paused') : page.interval + ' s'}
+            </small>
+            <select
+              value={minutes}
+              aria-label={tr('History range')}
+              onChange={(e) => setMinutes(+e.target.value)}
+            >
+              {[1, 5, 10, 30].map((n) => (
+                <option key={n} value={n}>
+                  {tr('{0} min', n)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
       </div>
       {!!page.warnings?.length && (
         <details className="warning">
@@ -389,7 +428,9 @@ export function Monitor() {
           ))}
         </details>
       )}
-      {!p || !model || !current.monitoring ? (
+      {helper && host ? (
+        <HelperSetup host={host} helper={helper} />
+      ) : !p || !model || !current.monitoring ? (
         <div className="resourcesEmptyState">
           {current.monitoring ? (
             current.paused ? (

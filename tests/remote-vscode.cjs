@@ -18,7 +18,7 @@ exports.run = async () => {
     return fs.writeFile(results, JSON.stringify(messages, null, 2))
   }
   try {
-    const { app, repo, uri, start, prompts } = await v.extensions
+    const { app, repo, uri, helperInstalls, prompts } = await v.extensions
       .getExtension('SherlockNolan.resources')
       .activate()
     const { sessions, git, storage, provider, tree } = app
@@ -33,9 +33,18 @@ exports.run = async () => {
     assert.ok((await storage.list(loc)).some((x) => x.name === 'sample.txt'))
     assert.equal(git.online(loc.host), false)
     await report('Current folder auto-detected. Files works before helper install and no other host opens.')
-    await start()
     const session = sessions.get(loc.host)
+    await v.commands.executeCommand('personalResources.monitor', loc.host)
+    await wait(() => [...app.boards].some((board) => board.host === loc.host && board.ready), 'Monitor ready')
+    assert.equal(session.monitoring, false)
+    assert.equal(helperInstalls.length, 0)
+    await v.commands.executeCommand('personalResources.installHelper')
+    assert.equal(helperInstalls.length, 1)
+    assert.match(helperInstalls[0].path, /\/dist\/resources-remote\.vsix$/)
     await wait(() => peer.info && session.monitoring, 'automatic helper handshake and sampling')
+    await report(
+      'Monitor opens before helper setup. The install command uses the bundled VSIX and starts sampling.',
+    )
     assert.equal(
       (await v.commands.executeCommand('_personal.resources.remote.request', 'unknown')).error,
       'Expired workspace request',
