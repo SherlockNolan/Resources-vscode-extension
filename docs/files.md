@@ -27,7 +27,11 @@ The three Resources views appear in Explorer by default.
 A profile can group folders from several machines without changing your VS Code `.code-workspace` file.
 
 1. Run **Resources: New Workspace Profile…** and give the profile a name such as `Training`.
-2. Click **Add Folder to Resources Workspace** in the view header. Type a path such as `F:\Projects` or clear the field to see drives, recent locations, and SSH servers. Once connected to a server, type its path such as `/data/`. Use arrow keys to focus a candidate, `Space` to toggle its checkbox, and `Enter` to enter it. `Tab` completes a folder path and shows that folder’s contents. Choose **OK** or press `Ctrl+Enter` to save all selections. The selection carries across drives and servers. Use a folder’s context menu to add it directly, or choose **Add Current Folder to Resources Workspace** in a Files tab.
+2. Click **Add Folder to Resources Workspace** in the view header. Type part of a drive, recent folder, or SSH server name to filter locations. Enter a path such as `F:\Projects` to browse directly, or select a server and enter a path such as `/data/`.
+   - The first match is highlighted while you type. Spaces go into the path until you use `↑` or `↓` to focus a folder. Then `Space` toggles its checkbox.
+   - Press `Enter` to open a folder or `Tab` to complete its path and enter it. Choose `..` to go up, or use the eye button to show or hide dot folders.
+   - Clear the field to switch drives or servers. Your selections carry over. Choose **OK** or press `Ctrl+Enter` to add them to the profile.
+   - Use a folder’s context menu to add it directly, or choose **Add Current Folder to Resources Workspace** in a Files tab.
 3. Run **Resources: Group and Sort…** to group roots by host or show a flat list. Drag one project root onto another to reorder the shortcuts. Removing a project from the profile keeps the folder on disk.
 4. Use **Resources: Switch Workspace Profile…** to change sets. Resources saves your folders and the Git repositories you open in each profile. After restarting VS Code, choose a profile from **Resources Workspace** or **Resources Repositories**. The picker lists the last selection first. Offline shortcuts stay available until you choose to connect.
 

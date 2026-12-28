@@ -11,19 +11,29 @@ const context = 'personalResources.addFolderPicker'
 const focusContext = 'personalResources.addFolderCandidateFocused'
 const command = 'personalResources.'
 type Choice = v.QuickPickItem & {
-  action: 'enter' | 'folder' | 'host' | 'connect' | 'locations' | 'finish' | 'system' | 'note'
+  action: 'enter' | 'folder' | 'parent' | 'host' | 'connect' | 'locations' | 'finish' | 'system' | 'note'
   folder?: Location
   host?: string
 }
 
-function atDirectory(text: string, separator: string) {
-  return (
-    text.endsWith(separator) ||
-    (separator === '\\' && (text.endsWith('/') || /^[a-z]:$/i.test(text))) ||
-    text === '~' ||
-    text === '..' ||
-    text === '.'
-  )
+function isPath(text: string) {
+  return /[\\/]/.test(text) || /^[a-z]:/i.test(text) || ['~', '.', '..'].includes(text)
+}
+
+function filterLocations(items: Choice[], query: string) {
+  const term = query.trim().toLowerCase()
+  const matches = []
+  for (const item of items) {
+    if (item.action === 'note' || item.action === 'finish') continue
+    const name = item.label.replace(/^\$\([^)]+\)\s*/, '').toLowerCase()
+    if (!name.includes(term)) continue
+    const exact = name === term || name === term + ':\\'
+    let rank = 3
+    if (exact) rank = 0
+    else if (name.startsWith(term)) rank = item.action === 'host' ? 1 : 2
+    matches.push({ item, rank })
+  }
+  return matches.sort((a, b) => a.rank - b.rank).map(({ item }) => item)
 }
 
 export async function pickWorkspaceFolders(
@@ -41,16 +51,19 @@ export async function pickWorkspaceFolders(
   const remove = { iconPath: new v.ThemeIcon('close'), tooltip: tr('Remove from Selection') }
   const open = { iconPath: new v.ThemeIcon('chevron-right'), tooltip: tr('Browse This Folder') }
   const locations = { iconPath: new v.ThemeIcon('folder-library'), tooltip: tr('Folder Locations') }
-  const up = { iconPath: new v.ThemeIcon('arrow-up'), tooltip: tr('Parent Directory') }
+  const showHidden = { iconPath: new v.ThemeIcon('eye'), tooltip: tr('Show Hidden Files') }
+  const hideHidden = { iconPath: new v.ThemeIcon('eye-closed'), tooltip: tr('Hide Hidden Files') }
+  let hidden = false
   let base = initial && (!initial.host || sessions.all.get(initial.host)?.online) ? initial : local
   let roots: Location[] = []
   let candidates: Choice[] = []
   let focused: Choice | undefined
+  let preview: Choice | undefined
   let target: Location | undefined
   let text = ''
   let request = 0
   let timer: ReturnType<typeof setTimeout> | undefined
-  let pendingKey: 'tab' | 'next' | 'previous' | undefined
+  let pendingKey: 'tab' | 'enter' | 'next' | 'previous' | undefined
   let pendingHost: string | undefined
   let acting = false
   let suspended = false
@@ -75,7 +88,7 @@ export async function pickWorkspaceFolders(
   ): Choice => ({
     label: '$(folder) ' + label,
     description: action === 'enter' ? locationLabel(folder) : undefined,
-    alwaysShow: true,
+    alwaysShow: action === 'folder',
     action,
     folder,
     buttons: action === 'folder' ? [open] : [],
@@ -123,10 +136,12 @@ export async function pickWorkspaceFolders(
     return options
   }
 
-  const browsing = () => !!text.trim() && pendingHost === undefined
+  const browsing = () => isPath(text) && pendingHost === undefined
   const setFocus = (choice: Choice | undefined) => {
     focused = choice
-    picker.activeItems = choice ? [choice] : []
+    // Preview the first match while Space still belongs to the path input.
+    const highlighted = focused ?? preview
+    picker.activeItems = highlighted ? [highlighted] : []
     const selectable = browsing() && choice?.action === 'folder'
     if (selectable !== folderFocused) {
       folderFocused = selectable
@@ -142,7 +157,7 @@ export async function pickWorkspaceFolders(
     const old = keepFocus ? focused : undefined
     picker.title = title + ' · ' + (base.host || tr('Local'))
     picker.canSelectMany = browsing()
-    picker.buttons = browsing() ? [up, locations] : [locations]
+    picker.buttons = browsing() ? [hidden ? hideHidden : showHidden, locations] : [locations]
     const finish: Choice = { label: '$(check) ' + tr('Add Selected ({0})', selected.size), action: 'finish' }
     const exit: Choice = { label: tr('Back to Locations'), action: 'locations' }
     const rows: Choice[] =
@@ -154,7 +169,7 @@ export async function pickWorkspaceFolders(
         : browsing()
           ? candidates
           : recommendations()
-    const listed = new Set(rows.flatMap((choice) => (choice.folder ? [locationId(choice.folder)] : [])))
+    const listed = new Set(candidates.flatMap((choice) => (choice.folder ? [locationId(choice.folder)] : [])))
     const queue = [...selected.entries()]
       .filter(([id]) => !browsing() || !listed.has(id))
       .map(([, loc]) => ({
@@ -163,11 +178,14 @@ export async function pickWorkspaceFolders(
         buttons: [remove],
       }))
     restoringChecks = browsing() && selected.size > 0
-    picker.items = [
+    const items = [
       ...(!browsing() && selected.size ? [finish] : []),
       ...rows,
       ...(queue.length ? [group('Selected Folders'), ...queue] : []),
     ]
+    const filtering = !browsing() && !!text.trim()
+    picker.items = filtering ? filterLocations(items, text) : items
+    preview = filtering ? picker.items[0] : candidates.find((item) => item.action === 'folder')
     syncChecks()
     setFocus(old ? picker.items.find((choice) => sameRow(choice, old)) : undefined)
   }
@@ -202,16 +220,10 @@ export async function pickWorkspaceFolders(
     }
     const choices = picker.items.filter((item) => item.action !== 'note')
     if (!choices.length) return
-    const index = focused ? choices.indexOf(focused) : -1
-    setFocus(
-      choices[
-        index < 0
-          ? direction === 1
-            ? 0
-            : choices.length - 1
-          : (index + direction + choices.length) % choices.length
-      ],
-    )
+    if (!focused && direction === 1) return setFocus(preview ?? choices[0])
+    if (!focused && choices[0].action === 'parent') return setFocus(choices[0])
+    const index = focused ? choices.indexOf(focused) : 0
+    setFocus(choices[(index + direction + choices.length) % choices.length])
   }
   function tab() {
     if (acting) return
@@ -219,19 +231,10 @@ export async function pickWorkspaceFolders(
       pendingKey = 'tab'
       return
     }
-    const choice =
-      focused ??
-      candidates.find(
-        (item) =>
-          item.action === 'folder' &&
-          item.folder &&
-          (!target ||
-            !atDirectory(text, paths(target).sep) ||
-            locationId(item.folder) !== locationId(target)),
-      )
+    const choice = focused ?? preview
     if (choice?.folder) enterFolder(choice.folder)
-    else if (target) void navigate(target)
     else if (choice) void accept(choice)
+    else if (target) void navigate(target)
   }
 
   function update(value: string) {
@@ -242,7 +245,7 @@ export async function pickWorkspaceFolders(
     target = undefined
     const id = ++request
     clearTimeout(timer)
-    if (!text.trim()) {
+    if (!browsing()) {
       address.clear()
       picker.busy = false
       render()
@@ -266,20 +269,17 @@ export async function pickWorkspaceFolders(
     picker.busy = true
     render()
     timer = setTimeout(async () => {
-      const inside = atDirectory(value, paths(typed).sep)
-      const [result, stat] = await Promise.all([
-        address.suggest(folder, value, true, true).catch(() => undefined),
-        inside ? storage.stat(typed, true).catch(() => undefined) : undefined,
-      ])
+      const result = await address.suggest(folder, value, hidden, true).catch(() => undefined)
       if (closed || id !== request) return
       candidates = (result?.choices ?? []).map(({ path }) => row({ host: typed.host, path }))
-      if (inside && stat?.directory)
-        candidates.unshift({ ...row(typed, tr('Current Folder')), buttons: [] })
+      if (result && !result.prefix)
+        candidates.unshift({ label: '..', action: 'parent', alwaysShow: true })
       picker.busy = false
       render()
       const key = pendingKey
       pendingKey = undefined
       if (key === 'tab') tab()
+      else if (key === 'enter') enter()
       else if (key) move(key === 'next' ? 1 : -1)
     }, 75)
   }
@@ -294,6 +294,12 @@ export async function pickWorkspaceFolders(
     else add(focused.folder)
     syncChecks()
   }
+  function goUp() {
+    if (!target) return
+    const up = parent(target)
+    if (locationId(up) === locationId(target)) showLocations()
+    else enterFolder(up)
+  }
   function checked(choices: readonly Choice[]) {
     if (!browsing()) return
     const checkedIds = new Set(
@@ -301,10 +307,16 @@ export async function pickWorkspaceFolders(
         choice.action === 'folder' && choice.folder ? [locationId(choice.folder)] : [],
       ),
     )
+    const unchanged = checkedIds.size === selected.size && [...checkedIds].every((id) => selected.has(id))
     if (restoringChecks) {
       // Quick Pick clears the old checkboxes as it replaces the list, then restores the checked items.
-      if (checkedIds.size === selected.size && [...checkedIds].every((id) => selected.has(id)))
-        restoringChecks = false
+      if (unchanged) restoringChecks = false
+      return
+    }
+    // Native multi-select gives every row a checkbox, including the navigation row.
+    const includesParent = choices.some((choice) => choice.action === 'parent')
+    if (includesParent && unchanged) {
+      goUp()
       return
     }
     for (const choice of picker.items) {
@@ -313,6 +325,7 @@ export async function pickWorkspaceFolders(
       if (checkedIds.has(id)) add(choice.folder)
       else selected.delete(id)
     }
+    if (includesParent) syncChecks()
   }
 
   async function navigate(loc: Location) {
@@ -338,6 +351,7 @@ export async function pickWorkspaceFolders(
   }
   async function accept(choice: Choice | undefined) {
     if (!choice || acting || closed) return
+    if (choice.action === 'parent') return goUp()
     if (choice.folder) return navigate(choice.folder)
     acting = true
     try {
@@ -384,8 +398,13 @@ export async function pickWorkspaceFolders(
     }
   }
   function enter() {
-    if (focused?.action === 'finish') finish()
-    else if (focused) void accept(focused)
+    if (picker.busy) {
+      pendingKey = 'enter'
+      return
+    }
+    const choice = focused ?? preview
+    if (choice?.action === 'finish') finish()
+    else if (choice) void accept(choice)
     else if (target) void navigate(target)
   }
 
@@ -403,9 +422,9 @@ export async function pickWorkspaceFolders(
       }
     }),
     picker.onDidTriggerButton((button) => {
-      if (button === up) {
-        const loc = target ?? base
-        void navigate(parent(loc))
+      if (button === showHidden || button === hideHidden) {
+        hidden = button === showHidden
+        update(text)
       } else showLocations()
     }),
     picker.onDidTriggerItemButton(({ button, item }) => {
