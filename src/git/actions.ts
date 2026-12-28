@@ -62,10 +62,21 @@ export function remoteOf(repo: Repository) {
     remotes.find((x) => upstream.startsWith(x + '/')) || remotes.find((x) => x === 'origin') || remotes[0]
   )
 }
-export async function chooseAction() {
+type ActionGroup = { title: string; actions: string[] }
+export const repositoryMenus: Record<string, ActionGroup> = {
+  branches: {
+    title: 'Branch',
+    actions: ['create', 'switch', 'track', 'rename', 'delete', 'merge', 'upstream', 'onto'],
+  },
+  remotes: { title: 'Remotes', actions: ['addRemote', 'editRemote', 'removeRemote'] },
+  stashes: { title: 'Stash', actions: ['stash', 'apply', 'pop', 'drop'] },
+  tags: { title: 'Tags', actions: ['tag', 'untag'] },
+  worktrees: { title: 'Worktrees', actions: ['addTree', 'removeTree', 'mergeTree'] },
+}
+export async function chooseAction(group?: ActionGroup) {
   const choice = await v.window.showQuickPick(
-    Object.entries(menu).map(([id, label]) => ({ id, label: tr(label) })),
-    { title: tr('Git Actions'), matchOnDescription: true },
+    (group?.actions ?? Object.keys(menu)).map((id) => ({ id, label: tr(menu[id]) })),
+    { title: tr(group?.title ?? 'Git Actions'), matchOnDescription: true },
   )
   return choice?.id
 }

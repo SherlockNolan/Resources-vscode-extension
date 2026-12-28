@@ -4,6 +4,7 @@ import * as v from 'vscode'
 import { uri } from '../files/provider'
 import { basename } from '../files/storage'
 import { Repository, repoKey } from './repository'
+import { tracking } from './pushModel'
 import type { FileChange } from './model'
 import type { Location } from '../types'
 const prefix = 'personalResources.git.'
@@ -19,6 +20,30 @@ type Controller = {
 
 function badge(letter: string, title: string, color: string) {
   return new v.FileDecoration(letter, title, new v.ThemeColor(`gitDecoration.${color}ResourceForeground`))
+}
+
+// SCM and the full-page toolbar dispatch the same repository actions, regardless of transport.
+function repositoryCommands({ state }: Repository, scm: v.SourceControl): v.Command[] {
+  const { branch, head, ahead, upstream } = state
+  const detached = branch === '(detached)'
+  const command = (id: string, title: string, tooltip: string) => ({
+    command: prefix + id,
+    title,
+    tooltip,
+    arguments: [scm],
+  })
+  const label = detached ? '$(git-commit) ' + head.slice(0, 8) : '$(git-branch) ' + branch
+  const commands = [command('switch', label, tr('Switch Branch'))]
+  if (!head || detached || !branch) return commands
+  if (tracking(state)) {
+    const [, outgoing, incoming] = /^\+(\d+) -(\d+)$/.exec(ahead) ?? []
+    const counts = Number(incoming) || Number(outgoing) ? ` ${incoming}↓ ${outgoing}↑` : ''
+    commands.push(command('sync', '$(sync)' + counts, tr('Sync Changes') + ' · ' + upstream))
+  } else if (!upstream) {
+    const publish = state.remotes.length ? 'publishBranch' : 'push'
+    commands.push(command(publish, '$(cloud-upload)', tr('Publish Branch')))
+  }
+  return commands
 }
 
 export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvider {
@@ -37,7 +62,8 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
   }
   private badgeChanges = new v.EventEmitter<v.Uri[]>()
   readonly onDidChangeFileDecorations = this.badgeChanges.event
-  private native?: { repositories: Native[] }
+  private readonly linked: Promise<void>
+  private native?: { repositories: Native[]; openRepository(uri: v.Uri): Promise<Native | null> }
   private content = new Map<string, { r: Repository; file: string; rev: string }>()
   private events = new v.EventEmitter<v.Uri>()
   readonly onDidChange = this.events.event
@@ -52,8 +78,9 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
       v.window.registerFileDecorationProvider(this),
       v.workspace.registerTextDocumentContentProvider('resources-git', this),
     )
+    this.linked = this.link()
   }
-  async link() {
+  private async link() {
     const ext = v.extensions.getExtension('vscode.git')
     if (!ext) return
     try {
@@ -82,7 +109,20 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
         )
       : undefined
   }
-  input(r: Repository) {
+  async preferNative(r: Repository) {
+    // Only offer explicitly opened local repositories to Git, never background scans or SSH roots.
+    if (r.loc.host || v.env.remoteName || !v.workspace.workspaceFolders) return
+    await this.linked
+    if (!this.native || this.localGit(r)) return
+    const root = uri(r.loc)
+    if (!v.workspace.getConfiguration('git', root).get('enabled', true)) return
+    try {
+      await this.native.openRepository(root)
+    } catch {
+      // If Git declines the root, our existing controller stays active.
+    }
+  }
+  private nativeInput(r: Repository) {
     const peer = workspace
     const native = peer?.native(r.loc)
     if (peer && native)
@@ -97,8 +137,11 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
             .catch((e) => v.window.showErrorMessage(String(e)))
         },
       }
-    const local = v.workspace.workspaceFolders && this.localGit(r)
-    return local?.inputBox || this.controllers.get(r.key)?.scm.inputBox
+    // In a folderless window Git can decorate files but hides its SCM provider.
+    return v.workspace.workspaceFolders && this.localGit(r)?.inputBox
+  }
+  input(r: Repository) {
+    return this.nativeInput(r) ?? this.controllers.get(r.key)?.scm.inputBox
   }
   find(arg: any) {
     for (const { repo, scm, groups } of this.controllers.values())
@@ -138,12 +181,10 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
       const entry = this.content.get(u.toString())
       if (entry?.r === r && ['HEAD', ':', ':1', ':2', ':3'].includes(entry.rev)) this.events.fire(u)
     }
-    // In an empty window vscode.git hides its SCM view but can still decorate files.
-    const local = this.localGit(r)
-    const native = v.workspace.workspaceFolders && local
-    if (workspace?.native(r.loc) || native) {
+    const native = this.nativeInput(r)
+    if (native) {
       const draft = this.controllers.get(r.key)?.scm.inputBox.value
-      if (native && draft && !native.inputBox.value) native.inputBox.value = draft
+      if (draft && !native.value) native.value = draft
       this.close(r)
       return
     }
@@ -177,15 +218,8 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
     }
     const { scm, groups } = record
     scm.count = new Set(r.state.files.map((f) => f.file)).size
-    scm.statusBarCommands = [
-      {
-        command: prefix + 'full',
-        title: '$(git-branch) ' + r.state.branch + ' ' + r.state.ahead,
-        arguments: [scm],
-        tooltip: r.loc.path,
-      },
-    ]
-    const decorate = !local || !v.workspace.getConfiguration('git').get('decorations.enabled', true)
+    scm.statusBarCommands = repositoryCommands(r, scm)
+    const decorate = !this.localGit(r) || !v.workspace.getConfiguration('git').get('decorations.enabled', true)
     const next: Badges = new Map()
     for (const group of groups) {
       group.resourceStates = r.state.files

@@ -20,7 +20,7 @@ import { SCM, RepoTree, type Node } from './scm'
 import { Runner, checkedURL, clean, type CommandFeedback } from './runner'
 import { discoverAccounts, setupLocal } from './accountSources'
 import { repoKey, Repository, oid } from './repository'
-import { operate, chooseAction, remoteOf, noDirty } from './actions'
+import { operate, chooseAction, repositoryMenus, remoteOf, noDirty } from './actions'
 import { isPushAction } from './pushModel'
 import { pushAction } from './push'
 import { GitHubWriteUnknown } from './github'
@@ -33,7 +33,11 @@ import {
 } from './model'
 import { createStash, inspectStash, stashDiff, stashDiffVersion, stashLineIndices, stashPart } from './stash'
 import { stashKey, type StashPick } from './stashModel'
-type InitialView = string | { type: 'pushCompare'; base: string; head: string }
+type InitialView =
+  | string
+  | { type: 'pushCompare'; base: string; head: string }
+  | { type: 'filterFile'; file: string }
+  | { type: 'rebase'; base: string; steps: Awaited<ReturnType<Repository['rebasePlan']>> }
 const prefix = 'personalResources.git.'
 const config = () => v.workspace.getConfiguration('personalResources.git')
 const positionSetting = 'commitDetailsPosition'
@@ -177,6 +181,10 @@ export class Git {
       'fetch',
       'pull',
       'push',
+      'switch',
+      'sync',
+      'publishBranch',
+      ...Object.keys(repositoryMenus),
       'full',
       'stage',
       'unstage',
@@ -322,7 +330,6 @@ export class Git {
       if (beat % 4 === 0 && this.runner.history.some((x) => !x.ended)) this.showActivity()
     }, 500)
     sub.push({ dispose: () => clearInterval(timer) })
-    void this.scm.link()
     if (workspace)
       sub.push(
         workspace.onEvent((e) => {
@@ -626,8 +633,7 @@ export class Git {
       .flatMap((item) => item?.resourceStates || [item])
       .filter((row) => row.repo === r && row.contextValue !== 'nestedRepository')
       .map((row) => row.change)
-    if (cmd === 'menu') return this.open(r.loc, 'menu')
-    return this.action(r, { id: cmd, files })
+    return this.action(r, { id: cmd, files, fromSCM: true })
   }
   private schedule(r: Repository) {
     this.nextFetch.set(
@@ -944,6 +950,7 @@ export class Git {
   }
   private async keepOpen(r: Repository) {
     this.profileRepos.delete(r)
+    await this.scm.preferNative(r)
     await this.profiles.trackRepository(r.loc, true)
   }
   async open(loc: Location, initial: InitialView = '') {
@@ -1349,9 +1356,9 @@ export class Git {
         throw Error(tr('Create or switch to a branch with a commit first.'))
       return this.open(r.loc, 'publishForm')
     }
-    if (m.id === 'menu') {
-      const id = await chooseAction()
-      if (id) return this.action(r, { ...m, id })
+    if (m.id === 'menu' || Object.hasOwn(repositoryMenus, m.id)) {
+      const id = await chooseAction(repositoryMenus[m.id])
+      if (id && this.repos.get(r.key) === r) return this.action(r, { ...m, id })
       return
     }
     switch (m.id) {
@@ -1381,12 +1388,14 @@ export class Git {
             )
         const steps = await r.rebasePlan(base)
         if (!steps.length) throw Error(tr('No commits to edit after the selected commit'))
+        if (m.fromSCM) return this.open(r.loc, { type: 'rebase', base, steps })
         return this.post(r, { type: 'rebase', base, steps })
       }
       case 'history':
       case 'blame': {
         const file = m.file || (await ask(tr('Enter a repository-relative file path')))
         r.file(file)
+        if (m.id === 'history' && m.fromSCM) return this.open(r.loc, { type: 'filterFile', file })
         if (m.id === 'history') return this.post(r, { type: 'filterFile', file })
         const text = await r.run(['blame', '--date=short', ...(m.hash ? [oid(m.hash)] : []), '--', file], {
           quiet: true,

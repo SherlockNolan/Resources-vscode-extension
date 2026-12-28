@@ -173,7 +173,7 @@
         "command": "personalResources.explore",
         "title": "%explore.title%",
         "category": "Resources",
-        "icon": "$(files)"
+        "icon": "$(browser)"
       },
       {
         "command": "personalResources.monitor",
@@ -459,6 +459,36 @@
         "icon": "$(refresh)",
         "category": "Resources Git"
       },
+        {
+          "command": "personalResources.git.switch",
+          "title": "%git.switch.title%",
+          "category": "Resources Git"
+        },
+        {
+          "command": "personalResources.git.branches",
+          "title": "%git.branches.title%",
+          "category": "Resources Git"
+        },
+        {
+          "command": "personalResources.git.remotes",
+          "title": "%git.remotes.title%",
+          "category": "Resources Git"
+        },
+        {
+          "command": "personalResources.git.stashes",
+          "title": "%git.stashes.title%",
+          "category": "Resources Git"
+        },
+        {
+          "command": "personalResources.git.tags",
+          "title": "%git.tags.title%",
+          "category": "Resources Git"
+        },
+        {
+          "command": "personalResources.git.worktrees",
+          "title": "%git.worktrees.title%",
+          "category": "Resources Git"
+        },
       {
         "command": "personalResources.git.full",
         "title": "%git.full.title%",
@@ -1128,6 +1158,30 @@
           "when": "false"
         },
         {
+          "command": "personalResources.git.switch",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.branches",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.remotes",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.stashes",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.tags",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.git.worktrees",
+          "when": "false"
+        },
+        {
           "command": "personalResources.git.full",
           "when": "false"
         },
@@ -1187,6 +1241,71 @@
       ],
       "scm/repository": [
         {
+          "command": "personalResources.git.pull",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_header@1"
+        },
+        {
+          "command": "personalResources.git.push",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_header@2"
+        },
+        {
+          "command": "personalResources.git.switch",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_header@3"
+        },
+        {
+          "command": "personalResources.git.fetch",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_header@4"
+        },
+        {
+          "command": "personalResources.git.commit",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_commit@1"
+        },
+        {
+          "command": "personalResources.git.branches",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@1"
+        },
+        {
+          "command": "personalResources.git.remotes",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@2"
+        },
+        {
+          "command": "personalResources.git.stashes",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@3"
+        },
+        {
+          "command": "personalResources.git.tags",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@4"
+        },
+        {
+          "command": "personalResources.git.worktrees",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@5"
+        },
+        {
+          "command": "personalResources.git.refresh",
+          "when": "scmProvider == resourcesGit",
+          "group": "3_footer@1"
+        },
+        {
+          "command": "personalResources.git.menu",
+          "when": "scmProvider == resourcesGit",
+          "group": "3_footer@2"
+        },
+        {
+          "command": "personalResources.git.close",
+          "when": "scmProvider == resourcesGit",
+          "group": "3_footer@3"
+        },
+        {
           "command": "personalResources.git.full",
           "when": "scmProvider == resourcesGit || (scmProvider == git && remoteName != ssh-remote && scmProviderRootUri =~ /^file:/)",
           "group": "1_resources"
@@ -1194,12 +1313,47 @@
       ],
       "scm/sourceControl": [
         {
+          "command": "personalResources.git.close",
+          "when": "scmProvider == resourcesGit",
+          "group": "navigation@1"
+        },
+        {
           "command": "personalResources.git.full",
           "when": "scmProvider == resourcesGit || (scmProvider == git && remoteName != ssh-remote && scmProviderRootUri =~ /^file:/)",
           "group": "1_resources"
         }
       ],
       "scm/title": [
+        {
+          "command": "personalResources.git.switch",
+          "when": "scmProvider == resourcesGit",
+          "group": "1_header@1"
+        },
+        {
+          "command": "personalResources.git.branches",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@1"
+        },
+        {
+          "command": "personalResources.git.remotes",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@2"
+        },
+        {
+          "command": "personalResources.git.stashes",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@3"
+        },
+        {
+          "command": "personalResources.git.tags",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@4"
+        },
+        {
+          "command": "personalResources.git.worktrees",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_main@5"
+        },
         {
           "command": "personalResources.git.commit",
           "when": "scmProvider == resourcesGit",

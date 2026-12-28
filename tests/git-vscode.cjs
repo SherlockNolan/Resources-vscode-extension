@@ -11,7 +11,17 @@ async function wait(check, label) {
   }
   throw Error('Timeout ' + label)
 }
-function checkRemoteBadges(scm, Repository) {
+function checkRepositoryActions(scm, repo, expected) {
+  const provider = scm.controllers.get(repo.key).scm
+  const commands = provider.statusBarCommands
+  assert.deepEqual(
+    commands.map((c) => c.command),
+    expected.map((id) => 'personalResources.git.' + id),
+  )
+  for (const c of commands) assert.equal(scm.find(c.arguments[0]), repo)
+  return commands.map((c) => c.title)
+}
+function checkRemoteSCM(scm, Repository) {
   const repo = (host) => {
     const loc = { host, path: '/sample' }
     return new Repository(loc, loc, loc, undefined)
@@ -22,6 +32,9 @@ function checkRemoteBadges(scm, Repository) {
   const subscription = scm.onDidChangeFileDecorations((uris) => changes.push(...uris.map(String)))
   const rows = (r) => scm.controllers.get(r.key).groups.flatMap((g) => g.resourceStates)
   try {
+    const main = { branch: 'main', head: '1'.repeat(40), remotes: ['origin'] }
+    Object.assign(a.state, main, { upstream: 'origin/main', ahead: '+0 -0' })
+    Object.assign(b.state, main)
     a.state.files = [
       { area: 'index', kind: 'A', file: 'same.txt' },
       { area: 'changes', kind: 'M', file: 'same.txt' },
@@ -34,6 +47,14 @@ function checkRemoteBadges(scm, Repository) {
     b.state.files = [{ area: 'changes', kind: '?', file: 'same.txt' }]
     scm.sync(a)
     scm.sync(b)
+    assert.deepEqual(checkRepositoryActions(scm, a, ['switch', 'sync']), ['$(git-branch) main', '$(sync)'])
+    assert.equal(checkRepositoryActions(scm, b, ['switch', 'publishBranch'])[1], '$(cloud-upload)')
+    a.state.ahead = '+3 -2'
+    scm.sync(a)
+    assert.equal(checkRepositoryActions(scm, a, ['switch', 'sync'])[1], '$(sync) 2↓ 3↑')
+    b.state.branch = '(detached)'
+    scm.sync(b)
+    checkRepositoryActions(scm, b, ['switch'])
     const badge = (uri) => scm.provideFileDecoration(uri)?.badge
     const file = rows(a).find((x) => x.change.file === 'same.txt').resourceUri
     const other = rows(b)[0].resourceUri
@@ -130,7 +151,18 @@ exports.run = async () => {
     assert.equal(decoration().badge, 'M')
     assert.equal(decoration().color.id, 'gitDecoration.modifiedResourceForeground')
     assert.equal(decoration().tooltip, zh ? '已修改' : 'Modified')
-    checkRemoteBadges(app.scm, r.constructor)
+    checkRepositoryActions(app.scm, r, ['switch', 'push'])
+    checkRemoteSCM(app.scm, r.constructor)
+    const menus = app.ctx.extension.packageJSON.contributes.menus
+    for (const key of ['scm/repository', 'scm/sourceControl', 'scm/title']) {
+      const full = menus[key].filter((item) => item.command === 'personalResources.git.full')
+      assert.equal(full.length, 1)
+      assert.doesNotMatch(full[0].group, /^(inline|navigation)/)
+    }
+    for (const id of ['switch', 'branches', 'tags', 'stashes', 'fetch', 'pull', 'push']) {
+      const entry = menus['scm/repository'].find((item) => item.command === 'personalResources.git.' + id)
+      assert.equal(entry.when, 'scmProvider == resourcesGit')
+    }
     assert.equal(api.sessions.all.size, 0)
     await report('Native Git letter badges remain independent across local and simulated SSH roots')
     const workbench = [...app.tabs].find((t) => t.repo === r).p
@@ -255,6 +287,7 @@ exports.run = async () => {
     git('init', '-q', '--bare', '-b', 'main', bare)
     git('remote', 'add', 'origin', bare)
     await app.refresh(r)
+    checkRepositoryActions(app.scm, r, ['switch', 'publishBranch'])
     const url = await account.url(r, 'origin')
     const localScope = await account.scope(r.loc, 'origin', url)
     await app.ctx.globalState.update('git.bindings', [
@@ -263,6 +296,8 @@ exports.run = async () => {
     await app.action(r, { id: 'push' })
     assert.equal(git('--git-dir=' + bare, 'rev-parse', 'main'), git('rev-parse', 'HEAD'))
     assert.equal(r.state.upstream, 'origin/main')
+    assert.equal(checkRepositoryActions(app.scm, r, ['switch', 'sync'])[1], '$(sync)')
+    await report('SCM keeps branch selection and changes the publish action to sync after setting upstream')
     const remoteHead = git('--git-dir=' + bare, 'rev-parse', 'main')
     const hook = path.join(bare, 'hooks', 'pre-receive')
     await fs.writeFile(hook, '#!/bin/sh\necho "Waiting for test cancellation" >&2\nsleep 25\n', { mode: 0o755 })
