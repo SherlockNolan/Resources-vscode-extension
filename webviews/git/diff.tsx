@@ -3,6 +3,8 @@ import React, { useState, useRef, useEffect } from 'react'
 import { Split, clippedTitle } from './parts'
 import { icon, Button, send, useMessages } from '../common'
 import type { FileChange, State } from '../../src/git/model'
+import { stashable, type StashSelection } from '../../src/git/stashModel'
+import { atPointer, Menu, MenuItem, type MenuTarget } from '../menu'
 let sequence = 0
 export function request() {
   return ++sequence
@@ -10,7 +12,8 @@ export function request() {
 export const act = (id: string, data: object = {}) => send('action', { id, ...data })
 type Revisions = { hash?: string; base?: string }
 declare const ResourcesDiff: typeof import('./editor')
-type DiffContent = { original: string; modified: string; label: string; error?: string }
+type DiffContent = { original: string; modified: string; label: string; error?: string; stashVersion?: string }
+type AddStash = (change: FileChange, selection?: StashSelection) => void
 type Conflict = 'ours' | 'theirs'
 export function Diff({
   change: f,
@@ -20,12 +23,14 @@ export function Diff({
   files,
   mode,
   worktree,
+  onStash,
 }: Revisions & {
   worktree?: { path: string; head: string }
   change?: FileChange
   clear: () => void
   files?: FileChange[]
   mode?: [boolean, (value: boolean) => void]
+  onStash?: AddStash
 }) {
   const localMode = useState(!hash)
   const [side, setSide] = mode ?? localMode
@@ -35,6 +40,9 @@ export function Diff({
   const viewer = useRef<ReturnType<typeof ResourcesDiff.create> | undefined>(undefined)
   const pending = useRef(0)
   const [saved, refresh] = useState(0)
+  type EditorSelection = ReturnType<ReturnType<typeof ResourcesDiff.create>['selectedLines']>
+  const captured = useRef<EditorSelection | undefined>(undefined)
+  const [lineMenu, setLineMenu] = useState<{ target: MenuTarget; selection: EditorSelection }>()
   const conflictSide = f && f.area === 'conflicts' && choice?.file === f.file ? choice.value : undefined
   const key = JSON.stringify([f?.file, f?.area, f?.kind, f?.old, hash, base, conflictSide, worktree])
   const data = result?.key === key ? result.data : undefined
@@ -72,6 +80,7 @@ export function Diff({
   useEffect(() => {
     viewer.current?.layout(side)
   }, [side])
+  useEffect(() => setLineMenu(undefined), [key, data?.stashVersion])
   if (!f)
     return (
       <div className="resourcesEmptyState">
@@ -120,6 +129,14 @@ export function Diff({
           disabled={!visible}
           click={() => viewer.current?.jump('next')}
         />
+        {onStash && stashable(f) && f.kind === 'M' && (
+          <Button
+            name="archive"
+            title={tr('Add Hunks or Lines to Stash List…')}
+            disabled={!visible}
+            click={() => onStash(f, { pick: true })}
+          />
+        )}
         {conflict && (
           <>
             <button aria-pressed={conflictSide === 'ours'} onClick={() => compare('ours')}>
@@ -196,11 +213,40 @@ export function Diff({
         <Button name="close" title={tr('Close Diff')} click={clear} />
       </div>
       {visible ? (
-        <div ref={root} className="gdiffEditor" />
+        <div
+          ref={root}
+          className="gdiffEditor"
+          onPointerDownCapture={(e) => {
+            // Capture before Monaco places its caret under the right-click.
+            captured.current = e.button === 2 && onStash ? viewer.current?.selectedLines(e.target as Node) : undefined
+          }}
+          onContextMenuCapture={(e) => {
+            if (!onStash || !data?.stashVersion) return
+            const selection = captured.current ?? viewer.current?.selectedLines(e.target as Node)
+            captured.current = undefined
+            if (selection?.lines.length) setLineMenu({ target: atPointer(e), selection })
+          }}
+          onKeyDownCapture={(e) => {
+            if (!onStash || !data?.stashVersion || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return
+            const selection = viewer.current?.selectedLines(e.target as Node)
+            if (!selection?.lines.length) return
+            e.preventDefault()
+            e.stopPropagation()
+            setLineMenu({ target: { anchor: e.target as HTMLElement, keyboard: true }, selection })
+          }}
+        />
       ) : (
         <div className="resourcesEmptyState gdiffEmpty">
           {data?.error || (data ? tr('No text changes') : tr('Loading…'))}
         </div>
+      )}
+      {lineMenu && onStash && data?.stashVersion && (
+        <Menu target={lineMenu.target} close={() => setLineMenu(undefined)}>
+          <MenuItem label={tr('Add Lines to Stash List')} run={() =>
+            onStash(f, { lines: lineMenu.selection.lines, version: data.stashVersion! })
+          } />
+          <MenuItem label={tr('Copy')} run={() => send('copyDiffSelection', { text: lineMenu.selection.text })} />
+        </Menu>
       )}
     </div>
   )
@@ -211,13 +257,16 @@ export function FileList({
   chosen,
   group,
   readOnly,
+  onStash,
 }: {
   readOnly?: boolean
   items: FileChange[]
   select: (f: FileChange) => void
   chosen?: FileChange
   group?: string
+  onStash?: AddStash
 }) {
+  const [stashMenu, setStashMenu] = useState<{ item: FileChange; target: MenuTarget }>()
   const area = items[0]?.area,
     index = area === 'index'
   return (
@@ -242,7 +291,17 @@ export function FileList({
           key={f.file}
           className={'growLine ' + (f.file === chosen?.file && f.area === chosen?.area ? 'gsel' : '')}
         >
-          <button className="grow" aria-label={f.file} onClick={() => select(f)}>
+          <button
+            className="grow"
+            aria-label={f.file}
+            onClick={() => select(f)}
+            onContextMenu={onStash && stashable(f) ? (e) => setStashMenu({ item: f, target: atPointer(e) }) : undefined}
+            onKeyDown={onStash && stashable(f) ? (e) => {
+              if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return
+              e.preventDefault()
+              setStashMenu({ item: f, target: { anchor: e.currentTarget, keyboard: true } })
+            } : undefined}
+          >
             {icon(group ? 'file' : 'file-code')}
             <span
               className="grow"
@@ -280,10 +339,17 @@ export function FileList({
           )}
         </div>
       ))}
+      {stashMenu && onStash && (
+        <Menu target={stashMenu.target} close={() => setStashMenu(undefined)}>
+          <MenuItem label={tr('Add to Stash List')} run={() => onStash(stashMenu.item)} />
+        </Menu>
+      )}
     </>
   )
 }
-export function Workspace({ state, drafted }: { state: State; drafted: (s: string) => void }) {
+export function Workspace({
+  state, drafted, onStash,
+}: { state: State; drafted: (s: string) => void; onStash?: AddStash }) {
   const [f, choose] = useState<FileChange | undefined>(state.files[0]),
     [draft, update] = useState(state.draft)
   const chosen =
@@ -309,6 +375,7 @@ export function Workspace({ state, drafted }: { state: State; drafted: (s: strin
                 group={[tr('Merge Conflicts'), tr('Unstaged Changes'), tr('Staged Changes')][i]}
                 chosen={chosen}
                 select={choose}
+                onStash={onStash}
               />
             )
           })}
@@ -332,7 +399,7 @@ export function Workspace({ state, drafted }: { state: State; drafted: (s: strin
           </div>
         </div>
       </Split>
-      <Diff change={chosen} files={state.files} clear={() => choose(undefined)} />
+      <Diff change={chosen} files={state.files} clear={() => choose(undefined)} onStash={onStash} />
     </Split>
   )
 }

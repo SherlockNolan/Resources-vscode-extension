@@ -9,9 +9,34 @@ import type { Location } from '../types'
 const prefix = 'personalResources.git.'
 type Row = v.SourceControlResourceState & { repo: Repository; change: FileChange }
 type Native = { rootUri: v.Uri; inputBox: { value: string } }
-type Controller = { repo: Repository; scm: v.SourceControl; groups: v.SourceControlResourceGroup[] }
-export class SCM implements v.TextDocumentContentProvider {
+type Badges = Map<string, { uri: v.Uri; value: v.FileDecoration }>
+type Controller = {
+  repo: Repository
+  scm: v.SourceControl
+  groups: v.SourceControlResourceGroup[]
+  badges: Badges
+}
+
+function badge(letter: string, title: string, color: string) {
+  return new v.FileDecoration(letter, title, new v.ThemeColor(`gitDecoration.${color}ResourceForeground`))
+}
+
+export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvider {
   private controllers = new Map<string, Controller>()
+  private readonly badges: Record<string, v.FileDecoration> = {
+    M: badge('M', tr('Modified'), 'modified'),
+    indexM: badge('M', tr('Index Modified'), 'stageModified'),
+    A: badge('A', tr('Added'), 'added'),
+    '?': badge('U', tr('Untracked'), 'untracked'),
+    D: badge('D', tr('Deleted'), 'deleted'),
+    indexD: badge('D', tr('Index Deleted'), 'stageDeleted'),
+    R: badge('R', tr('Renamed'), 'renamed'),
+    C: badge('C', tr('Copied'), 'renamed'),
+    T: badge('T', tr('Type Changed'), 'modified'),
+    '!': badge('!', tr('Merge Conflicts'), 'conflicting'),
+  }
+  private badgeChanges = new v.EventEmitter<v.Uri[]>()
+  readonly onDidChangeFileDecorations = this.badgeChanges.event
   private native?: { repositories: Native[] }
   private content = new Map<string, { r: Repository; file: string; rev: string }>()
   private events = new v.EventEmitter<v.Uri>()
@@ -23,6 +48,8 @@ export class SCM implements v.TextDocumentContentProvider {
     ctx.subscriptions.push(
       this,
       this.events,
+      this.badgeChanges,
+      v.window.registerFileDecorationProvider(this),
       v.workspace.registerTextDocumentContentProvider('resources-git', this),
     )
   }
@@ -36,6 +63,9 @@ export class SCM implements v.TextDocumentContentProvider {
         api.onDidOpenRepository(() => this.refresh()),
         api.onDidCloseRepository(() => this.refresh()),
         v.workspace.onDidChangeWorkspaceFolders(() => this.refresh()),
+        v.workspace.onDidChangeConfiguration((e) => {
+          if (e.affectsConfiguration('git.decorations.enabled')) this.refresh()
+        }),
       )
       this.refresh()
     } catch {}
@@ -45,10 +75,8 @@ export class SCM implements v.TextDocumentContentProvider {
       .filter((x) => x.rootUri.scheme === 'file')
       .map((x) => ({ host: '', path: x.rootUri.fsPath }))
   }
-  private builtin(r: Repository) {
-    // In an empty window vscode.git lists file-backed repositories in its API
-    // but hides their SCM providers. Keep our visible provider and its draft.
-    return !r.loc.host && v.workspace.workspaceFolders !== undefined
+  private localGit(r: Repository) {
+    return !r.loc.host
       ? this.native?.repositories.find(
           (x) => x.rootUri.scheme === 'file' && repoKey({ host: '', path: x.rootUri.fsPath }) === r.key,
         )
@@ -69,15 +97,34 @@ export class SCM implements v.TextDocumentContentProvider {
             .catch((e) => v.window.showErrorMessage(String(e)))
         },
       }
-    return this.builtin(r)?.inputBox || this.controllers.get(r.key)?.scm.inputBox
+    const local = v.workspace.workspaceFolders && this.localGit(r)
+    return local?.inputBox || this.controllers.get(r.key)?.scm.inputBox
   }
   find(arg: any) {
     for (const { repo, scm, groups } of this.controllers.values())
       if (arg === scm || groups.includes(arg) || arg === repo || arg?.repo === repo) return repo
   }
   close(r: Repository) {
-    this.controllers.get(r.key)?.scm.dispose()
+    const record = this.controllers.get(r.key)
+    if (!record) return
     this.controllers.delete(r.key)
+    record.scm.dispose()
+    this.updateBadges(record, new Map())
+  }
+  provideFileDecoration(resource: v.Uri) {
+    const key = resource.toString()
+    for (const { badges } of this.controllers.values()) {
+      const entry = badges.get(key)
+      if (entry) return entry.value
+    }
+  }
+  private updateBadges(record: Controller, next: Badges) {
+    const changed: v.Uri[] = []
+    for (const [key, entry] of record.badges) if (!next.has(key)) changed.push(entry.uri)
+    for (const [key, entry] of next)
+      if (record.badges.get(key)?.value !== entry.value) changed.push(entry.uri)
+    record.badges = next
+    if (changed.length) this.badgeChanges.fire(changed)
   }
   dispose() {
     for (const { scm } of this.controllers.values()) scm.dispose()
@@ -91,7 +138,9 @@ export class SCM implements v.TextDocumentContentProvider {
       const entry = this.content.get(u.toString())
       if (entry?.r === r && ['HEAD', ':', ':1', ':2', ':3'].includes(entry.rev)) this.events.fire(u)
     }
-    const native = this.builtin(r)
+    // In an empty window vscode.git hides its SCM view but can still decorate files.
+    const local = this.localGit(r)
+    const native = v.workspace.workspaceFolders && local
     if (workspace?.native(r.loc) || native) {
       const draft = this.controllers.get(r.key)?.scm.inputBox.value
       if (native && draft && !native.inputBox.value) native.inputBox.value = draft
@@ -123,7 +172,7 @@ export class SCM implements v.TextDocumentContentProvider {
         g.hideWhenEmpty = id !== 'changes'
         return g
       })
-      record = { repo: r, scm, groups }
+      record = { repo: r, scm, groups, badges: new Map() }
       this.controllers.set(r.key, record)
     }
     const { scm, groups } = record
@@ -136,6 +185,8 @@ export class SCM implements v.TextDocumentContentProvider {
         tooltip: r.loc.path,
       },
     ]
+    const decorate = !local || !v.workspace.getConfiguration('git').get('decorations.enabled', true)
+    const next: Badges = new Map()
     for (const group of groups) {
       group.resourceStates = r.state.files
         .filter((f) => f.area === group.id)
@@ -157,28 +208,25 @@ export class SCM implements v.TextDocumentContentProvider {
               decorations: { iconPath: new v.ThemeIcon('repo') },
             }
           }
+          const resourceUri = uri(r.file(f.file))
+          const staged = f.area === 'index' && (f.kind === 'M' || f.kind === 'D')
+          const value = this.badges[f.area === 'conflicts' ? '!' : staged ? 'index' + f.kind : f.kind]
+          // VS Code shows one badge per URI. Working tree changes supersede the index.
+          if (decorate && value) next.set(resourceUri.toString(), { uri: resourceUri, value })
           return {
-            resourceUri: uri(r.file(f.file)),
+            resourceUri,
             contextValue: f.area,
             repo: r,
             change: f,
             command: { command: prefix + 'diff', title: tr('Open Changes'), arguments: [r.key, f] },
             decorations: {
               strikeThrough: f.kind === 'D',
-              tooltip: f.kind,
-              iconPath: new v.ThemeIcon(
-                f.area === 'conflicts'
-                  ? 'warning'
-                  : f.kind === 'D'
-                    ? 'diff-removed'
-                    : f.kind === 'A' || f.kind === '?'
-                      ? 'diff-added'
-                      : 'diff-modified',
-              ),
+              tooltip: value?.tooltip ?? f.kind,
             },
           }
         })
     }
+    this.updateBadges(record, next)
   }
   snapshot(r: Repository, rev: string, file: string) {
     const src = uri(r.file(file))

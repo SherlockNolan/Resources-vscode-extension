@@ -93,7 +93,7 @@ export function useToolbarCommand<T extends string>() {
   return { pending, start, stop, failed, fail }
 }
 
-export function ToolbarAction({ id }: { id: Exclude<Action, 'push'> }) {
+export function ToolbarAction({ id }: { id: Exclude<Action, 'push' | 'stash'> }) {
   const { pending, start } = useToolbarCommand<typeof id>()
   return <CommandButton id={id} phase={pending?.phase} onClick={() => start(id)} />
 }
@@ -136,7 +136,7 @@ export function CommandButton({
       aria-description={description || hint}
       aria-busy={!!pending}
       aria-disabled={pending && !canStop ? true : undefined}
-      title={description ? action + ' · ' + description : label}
+      title={description ? action + ' · ' + description : disabled && hint ? hint : label}
       onPointerEnter={(e) => {
         if (pending) return
         if (!disabled && id !== 'refresh' && e.pointerType !== 'touch') setPreview(true)

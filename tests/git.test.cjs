@@ -13,7 +13,8 @@ buildSync({
   stdin: {
     contents:
       "export * from './src/git/runner';export * from './src/git/model';export * from './src/git/repository';" +
-      "export * from './src/git/navigation';export * from './webviews/git/refs';export * from './src/git/worktrees'",
+      "export * from './src/git/navigation';export * from './webviews/git/refs';export * from './src/git/worktrees';" +
+      "export * from './src/git/stash'",
     resolveDir: process.cwd(),
   },
   platform: 'node',
@@ -24,6 +25,7 @@ const { Repository, Runner, clean, checkedURL, launch, parseStatus, graph, hunks
   target + '/git.cjs',
 )
 const { navigationLayout, navigationRefs, repoKey } = require(target + '/git.cjs')
+const { createStash, inspectStash, stashDiff, stashLineIndices, stashPart } = require(target + '/git.cjs')
 const {
   inspectWorktree,
   checkMerged,
@@ -129,6 +131,98 @@ async function fixture(t) {
   const repo = await Repository.open(runner, { host: '', path: root })
   return { repo, root, file, runner, write, git }
 }
+test('selective stash saves only picked layers and lines and validates stale files', async (t) => {
+  const { repo, runner, root, file, git, write } = await fixture(t)
+  const storage = {
+    async existing({ path }) {
+      try {
+        const st = await fs.lstat(path)
+        return {
+          size: st.size, mtime: st.mtimeMs, mode: st.mode,
+          directory: st.isDirectory(), link: st.isSymbolicLink(),
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+      }
+    },
+    remove: ({ path }) => fs.unlink(path),
+  }
+  const original = Array.from({ length: 36 }, (_, i) => 'original line ' + i)
+  const text = (lines) => lines.join('\n') + '\n'
+  const other = 'keep.txt'
+  await write(text(original))
+  await fs.writeFile(path.join(root, other), 'original\n')
+  await fs.writeFile(path.join(root, '.gitignore'), '*.ignored\n')
+  git('add', '.')
+  git('commit', '-qm', 'initial')
+  const staged = [...original]
+  staged[3] = 'selected staged'
+  await write(text(staged))
+  git('add', '--', file)
+  const working = [...staged]
+  working[15] = 'selected unstaged'
+  working[27] = 'keep unstaged'
+  await write(text(working))
+  await fs.writeFile(path.join(root, other), 'keep working change\n')
+  await fs.writeFile(path.join(root, 'select me.txt'), 'untracked selected\n')
+  await fs.writeFile(path.join(root, 'leave.txt'), 'untracked retained\n')
+  await fs.writeFile(path.join(root, 'keep.ignored'), 'ignored\n')
+  const inventory = await inspectStash(repo, storage)
+  const find = (name, area) => inventory.candidates.find((p) => p.change.file === name && p.change.area === area)
+  const selected = find(file, 'changes')
+  const patch = await stashDiff(repo, selected.change)
+  const lines = stashLineIndices(patch, [
+    { side: 'original', start: 16, end: 16 },
+    { side: 'modified', start: 16, end: 16 },
+  ])
+  const untracked = find('select me.txt', 'changes')
+  const picks = [find(file, 'index'), { ...selected, part: stashPart(patch, lines) }, untracked]
+  const stash = await createStash(repo, storage, inventory, picks, 'Mixed selection', () => {})
+  assert.equal(git('rev-parse', 'stash@{0}'), stash)
+  assert.match(git('stash', 'list'), /Mixed selection/)
+  assert.equal(git('show', 'stash@{0}^2:' + file), text(staged).trim())
+  assert.equal(git('show', 'stash@{0}^3:select me.txt'), 'untracked selected')
+  const stashed = [...staged]
+  stashed[15] = working[15]
+  assert.equal(git('show', 'stash@{0}:' + file), text(stashed).trim())
+  const remaining = [...original]
+  remaining[27] = working[27]
+  assert.equal(await fs.readFile(path.join(root, file), 'utf8'), text(remaining))
+  assert.equal(git('diff', '--cached', '--name-only'), '')
+  assert.equal(await fs.readFile(path.join(root, other), 'utf8'), 'keep working change\n')
+  await assert.rejects(fs.stat(path.join(root, 'select me.txt')), { code: 'ENOENT' })
+  assert.equal(await fs.readFile(path.join(root, 'leave.txt'), 'utf8'), 'untracked retained\n')
+  assert.equal(await fs.readFile(path.join(root, 'keep.ignored'), 'utf8'), 'ignored\n')
+  const clean = path.join(root, '.git', 'apply-test')
+  git('worktree', 'add', '-q', '--detach', clean, 'HEAD')
+  git('-C', clean, 'stash', 'apply', '--index', stash)
+  assert.equal(await fs.readFile(path.join(clean, file), 'utf8'), text(stashed))
+  assert.equal(git('-C', clean, 'show', ':' + file), text(staged).trim())
+  assert.equal(await fs.readFile(path.join(clean, 'select me.txt'), 'utf8'), 'untracked selected\n')
+  git('worktree', 'remove', '--force', clean)
+  const before = await inspectStash(repo, storage)
+  const old = before.candidates.find((p) => p.change.file === other)
+  await fs.writeFile(path.join(root, other), 'changed after opening the review\n')
+  await assert.rejects(createStash(repo, storage, before, [old], '', () => {}), /selection changed/)
+  assert.equal(git('rev-parse', 'stash@{0}'), stash)
+  assert.ok(!runner.history.some((a) => a.label === 'Prepare Stash' && a.retry))
+  const overlappingStage = [...remaining]
+  overlappingStage[15] = 'staged replacement'
+  await write(text(overlappingStage))
+  git('add', '--', file)
+  const overlappingWork = [...overlappingStage]
+  overlappingWork[15] = 'unstaged replacement'
+  await write(text(overlappingWork))
+  const overlapping = await inspectStash(repo, storage)
+  const workingOnly = overlapping.candidates.find((p) => p.change.file === file && p.change.area === 'changes')
+  await assert.rejects(
+    createStash(repo, storage, overlapping, [workingOnly], '', () => {}),
+    /depend on unselected changes/,
+  )
+  assert.equal(await fs.readFile(path.join(root, file), 'utf8'), text(overlappingWork))
+  assert.equal(git('show', ':' + file), text(overlappingStage).trim())
+  assert.equal(git('rev-parse', 'stash@{0}'), stash)
+})
 test('graph keeps independent tips separate until the common parent and colours tracks, not slots', () => {
   const rows = [
     { oid: 'd0eceae', parents: ['aa882fe'] },

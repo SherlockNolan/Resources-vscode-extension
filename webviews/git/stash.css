@@ -1,0 +1,35 @@
+.gstashReview .gstashChoices {
+  min-height: 0;
+  max-height: min(45vh, 360px);
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--gitline);
+}
+.gstashChoices section + section {
+  border-top: 1px solid var(--gitline);
+}
+.gstashChoices h3 {
+  font-size: 12px;
+  margin: 6px 4px 2px;
+  color: var(--muted);
+}
+.gstashEntry label {
+  padding: 2px 4px;
+}
+.gstashEntry label:hover {
+  background: var(--hover);
+}
+.gstashEntry details {
+  padding: 0 24px 4px;
+  color: var(--muted);
+}
+.gstashEntry pre {
+  margin: 3px 0;
+  overflow: auto;
+}
+.gstashNotice {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

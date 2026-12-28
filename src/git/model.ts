@@ -90,11 +90,14 @@ export interface State extends Location {
   draft: string
   identity: string
 }
+export type ActivitySource = 'user' | 'background' | 'browse'
+
 export interface Activity extends Location {
   id: number
   label: string
   command: string
   background: boolean
+  source: ActivitySource
   queued: number
   started?: number
   ended?: number

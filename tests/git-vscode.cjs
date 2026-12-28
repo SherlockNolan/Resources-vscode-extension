@@ -11,6 +11,56 @@ async function wait(check, label) {
   }
   throw Error('Timeout ' + label)
 }
+function checkRemoteBadges(scm, Repository) {
+  const repo = (host) => {
+    const loc = { host, path: '/sample' }
+    return new Repository(loc, loc, loc, undefined)
+  }
+  const a = repo('offline-a')
+  const b = repo('offline-b')
+  const changes = []
+  const subscription = scm.onDidChangeFileDecorations((uris) => changes.push(...uris.map(String)))
+  const rows = (r) => scm.controllers.get(r.key).groups.flatMap((g) => g.resourceStates)
+  try {
+    a.state.files = [
+      { area: 'index', kind: 'A', file: 'same.txt' },
+      { area: 'changes', kind: 'M', file: 'same.txt' },
+      { area: 'changes', kind: 'D', file: 'deleted' },
+      { area: 'index', kind: 'R', file: 'renamed' },
+      { area: 'index', kind: 'C', file: 'copied' },
+      { area: 'changes', kind: 'T', file: 'type' },
+      { area: 'conflicts', kind: 'UU', file: 'merge' },
+    ]
+    b.state.files = [{ area: 'changes', kind: '?', file: 'same.txt' }]
+    scm.sync(a)
+    scm.sync(b)
+    const badge = (uri) => scm.provideFileDecoration(uri)?.badge
+    const file = rows(a).find((x) => x.change.file === 'same.txt').resourceUri
+    const other = rows(b)[0].resourceUri
+    assert.equal(file.scheme, 'resources-ssh')
+    assert.notEqual(file.authority, other.authority)
+    assert.equal(badge(other), 'U')
+    for (const row of rows(a)) {
+      assert.equal(row.decorations.iconPath, undefined)
+      assert.equal(row.decorations.strikeThrough, row.change.kind === 'D')
+      assert.equal(badge(row.resourceUri), ({ A: 'M', UU: '!' })[row.change.kind] ?? row.change.kind)
+    }
+    changes.length = 0
+    scm.sync(a)
+    assert.deepEqual(changes, [])
+    a.state.files.splice(1, 1)
+    scm.sync(a)
+    assert.equal(badge(file), 'A')
+    assert.deepEqual(changes, [file.toString()])
+    scm.close(a)
+    assert.equal(badge(file), undefined)
+    assert.equal(badge(other), 'U')
+  } finally {
+    subscription.dispose()
+    scm.close(a)
+    scm.close(b)
+  }
+}
 exports.run = async () => {
   const target = path.resolve(__dirname, '../.test-output')
   const result = path.join(target, 'git-host-results.json')
@@ -52,6 +102,20 @@ exports.run = async () => {
       () => app.runner.history.some((x) => x.command.startsWith('git show') && x.status === 'Succeeded'),
       'detail',
     )
+    const browseTasks = () =>
+      app.runner.history.filter(
+        (x) => x.path === r.loc.path && /^git (log|show|diff-tree|cat-file) /.test(x.command),
+      )
+    await wait(() => browseTasks().some((x) => x.command.startsWith('git cat-file blob ')), 'automatic diff')
+    assert.ok(browseTasks().every((x) => x.source === 'browse'))
+    const beforeRefresh = app.runner.history[0].id
+    await command('refresh', { loc: r.loc })
+    assert.ok(
+      app.runner.history.some(
+        (x) => x.id > beforeRefresh && x.path === r.loc.path && x.command.startsWith('git status ') && x.source === 'user',
+      ),
+    )
+    await report('Automatic history, commit detail and diff are browsing activity. Manual refresh is user activity.')
     assert.equal(r.state.files[0].area, 'changes')
     const ctrl = app.scm.controllers.get(r.key)
     assert.ok(ctrl)
@@ -61,6 +125,14 @@ exports.run = async () => {
     const expired = zh ? /授权已失效/ : /Authorization expired/
     const row = ctrl.groups.find((g) => g.id === 'changes').resourceStates[0]
     assert.equal(row.change.file, 'sample.txt')
+    assert.equal(row.decorations.iconPath, undefined)
+    const decoration = () => app.scm.provideFileDecoration(row.resourceUri)
+    assert.equal(decoration().badge, 'M')
+    assert.equal(decoration().color.id, 'gitDecoration.modifiedResourceForeground')
+    assert.equal(decoration().tooltip, zh ? '已修改' : 'Modified')
+    checkRemoteBadges(app.scm, r.constructor)
+    assert.equal(api.sessions.all.size, 0)
+    await report('Native Git letter badges remain independent across local and simulated SSH roots')
     const workbench = [...app.tabs].find((t) => t.repo === r).p
     const diffs = () =>
       v.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof v.TabInputTextDiff)
@@ -92,12 +164,14 @@ exports.run = async () => {
     assert.deepEqual(await preview(rootCommit.files[0], rootCommit.hash, rootCommit.base), ['', 'first'])
     await command('stage', row)
     assert.equal(r.state.files[0].area, 'index')
+    assert.equal(decoration().color.id, 'gitDecoration.stageModifiedResourceForeground')
     assert.deepEqual(await preview(r.state.files[0]), ['first', 'second'])
     await report('Repo opened, webview fetched graph, native SCM resource staged')
     ctrl.scm.inputBox.value = 'from input box'
     await command('commit', ctrl.scm)
     assert.equal(git('log', '-1', '--format=%s'), 'from input box')
     assert.equal(r.state.files.length, 0)
+    assert.equal(decoration(), undefined)
     const doc = await v.workspace.openTextDocument(
       app.scm.snapshot(r, git('rev-parse', 'HEAD~1'), 'sample.txt'),
     )

@@ -39,6 +39,7 @@ import {
 } from './refs'
 import { useWorktrees, WorktreeChanges } from './worktrees'
 import { ToolbarAction } from './toolbar'
+import { StashButton, StashReview, useStash } from './stash'
 import { PushButton } from './push'
 import './push.css'
 import { atPointer, Menu, MenuItem, MoreMenu, type MenuTarget } from '../menu'
@@ -599,6 +600,7 @@ function RepositoryView() {
   const labels = useMemo(() => historyLabels(state?.refs || []), [state?.refs])
   const [columnMenu, showColumns] = useState<MenuTarget>()
   const [publish, setPublish] = useState(false)
+  const stash = useStash()
   const hoverRef = useRef<((ref?: Ref) => void) | null>(null)
   function updateNav(layout: NavigationLayout) {
     setNav(layout)
@@ -732,7 +734,7 @@ function RepositoryView() {
         <ToolbarAction id="fetch" />
         <ToolbarAction id="pull" />
         <PushButton state={state} openPublish={publish} clearPublish={() => setPublish(false)} />
-        <ToolbarAction id="stash" />
+        <StashButton state={state} stash={stash} />
         <span className="grow" />
         <Button
           name="account"
@@ -772,6 +774,8 @@ function RepositoryView() {
         </MoreMenu>
       </div>
       {errorBar}
+      <div className="gstashNotice" role="status">{stash.notice}</div>
+      <StashReview state={state} stash={stash} />
       {state.operation && (
         <div className="gbar gwarn">
           <b>{tr('{0} in progress', state.operation)}</b>
@@ -803,7 +807,7 @@ function RepositoryView() {
           context={context}
         />
         {work ? (
-          <Workspace state={state} drafted={(draft) => set({ ...state, draft })} />
+          <Workspace state={state} drafted={(draft) => set({ ...state, draft })} onStash={stash.add} />
         ) : (
           <>
             {(scope.mode || scope.refs.length > 0 || scope.file || scope.query) && (

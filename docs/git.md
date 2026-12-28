@@ -77,6 +77,8 @@ Open a conflicted file under **Merge Conflicts** to compare the current and inco
 
 Right-click a branch, commit, tag, stash, worktree, or submodule for actions specific to it. **More Git Actions** also lists operations such as cherry-pick, revert, and reset. For **Interactive Rebase…**, select the base immediately before the linear sequence to edit. Review the order and actions before starting. Rebase rewrites the affected commits.
 
+In **Working Tree Changes**, right-click a file to add its staged or unstaged changes to the **Stash** list. In a text diff, select lines and use **Add Lines to Stash List**, or use the archive button to pick hunks and lines. Review the selection in **Stash**, optionally add a message, then choose **Create Stash**. With an empty draft, the review starts with tracked changes selected and untracked files available to select separately. The stash lives on the computer that holds the repository.
+
 ## Push and publish
 
 In the Git toolbar, the main button follows the checked-out branch. Choose the adjacent arrow for other destinations and account options.
@@ -125,6 +127,8 @@ During an authorized remote operation, processes on the server may have access t
 ## Follow a Git task
 
 Open **Resources Git: Show Git Activity**. Filter by host and repository, select a task, and inspect the command, live output, elapsed time, and exit code. You can cancel a running or queued task and retry eligible operations. Output is bounded, and some operations record only a summary.
+
+**User** contains explicitly started operations, including manual refresh and fetch. **Background** includes automatic refresh, scheduled fetch and the history, commit details and diff that the Git view loads. The view labels those entries **View Read**.
 
 **Clear** removes finished activities matching the current server, repository, and All/User/Background filters. Queued, running, and authorization requests stay in the list. Each window keeps the latest 100 finished activities. Older entries expire 10 minutes after they finish, with a hard limit of 350 finished entries. Search Settings for `personalResources.git.activity` to adjust the [threshold and retention time](settings.md#git).
 

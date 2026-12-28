@@ -24,12 +24,33 @@ import { operate, chooseAction, remoteOf, noDirty } from './actions'
 import { isPushAction } from './pushModel'
 import { pushAction } from './push'
 import { GitHubWriteUnknown } from './github'
-import { patchChoices, type FileChange, type AccountData, type CommandProgress } from './model'
+import {
+  patchChoices,
+  type FileChange,
+  type AccountData,
+  type ActivitySource,
+  type CommandProgress,
+} from './model'
+import { createStash, inspectStash, stashDiff, stashDiffVersion, stashLineIndices, stashPart } from './stash'
+import { stashKey, type StashPick } from './stashModel'
 type InitialView = string | { type: 'pushCompare'; base: string; head: string }
 const prefix = 'personalResources.git.'
 const config = () => v.workspace.getConfiguration('personalResources.git')
 const positionSetting = 'commitDetailsPosition'
 const activitySettings = ['activityHistoryThreshold', 'activityRetentionMinutes']
+const repositoryViewReads = new Set([
+  'ready',
+  'history',
+  'extra',
+  'detail',
+  'comparisonFiles',
+  'treeEntries',
+  'treePreview',
+  'diff',
+  'worktrees',
+  'worktreeFiles',
+  'stashInventory',
+])
 const detailsPosition = () => ({ type: positionSetting, position: config().get(positionSetting, 'bottom') })
 const settingsKey = (loc: Location) => (loc.host || 'local') + ':' + loc.path
 export function option<T>(loc: Location, key: string, fallback: T): T {
@@ -243,7 +264,8 @@ export class Git {
       v.workspace.onDidSaveTextDocument((d) => {
         if (!['resources-ssh', 'file'].includes(d.uri.scheme) && !workspace?.matches(d.uri)) return
         for (const r of this.repos.values())
-          if (d.uri.toString().startsWith(uri(r.loc).toString() + '/')) safely(this.refresh(r, false, d.uri))
+          if (d.uri.toString().startsWith(uri(r.loc).toString() + '/'))
+            safely(this.refresh(r, { full: false, saved: d.uri }))
       }),
       v.workspace.onDidChangeConfiguration((e) => {
         const changed = (key: string) => e.affectsConfiguration(prefix + key)
@@ -289,7 +311,9 @@ export class Git {
           this.post(r, { type: 'draft', draft })
         }
         if (beat % 20 === 0 && !this.updating.has(r))
-          this.refresh(r, beat % 120 === 0).catch((e) => this.post(r, { type: 'error', message: message(e) }))
+          this.refresh(r, { full: beat % 120 === 0 }).catch((e) =>
+            this.post(r, { type: 'error', message: message(e) }),
+          )
         if (Date.now() >= (this.nextFetch.get(r.key) ?? Infinity)) {
           this.schedule(r)
           void this.autoFetch(r)
@@ -329,7 +353,7 @@ export class Git {
     )
     for (const loc of roots) {
       if (previous.has(repoKey(loc)) || !option(loc, 'autoRepositoryDetection', true)) continue
-      await this.load(loc).catch(report)
+      await this.runner.withActivitySource('background', () => this.load(loc)).catch(report)
     }
     this.tree.refresh()
     this.sendAccounts()
@@ -597,7 +621,7 @@ export class Git {
       return this.profiles.trackRepository(r.loc, false)
     }
     if (cmd === 'diff') return this.scm.diff(r, args[1])
-    if (cmd === 'refresh') return this.refresh(r)
+    if (cmd === 'refresh') return this.refresh(r, { source: 'user' })
     const files = args
       .flatMap((item) => item?.resourceStates || [item])
       .filter((row) => row.repo === r && row.contextValue !== 'nestedRepository')
@@ -672,14 +696,25 @@ export class Git {
     this.tree.refresh()
     this.sendAccounts()
   }
-  async refresh(r: Repository, full = true, saved?: v.Uri) {
+  async refresh(
+    r: Repository,
+    {
+      full = true,
+      saved,
+      source = 'background',
+    }: {
+      full?: boolean
+      saved?: v.Uri
+      source?: ActivitySource
+    } = {},
+  ) {
     const pending = this.updating.get(r)
     if (pending) {
       await pending
       if (!full && !saved) return
     }
     if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) return
-    const update = (async () => {
+    const update = this.runner.withActivitySource(source, async () => {
       await r.refresh(full)
       if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) return
       if (full || r.state.files.some((f) => f.area === 'conflicts') || r.state.operation) {
@@ -719,7 +754,7 @@ export class Git {
         )
         if (change) this.post(r, { type: 'saved', file: change.file })
       }
-    })()
+    })
     this.updating.set(r, update)
     try {
       await update
@@ -750,7 +785,9 @@ export class Git {
             })
           return
         }
-        await handler(m)
+        if (kind === 'git' && repositoryViewReads.has(m.type))
+          await this.runner.withActivitySource('browse', () => handler(m))
+        else await handler(m)
       } catch (e) {
         if (!(e instanceof v.CancellationError))
           void web.postMessage({ type: 'error', message: clean(message(e)), request: m.request })
@@ -1069,7 +1106,7 @@ export class Git {
         case 'refresh':
           try {
             progress?.('Running')
-            await this.refresh(r)
+            await this.refresh(r, { source: 'user' })
             this.post(r, { type: 'refreshWorktrees' })
           } finally {
             progress?.('Finished')
@@ -1131,6 +1168,9 @@ export class Git {
           }
         case 'copyHash':
           return v.env.clipboard.writeText(oid(m.hash))
+        case 'copyDiffSelection':
+          if (typeof m.text === 'string') return v.env.clipboard.writeText(m.text)
+          return
         case 'diff':
           try {
             if (m.worktree) {
@@ -1157,6 +1197,56 @@ export class Git {
           })
         case 'patch':
           return this.pickPatch(r, f, m.id)
+        case 'stashInventory':
+          return reply({ inventory: await inspectStash(r, this.fs) })
+        case 'stashAdd': {
+          const inventory = await inspectStash(r, this.fs, new Set([stashKey(f)]))
+          if (inventory.blocked) throw Error(inventory.blocked)
+          const current = inventory.candidates.find(({ change }) =>
+            stashKey(change) === stashKey(f) && change.kind === f.kind && change.old === f.old,
+          )
+          if (!current) throw Error(tr('The diff has changed'))
+          if (!m.lines && !m.pick) return reply({ pick: current, head: inventory.head, branch: inventory.branch })
+          if (f.kind !== 'M') throw Error(tr('Only plain text changes are supported'))
+          noDirty(r, [f.file])
+          const diff = await stashDiff(r, current.change)
+          if (diff.length > 4 * 1024 * 1024) throw Error(tr('Diff exceeds 4 MiB. Apply changes to the whole file.'))
+          let indices: number[]
+          if (m.pick) {
+            const choices = patchChoices(diff)
+            if (!choices.length) throw Error(tr('Only plain text changes are supported'))
+            const selected = await v.window.showQuickPick(choices, {
+              title: tr('Add Lines to Stash List') + ' · ' + f.file,
+              placeHolder: tr('Select hunks or individual lines'),
+              canPickMany: true,
+              matchOnDescription: true,
+            })
+            if (!selected?.length) return reply({})
+            indices = [...new Set(selected.flatMap((c) => c.indices))]
+          } else {
+            if (m.version !== stashDiffVersion(diff)) throw Error(tr('The diff has changed'))
+            indices = stashLineIndices(diff, m.lines)
+          }
+          if ((await stashDiff(r, current.change)) !== diff) throw Error(tr('The diff has changed'))
+          return reply({
+            head: inventory.head,
+            branch: inventory.branch,
+            pick: { ...current, part: stashPart(diff, indices) },
+          })
+        }
+        case 'stashCreate': {
+          if (!Array.isArray(m.picks) || typeof m.note !== 'string' || m.note.length > 300 || /[\0\r\n]/.test(m.note))
+            throw Error(tr('Invalid stash selection'))
+          try {
+            const revision = await createStash(r, this.fs, m, m.picks as StashPick[], m.note, (files) => noDirty(r, files))
+            return reply({ revision })
+          } finally {
+            this.filesChanged()
+            if (workspace?.native(r.loc))
+              await workspace.request({ type: 'status', path: r.loc.path }).catch(report)
+            if (this.online(r.loc.host)) await this.refresh(r)
+          }
+        }
         case 'action': {
           if (!progress) return this.action(r, m)
           const push = isPushAction(m.id) ? new AbortController() : undefined
@@ -1212,11 +1302,15 @@ export class Git {
       if (data.includes(0)) throw Error(tr('Cannot open a binary file as text'))
       return data.toString('utf8')
     }
+    const inspectPatch = () => stashDiff(r, f).catch(() => undefined)
+    const patch =
+      f.kind === 'M' && (f.area === 'changes' || f.area === 'index') ? await inspectPatch() : undefined
     const [original, modified] = await Promise.all([
       r.blob(from, f.old || f.file),
       to === undefined ? working() : r.blob(to, f.file),
     ])
-    return { original, modified, label }
+    const stashVersion = patch && patch === (await inspectPatch()) ? stashDiffVersion(patch) : undefined
+    return { original, modified, label, stashVersion }
   }
   private async pickPatch(r: Repository, f: FileChange, action: 'stage' | 'unstage' | 'discard') {
     const file = r.state.files.find((x) => x.file === f.file && x.area === f.area && x.kind === f.kind)
@@ -1261,6 +1355,8 @@ export class Git {
       return
     }
     switch (m.id) {
+      case 'stash':
+        return this.open(r.loc, 'stashForm')
       case 'accounts':
       case 'activities':
       case 'options':

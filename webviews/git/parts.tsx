@@ -163,6 +163,11 @@ export function ErrorBar({ error, clear }: { error: string; clear: () => void })
 const host = (x: Activity) => x.host || tr('Local')
 const name = (x: Activity) => x.path.split(/[\\/]/).pop() || x.path
 const activityRepo = (x: Activity) => JSON.stringify([x.host, x.path])
+const activitySourceLabel = (x: Activity) => {
+  if (x.source === 'user') return tr('User')
+  if (x.source === 'browse') return tr('Background') + ' · ' + tr('View Read')
+  return tr('Background')
+}
 const seconds = (ms: number) =>
   ms < 1000
     ? ms + ' ms'
@@ -205,7 +210,11 @@ export function Activities() {
   }, [])
   const subset = tasks.filter((x) => !server || host(x) === server),
     inRepo = subset.filter((x) => !repo || activityRepo(x) === repo)
-  const filtered = [inRepo, inRepo.filter((x) => !x.background), inRepo.filter((x) => x.background)]
+  const filtered = [
+    inRepo,
+    inRepo.filter((x) => x.source === 'user'),
+    inRepo.filter((x) => x.source !== 'user'),
+  ]
   const rows = filtered[filter],
     finished = rows.filter((x) => x.ended !== undefined),
     t =
@@ -280,7 +289,7 @@ export function Activities() {
                 <div className="grow">
                   <b>{x.label}</b>
                   <small>
-                    {name(x)} · {host(x)}　{x.background ? tr('Background') : tr('User')}
+                    {name(x)} · {host(x)}　{activitySourceLabel(x)}
                   </small>
                 </div>
                 <small>{x.status === 'In Queue' ? tr(x.status) : duration(x)}</small>
@@ -294,7 +303,7 @@ export function Activities() {
             <div className="row gflow">
               <span data-state={t.status}>{icon(status(t))}</span>
               <b className="grow">
-                {t.label}　<small>{t.background ? tr('Background') : tr('User')}</small>
+                {t.label}　<small>{activitySourceLabel(t)}</small>
               </b>
               <Button
                 name="copy"

@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import type { Location } from '../types'
 import type { WorkspaceClient } from '../remote/client'
-import type { Activity, CommandProgress } from './model'
+import type { Activity, ActivitySource, CommandProgress } from './model'
 
 export interface Login {
   user?: string
@@ -22,7 +22,7 @@ export interface Options {
   login?: (signal: AbortSignal) => Promise<Login>
   progress?: (phase: CommandProgress) => void
   signal?: AbortSignal
-  retry?: () => Promise<unknown>
+  retry?: (() => Promise<unknown>) | false
   quiet?: boolean
   limit?: number
   group?: string
@@ -182,6 +182,7 @@ interface Task {
   argv: string[]
   opt: Options
   group: string
+  owner?: symbol
   stop?: () => void
   canceled?: boolean
   controller: AbortController
@@ -196,6 +197,23 @@ export class Runner {
   private repeats = new AsyncLocalStorage<() => Promise<unknown>>()
   withRetry<T>(retry: () => Promise<unknown>, action: () => Promise<T>) {
     return this.repeats.run(retry, action)
+  }
+  private activitySource = new AsyncLocalStorage<ActivitySource>()
+  withActivitySource<T>(source: ActivitySource, action: () => Promise<T>) {
+    return this.activitySource.run(source, action)
+  }
+  private operation = new AsyncLocalStorage<symbol | undefined>()
+  private reserved = new Map<string, symbol>()
+  async withGroup<T>(group: string, action: () => Promise<T>) {
+    if (this.reserved.has(group)) throw Error(tr('A Git operation is already using this repository.'))
+    const owner = Symbol(group)
+    this.reserved.set(group, owner)
+    try {
+      return await this.operation.run(owner, action)
+    } finally {
+      this.reserved.delete(group)
+      this.pump()
+    }
   }
   private tasks = new Map<number, Task>()
   private archive = new Map<number, () => Promise<unknown>>()
@@ -250,13 +268,18 @@ export class Runner {
     if (this.disposed) return Promise.reject(Error(tr('The Git service is closed')))
     const group = opt.group || JSON.stringify([loc.host, loc.path]),
       now = Date.now()
+    const active = this.operation.getStore()
+    const owner = this.reserved.get(group) === active ? active : undefined
     const display = clean(command(argv))
     const repeat = opt.sensitive ? undefined : opt.retry || this.repeats.getStore()
+    const source = this.activitySource.getStore() ?? (opt.background ? 'background' : 'user')
     if (opt.background && !opt.input) {
       for (const t of this.tasks.values())
         if (
           !t.canceled &&
+          t.owner === owner &&
           t.info.background &&
+          t.info.source === source &&
           t.loc.host === loc.host &&
           t.loc.path === loc.path &&
           t.info.command === display
@@ -269,12 +292,13 @@ export class Runner {
       id: ++this.serial,
       label: opt.label || argv[0],
       background: !!opt.background,
+      source,
       command: display,
       status: 'In Queue',
       last: now,
       queued: now,
       output: '',
-      retry: !!repeat || !opt.write,
+      retry: opt.retry !== false && (!!repeat || !opt.write),
       stall: opt.stall || 30,
     }
     let resolve!: (x: Buffer) => void, reject!: (e: Error) => void
@@ -282,7 +306,7 @@ export class Runner {
       resolve = ok
       reject = no
     })
-    const task = { info, loc, argv, opt, group, promise, resolve, reject, controller: new AbortController() }
+    const task = { info, loc, argv, opt, group, owner, promise, resolve, reject, controller: new AbortController() }
     this.tasks.set(info.id, task)
     this.history.unshift(info)
     if (info.retry)
@@ -315,10 +339,11 @@ export class Runner {
     for (const t of pending) {
       if (this.running >= 8 && t.group !== 'credentials') continue
       if (this.groups.has(t.group)) continue
+      if (this.reserved.has(t.group) && this.reserved.get(t.group) !== t.owner) continue
       this.groups.add(t.group)
       this.running++
       t.info.started = Date.now()
-      void this.execute(t)
+      void this.operation.run(t.owner, () => this.withActivitySource(t.info.source, () => this.execute(t)))
         .then(t.resolve, t.reject)
         .finally(() => {
           this.finishTask(t)
@@ -490,7 +515,8 @@ export class Runner {
     for (const t of this.tasks.values()) if (t.loc.host === host) this.cancel(t.info.id)
   }
   retry(id: number) {
-    if (!this.tasks.has(id)) return this.archive.get(id)?.()
+    const repeat = this.tasks.has(id) ? undefined : this.archive.get(id)
+    if (repeat) return this.withActivitySource('user', repeat)
   }
   dispose() {
     this.disposed = true

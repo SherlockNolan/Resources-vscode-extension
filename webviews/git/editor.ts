@@ -5,6 +5,7 @@ import 'monaco-editor/editor/browser/coreCommands.js'
 import 'monaco-editor/editor/contrib/find/browser/findController.js'
 import 'monaco-editor/editor/contrib/clipboard/browser/clipboard.js'
 import 'monaco-editor/editor/contrib/tokenization/browser/tokenization.js'
+import type { LineRange } from '../../src/git/stashModel'
 
 declare const __MONACO_WORKER__: string
 const source = URL.createObjectURL(new Blob([__MONACO_WORKER__], { type: 'text/javascript' }))
@@ -152,6 +153,19 @@ export function create(root: HTMLElement, side: boolean) {
     current = undefined
   }
   return {
+    selectedLines(target: Node) {
+      const original = diff.getOriginalEditor()
+      const side = original.getDomNode()?.contains(target) ? 'original' : 'modified'
+      const pane = side === 'original' ? original : diff.getModifiedEditor()
+      const selected = (pane.getSelections() || []).filter((s) => !s.isEmpty())
+      const lines: LineRange[] = selected.map((s) => ({
+        side,
+        start: s.startLineNumber,
+        end: s.endLineNumber - Number(s.endColumn === 1 && s.endLineNumber > s.startLineNumber),
+      }))
+      const model = pane.getModel()
+      return { lines, text: selected.map((s) => model?.getValueInRange(s) || '').join('\n') }
+    },
     show(file: string, old: string, original: string, modified: string) {
       clear()
       current = {

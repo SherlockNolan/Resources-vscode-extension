@@ -533,9 +533,17 @@ async function checkToolbarMotion(page, ui, send) {
     )
   const click = async (id) => {
     await button(id).click()
+    if (id === 'stash') {
+      const review = page.locator('dialog.gstashReview')
+      await review.getByRole('button', { name: ui('Create Stash', '创建 Stash'), exact: true }).click()
+    }
     await page.locator('.gtop [data-command="' + id + '"][aria-busy="true"]').waitFor()
     return page.evaluate((id) => {
-      const call = window.calls.filter((m) => id === 'refresh' ? m.type === 'refresh' : m.id === id).at(-1)
+      const call = window.calls.filter((m) => {
+        if (id === 'refresh') return m.type === 'refresh'
+        if (id === 'stash') return m.type === 'stashCreate'
+        return m.id === id
+      }).at(-1)
       return call.request
     }, id)
   }
@@ -559,11 +567,11 @@ async function checkToolbarMotion(page, ui, send) {
     const request = await click(id)
     await page.mouse.move(0, 0)
     assert.ok(Number.isSafeInteger(request))
-    assert.deepEqual(await animations(el), [], id + ' ends the hover preview on click')
+    if (id !== 'stash') assert.deepEqual(await animations(el), [], id + ' ends the hover preview on click')
     assert.equal(await glyph.innerHTML(), originalIcon, id + ' keeps its icon while preparing')
     assert.deepEqual(await colors(el), idleColors, id + ' keeps its colors while preparing')
     const progress = (phase, token = request) => send({ type: 'commandProgress', request: token, phase })
-    if (id !== 'refresh') {
+    if (id !== 'refresh' && id !== 'stash') {
       await progress('In Queue')
       await page.locator('[data-command="' + id + '"][data-progress="In Queue"]').waitFor()
       assert.equal(await el.getAttribute('aria-description'), ui('In Queue', '排队中'))
@@ -580,10 +588,12 @@ async function checkToolbarMotion(page, ui, send) {
       assert.deepEqual(await colors(el), idleColors, id + ' keeps its colors during authorization')
       assert.deepEqual(await animations(el), [])
     }
-    await progress('Running', -1)
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
-    assert.deepEqual(await animations(el), [], 'Unrelated requests leave this button still')
-    await progress('Running')
+    if (id !== 'stash') {
+      await progress('Running', -1)
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+      assert.deepEqual(await animations(el), [], 'Unrelated requests leave this button still')
+      await progress('Running')
+    }
     await page.locator('[data-command="' + id + '"][data-progress="Running"]').waitFor()
     assert.equal(await glyph.innerHTML(), originalIcon, id + ' keeps its icon while running')
     assert.deepEqual(await colors(el), idleColors, id + ' keeps its colors while running')
@@ -658,7 +668,8 @@ async function checkToolbarMotion(page, ui, send) {
       await progress('Running')
       assert.equal(await el.getAttribute('data-progress'), 'Stopping…')
     }
-    await progress('Finished')
+    if (id === 'stash') await send({ type: 'stashCreate', request, revision: sha(2) })
+    else await progress('Finished')
     await page.locator('[data-command="' + id + '"][aria-busy="false"]').waitFor()
     if (id === 'stash') assert.equal(await lidAngle(el), 0, 'Stash closes when finished')
     assert.deepEqual(await animations(el), [], id)
@@ -666,6 +677,59 @@ async function checkToolbarMotion(page, ui, send) {
   }
   await send({ type: 'state', state })
   await button('push').locator('.codicon-cloud-upload').waitFor()
+}
+async function checkStashReview(page, ui, send, snap) {
+  const button = page.locator('.gtop [data-command="stash"]')
+  const review = page.locator('dialog.gstashReview')
+  const file = (name) => page.locator('.growLine').getByRole('button', { name, exact: true })
+  const checkbox = (name) => review.getByRole('checkbox', { name, exact: true })
+  const count = () => page.evaluate(() => window.calls.filter((m) => m.type === 'stashCreate').length)
+  const before = await count()
+  await button.click()
+  await checkbox('train.py').waitFor()
+  assert.ok(await checkbox('train.py').isChecked())
+  assert.ok(await checkbox('config.yaml').isChecked())
+  assert.equal(await checkbox('untracked.txt').isChecked(), false)
+  assert.equal(await count(), before)
+  // Clear the default draft before assembling a targeted selection.
+  for (const name of ['train.py', 'data.py', 'config.yaml']) await checkbox(name).uncheck()
+  await review.getByRole('button', { name: ui('Cancel', '取消'), exact: true }).click()
+  await file('config.yaml').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: ui('Add to Stash List', '加入 Stash 清单') }).click()
+  await file('train.py').click()
+  const workingLine = page.locator('.gdiffEditor .editor.modified .view-line').filter({ hasText: 'autocast' }).first()
+  await workingLine.click()
+  await page.keyboard.press('Control+a')
+  await workingLine.click({ button: 'right' })
+  const stashLines = page.getByRole('menuitem', { name: ui('Add Lines to Stash List', '将选中行加入 Stash 清单') })
+  await stashLines.focus()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.calls.some((m) => m.type === 'stashAdd' && m.lines?.length))
+  await button.getByText(ui('Stash 2', '储藏 2'), { exact: true }).waitFor()
+  assert.equal(await count(), before)
+  await button.click()
+  await review.getByText(ui('2 selected lines', '已选 2 行'), { exact: true }).waitFor()
+  assert.ok(await checkbox('train.py').isChecked())
+  assert.ok(await checkbox('config.yaml').isChecked())
+  assert.equal(await checkbox('data.py').isChecked(), false)
+  await review.getByLabel(ui('Stash Message (optional)', 'Stash 说明（可选）')).fill('working experiment')
+  await snap('git-stash-review')
+  await review.getByRole('button', { name: ui('Cancel', '取消'), exact: true }).click()
+  assert.equal(await count(), before)
+  await button.click()
+  assert.equal(await review.getByLabel(ui('Stash Message (optional)', 'Stash 说明（可选）')).inputValue(), 'working experiment')
+  await review.getByRole('button', { name: ui('Create Stash', '创建 Stash'), exact: true }).click()
+  const create = await page.evaluate(() => window.calls.filter((m) => m.type === 'stashCreate').at(-1))
+  assert.equal(create.note, 'working experiment')
+  assert.deepEqual(create.picks.map((p) => [p.change.file, p.change.area, !!p.part]), [
+    ['config.yaml', 'index', false], ['train.py', 'changes', true],
+  ])
+  await send({ type: 'stashCreate', request: create.request, revision: sha(3) })
+  await review.waitFor({ state: 'hidden' })
+  await send({ type: 'state', state: { ...state, files: [] } })
+  await page.waitForFunction(() => document.querySelector('[data-command=stash]').disabled)
+  await send({ type: 'state', state })
+  await page.waitForFunction(() => !document.querySelector('[data-command=stash]').disabled)
 }
 async function checkInspector(page, ui, snap) {
   const tab = (i) => page.locator('.gdetailTabs button').nth(i).click()
@@ -1224,7 +1288,7 @@ async function main() {
             '"><div id="root"></div></body></html>',
         )
         await page.evaluate(
-          ({ rows, detail }) => {
+          ({ rows, detail, state }) => {
             window.calls = []
             window.acquireVsCodeApi = () => ({
               getState: () => ({}),
@@ -1290,6 +1354,16 @@ async function main() {
                     '*',
                   )
                 }
+                if (m.type === 'stashInventory') {
+                  const changes = [...state.files, { file: 'untracked.txt', area: 'changes', kind: '?' }]
+                  const candidates = changes.map((change) => ({ change, stamp: change.file }))
+                  window.postMessage({ ...m, inventory: { head: state.head, branch: state.branch, candidates } }, '*')
+                }
+                if (m.type === 'stashAdd') {
+                  const pick = { change: m.change, stamp: m.change.file }
+                  if (m.pick || m.lines) pick.part = { version: 'fixture-diff', indices: [8, 9], preview: ['-before', '+after'] }
+                  window.postMessage({ ...m, head: state.head, branch: state.branch, pick }, '*')
+                }
                 if (m.type === 'diff') {
                   const large = m.change.file === 'data.py'
                   const original =
@@ -1300,12 +1374,12 @@ async function main() {
                     '    outputs',
                     '    with torch.autocast("cuda"):\n        outputs',
                   )
-                  window.postMessage({ ...m, original, modified, label: m.change.file }, '*')
+                  window.postMessage({ ...m, original, modified, label: m.change.file, stashVersion: 'fixture-diff' }, '*')
                 }
               },
             })
           },
-          { rows, detail },
+          { rows, detail, state },
         )
         await hostScrollbars(page, kind)
         await page.addStyleTag({ path: 'dist/view.css' })
@@ -1538,6 +1612,7 @@ async function main() {
           )
           await page.locator('.gcommit textarea').fill('Enable mixed precision')
           await snap('git-worktree')
+          await checkStashReview(page, ui, send, snap)
           await send({
             type: 'rebase',
             steps: [{ oid: sha(0), subject: 'abc', action: 'pick' }],
@@ -1608,7 +1683,8 @@ async function main() {
             started: now - 103000,
             ended: id >= 2 ? now - 102600 : undefined,
             queued: now - 103000,
-            background: id === 0 || id > 2,
+            background: id === 0 || id === 3,
+            source: id === 4 ? 'browse' : id === 0 || id === 3 ? 'background' : 'user',
             command: 'git fetch --progress origin',
             output: 'Fetching origin',
             last: now - 91000,
@@ -1626,8 +1702,17 @@ async function main() {
           await snap('git-activity')
           await page.getByText(ui('Cancel Task', '取消任务')).click()
           await page.waitForFunction(() => window.calls.some((x) => x.type === 'cancel' && x.id === 0))
-          await page.getByText(ui('Background', '后台'), { exact: false }).first().click()
+          const tabs = page.locator('.gtabs button')
+          assert.equal(await tabs.count(), 3)
+          await tabs.nth(1).click()
+          assert.deepEqual(await page.locator('.gjob b').allTextContents(), ['Pull origin', 'Commit'])
+          await tabs.nth(2).click()
           assert.equal(await page.locator('.gjob').count(), 3)
+          await page
+            .locator('.gjob')
+            .filter({ hasText: ui('Read Commit History', '读取提交历史') })
+            .getByText(ui('View Read', '浏览读取'))
+            .waitFor()
           // Old installations used a fraction just under 1 to hide the second pane.
           await send({ type: 'layout', layout: { activity: 0.996, activityOpen: 0.41 } })
           const divider = page.locator('[data-split="activity"] > .gdivider')

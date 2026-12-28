@@ -270,9 +270,6 @@ export async function operate(
     case 'untag':
       await run(['tag', '-d', await ref('tag')], tr('Delete this local tag?'))
       break
-    case 'stash':
-      await r.run(['stash', 'push', '-u'], { write: true, label: tr(menu.stash), ...feedback })
-      break
     case 'pop':
     case 'apply':
     case 'drop':
