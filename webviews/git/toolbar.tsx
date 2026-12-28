@@ -28,16 +28,13 @@ function ActionIcon({ id }: { id: Action }) {
   return icon(id === 'refresh' ? 'refresh' : id === 'pull' ? 'arrow-down' : 'arrow-up')
 }
 
-export function ToolbarAction({ id }: { id: Action }) {
-  const [pending, setPending] = useState<{ token: number; phase: Phase }>()
-  const [preview, setPreview] = useState(false)
-  const label = tr(labels[id])
-  const phase = pending?.phase
-  const canStop = id === 'push' && !!pending && phase !== 'Stopping…'
-  const action = canStop ? tr('Stop Push') : label
-  const description = phase && tr(phase)
+export function useToolbarCommand<T extends string>() {
+  const [pending, setPending] = useState<{ token: number; phase: Phase; id: T }>()
+  const [failed, fail] = useState(false)
   useMessages((m) => {
     if (m.type !== 'commandProgress' && m.type !== 'error') return
+    if (pending && pending.token === m.request && (m.type === 'error' || m.phase === 'Finished'))
+      fail(m.type === 'error' || !!m.failed)
     setPending((prev) => {
       if (!prev || prev.token !== m.request) return prev
       if (m.type === 'error' || m.phase === 'Finished') return undefined
@@ -45,29 +42,63 @@ export function ToolbarAction({ id }: { id: Action }) {
       return prev.phase === m.phase ? prev : { ...prev, phase: m.phase }
     })
   }, false)
-  const start = () => {
-    if (pending) {
-      if (canStop) {
-        setPending({ ...pending, phase: 'Stopping…' })
-        send('cancelPush', { request: pending.token })
-      }
-      return
-    }
-    const token = request()
-    setPreview(false)
-    setPending({ token, phase: 'Preparing…' })
-    if (id === 'refresh') send('refresh', { request: token })
-    else act(id, { request: token })
+  const stop = () => {
+    if (!pending || pending.phase === 'Stopping…') return
+    setPending({ ...pending, phase: 'Stopping…' })
+    send('cancelPush', { request: pending.token })
   }
+  const start = (id: T, args = {}) => {
+    if (pending) return
+    const token = request()
+    fail(false)
+    setPending({ id, token, phase: 'Preparing…' })
+    if (id === 'refresh') send('refresh', { request: token })
+    else act(id, { ...args, request: token })
+  }
+  return { pending, start, stop, failed, fail }
+}
+
+export function ToolbarAction({ id }: { id: Exclude<Action, 'push'> }) {
+  const { pending, start } = useToolbarCommand<typeof id>()
+  return <CommandButton id={id} phase={pending?.phase} onClick={() => start(id)} />
+}
+
+export function CommandButton({
+  id,
+  phase,
+  label = tr(labels[id]),
+  text = label,
+  symbol,
+  disabled,
+  hint,
+  onClick,
+  stopLabel,
+}: {
+  id: Action
+  phase?: Phase
+  label?: string
+  text?: string
+  symbol?: string
+  disabled?: boolean
+  hint?: string
+  onClick: () => void
+  stopLabel?: string
+}) {
+  const [preview, setPreview] = useState(false)
+  const pending = !!phase
+  const canStop = pending && !!stopLabel && phase !== 'Stopping…'
+  const action = canStop ? stopLabel : label
+  const description = phase && tr(phase)
   return (
     <button
       type="button"
       className="tool gcommand"
       data-command={id}
       data-progress={phase}
-      data-preview={preview || undefined}
+      data-preview={(!pending && preview) || undefined}
+      disabled={disabled}
       aria-label={action}
-      aria-description={description}
+      aria-description={description || hint}
       aria-busy={!!pending}
       aria-disabled={pending && !canStop ? true : undefined}
       title={description ? action + ' · ' + description : label}
@@ -78,18 +109,25 @@ export function ToolbarAction({ id }: { id: Action }) {
           e.currentTarget.title = text?.offsetWidth && text.scrollWidth <= text.clientWidth ? '' : label
       }}
       onPointerLeave={() => setPreview(false)}
-      onClick={start}
+      onClick={() => {
+        setPreview(false)
+        if (!pending || canStop) onClick()
+      }}
     >
       <i className="gcommandIcon" aria-hidden="true">
         {!phase || phase === 'Running' || id === 'refresh' ? (
-          <ActionIcon id={id} />
+          !phase && symbol ? (
+            icon(symbol)
+          ) : (
+            <ActionIcon id={id} />
+          )
         ) : (
           icon(
             phase === 'Stopping…' ? 'stop-circle' : phase === 'Waiting for authorization' ? 'key' : 'watch',
           )
         )}
       </i>
-      {id !== 'refresh' && <span>{label}</span>}
+      {id !== 'refresh' && <span>{text}</span>}
     </button>
   )
 }

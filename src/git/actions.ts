@@ -30,6 +30,15 @@ const menu: Record<string, string> = {
   addRemote: 'Add Remote',
   editRemote: 'Change Remote URL',
   removeRemote: 'Remove Remote',
+  pushTo: 'Push to…',
+  publishBranch: 'Publish Branch…',
+  publishGithub: 'Publish to GitHub…',
+  pushAccount: 'Push Account…',
+  sync: 'Sync Changes…',
+  fork: 'Push to Fork…',
+  fetchUpstream: 'Fetch Upstream',
+  syncFork: 'Sync Fork…',
+  pullRequest: 'Create Pull Request…',
   force: 'Force Push with Lease',
   addTree: 'Add Worktree',
   removeTree: 'Remove Worktree',
@@ -270,25 +279,9 @@ export async function operate(
       await run(['stash', id, await ref('stash')], id === 'drop' ? tr('Permanently drop this stash?') : '')
       break
     case 'fetch':
-    case 'push':
     case 'pull': {
       const target = await remote()
-      await a.network(r, id, target, id === 'push' && !state.upstream ? ['-u'] : [], false, feedback)
-      break
-    }
-    case 'force': {
-      const target = await remote()
-      if (!state.upstream.startsWith(target + '/'))
-        throw Error(tr('Set the upstream branch on this remote first'))
-      const hash = refs.find((x) => x.type === 'remote' && x.name === state.upstream)?.oid
-      if (!hash) throw Error(tr('Fetch the latest remote branches first'))
-      const dest = 'refs/heads/' + state.upstream.slice(target.length + 1)
-      const lease = '--force-with-lease=' + dest + ':' + oid(hash)
-      await confirm(
-        tr('Overwrite remote branch {0}?', dest),
-        command(['push', '--progress', lease, target, 'HEAD:' + dest]),
-      )
-      await a.network(r, 'push', target, [lease, 'HEAD:' + dest])
+      await a.network(r, id, target, [], false, feedback)
       break
     }
     case 'addRemote':

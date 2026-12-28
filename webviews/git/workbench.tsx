@@ -39,6 +39,8 @@ import {
 } from './refs'
 import { useWorktrees, WorktreeChanges } from './worktrees'
 import { ToolbarAction } from './toolbar'
+import { PushButton } from './push'
+import './push.css'
 import { atPointer, Menu, MenuItem, MoreMenu, type MenuTarget } from '../menu'
 const actions: Record<string, string[][]> = {
   branch: [
@@ -595,6 +597,7 @@ function RepositoryView() {
   const [nav, setNav] = useState(() => navigationLayout())
   const labels = useMemo(() => historyLabels(state?.refs || []), [state?.refs])
   const [columnMenu, showColumns] = useState<MenuTarget>()
+  const [publish, setPublish] = useState(false)
   const hoverRef = useRef<((ref?: Ref) => void) | null>(null)
   function updateNav(layout: NavigationLayout) {
     setNav(layout)
@@ -639,6 +642,12 @@ function RepositoryView() {
       remember({ host: m.state.host, path: m.state.path })
     }
     if (m.type === 'menu') act('menu')
+    if (m.type === 'publishForm') setPublish(true)
+    if (m.type === 'pushCompare') {
+      go({ ...empty, query: m.head })
+      select(m.head)
+      setCompare(m.base)
+    }
     if (m.type === 'filterFile') go({ ...empty, file: m.file })
     if (m.type === 'commitDetailsPosition') setPosition(m.position === 'right' ? 'right' : 'bottom')
     if (m.type === 'gitNavigation') setNav(navigationLayout(m.layout))
@@ -706,9 +715,10 @@ function RepositoryView() {
           {icon('chevron-down')}
         </button>
         <span className="toolSeparator" aria-hidden="true" />
-        {(['fetch', 'pull', 'push', 'stash'] as const).map((id) => (
-          <ToolbarAction key={id} id={id} />
-        ))}
+        <ToolbarAction id="fetch" />
+        <ToolbarAction id="pull" />
+        <PushButton state={state} openPublish={publish} clearPublish={() => setPublish(false)} />
+        <ToolbarAction id="stash" />
         <span className="grow" />
         <Button
           name="account"

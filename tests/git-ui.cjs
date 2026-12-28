@@ -462,7 +462,7 @@ async function checkNavigation(page, send, ui) {
   await page.locator('.gsearch input').focus()
 }
 async function checkMenus(page, ui, snap) {
-  const trigger = page.locator('.gtop [aria-haspopup="menu"]')
+  const trigger = page.locator('.gtop > [aria-haspopup="menu"]')
   const menu = page.getByRole('menu')
   const style = await page.addStyleTag({
     content:
@@ -944,12 +944,14 @@ async function checkWorktrees(page, ui, send, snap) {
     () => window.calls.filter((m) => m.type === 'history').at(-1).filter.length === 2,
   )
   assert.deepEqual((await latest('history')).filter, [sha(0), sha(3)])
+  // Wait for the filtered history to render before testing the empty refresh.
+  await page.locator('.gcommitRow').first().waitFor()
   const before = await latest('history')
   await page.evaluate(() => {
     window.overview.unmerged = []
   })
   await send({ type: 'refreshWorktrees' })
-  await page.locator('.gcommitRow').first().waitFor({ state: 'detached' })
+  await page.locator('.gtimeline .resourcesEmptyState').getByText(ui('No matching commits', '暂无匹配提交')).waitFor()
   assert.deepEqual(await latest('history'), before)
   assert.equal(await page.locator('.gcommitRow').count(), 0)
   await page.locator('.gnav > button').click()
@@ -965,6 +967,53 @@ async function checkWorktrees(page, ui, send, snap) {
   await send({ type: 'state', state })
   await page.locator('.ginspector .monaco-diff-editor').waitFor()
 }
+async function checkPush(page, send, ui, snap) {
+  const main = page.locator('.gpush button').first()
+  await send({ type: 'state', state: { ...state, upstream: 'origin/main', ahead: '+3 -1' } })
+  await page.getByText(ui('Push 3', '推送 3'), { exact: true }).waitFor()
+  await page.getByRole('button', { name: ui('Push Options', '推送选项') }).press('ArrowDown')
+  const menu = page.getByRole('menu')
+  await menu.getByText(ui('Push to Fork…', '推送到 Fork…')).waitFor()
+  await snap('git-push-menu')
+  await menu.getByText(ui('Push to…', '推送到…'), { exact: true }).click()
+  await page.locator('.gpush [data-progress="Preparing…"]').waitFor()
+  const last = await page.evaluate(() => window.calls.filter((m) => m.type === 'action').at(-1))
+  assert.equal(last.id, 'pushTo')
+  await send({ type: 'commandProgress', phase: 'Finished', request: last.request, failed: true })
+  await main.locator('.codicon-warning').waitFor()
+  await send({ type: 'state', state: { ...state, upstream: '' } })
+  await main.getByText(ui('Publish Branch', '发布分支')).waitFor()
+  await send({
+    type: 'state',
+    state: { ...state, remotes: [], upstream: '', refs: state.refs.filter((x) => x.type !== 'remote') },
+  })
+  await main.getByText(ui('Publish to GitHub', '发布到 GitHub')).waitFor()
+  await main.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.waitFor()
+  assert.equal(await dialog.locator('select').last().inputValue(), 'private')
+  assert.equal(await dialog.locator('[name=branch]').inputValue(), state.branch)
+  await dialog.locator('[name=name]').fill('resources-demo')
+  const token = await page.evaluate(
+    () => window.calls.filter((m) => m.type === 'publishAccounts').at(-1).request,
+  )
+  await send({ type: 'publishAccounts', request: token, accounts: [{ id: '14', label: 'maya' }] })
+  await snap('git-publish')
+  await page.setViewportSize({ width: 320, height: 520 })
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await dialog.locator('select').last().selectOption('public')
+  await dialog.getByRole('alert').waitFor()
+  await dialog.locator('[type=submit]').click()
+  await dialog.waitFor({ state: 'detached' })
+  const call = await page.evaluate(() => window.calls.filter((m) => m.type === 'action').at(-1))
+  assert.equal(call.id, 'publishGithub')
+  assert.equal(call.form.account, '14')
+  assert.equal(call.form.private, false)
+  assert.equal(call.form.track, true)
+  await send({ type: 'commandProgress', phase: 'Finished', request: call.request })
+  await page.setViewportSize({ width: 1290, height: 790 })
+  await send({ type: 'state', state })
+}
 async function checkHistoryLayout(page, width) {
   await page.setViewportSize({ width, height: 790 })
   const layout = await page.evaluate(() => {
@@ -977,7 +1026,7 @@ async function checkHistoryLayout(page, width) {
       height: bar.offsetHeight,
       navigation: document.querySelector('.gnav').offsetWidth,
       names: [...bar.querySelectorAll('button > .grow')].map((el) => el.offsetWidth),
-      buttons: [...bar.querySelectorAll(':scope > button')]
+      buttons: [...bar.querySelectorAll(':scope > button, .gpush > button')]
         .map(rect)
         .map((r) => [r.left, r.right, r.top, r.height]),
       labels: [...bar.querySelectorAll('.tool span')].filter((el) => el.offsetWidth).length,
@@ -989,8 +1038,11 @@ async function checkHistoryLayout(page, width) {
     }
   })
   const narrow = width <= 560
-  assert.equal(layout.buttons.length, 11)
-  assert.ok(layout.names.length === 2 && layout.names.every((n) => n >= 26), 'Labels at ' + width)
+  assert.equal(layout.buttons.length, 12)
+  assert.ok(
+    layout.names.length === 2 && layout.names.every((n) => n >= 26),
+    'Labels at ' + width + ' ' + layout.names,
+  )
   assert.ok(layout.buttons[0][1] <= layout.buttons[1][0])
   assert.ok(layout.buttons[0][1] - layout.buttons[0][0] <= 132)
   assert.ok(layout.navigation >= Math.min(210, Math.floor(width * 0.35)))
@@ -1294,6 +1346,7 @@ async function main() {
               'body{background:white;--vscode-editor-background:white;--vscode-sideBar-background:#f8f8f8;--vscode-foreground:#333;--vscode-panel-border:#ddd;--vscode-input-background:white;--vscode-input-border:#ccc;--vscode-dropdown-background:white}',
           })
           await checkHistoryLayout(page, 1290)
+          await checkPush(page, send, ui, snap)
           await checkMenus(page, ui, snap)
           await checkSelection(page, language)
           assert.equal(

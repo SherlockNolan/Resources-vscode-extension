@@ -29,7 +29,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   body:not(.vscode-reduce-motion) {
-    .gcommand[data-preview]:hover :is(.gcommandMotion, .codicon-arrow-down, .codicon-arrow-up) {
+    .gcommand[data-preview]:hover :is(.gcommandMotion, .codicon-arrow-down, .codicon-arrow-up, .codicon-cloud-upload) {
       animation: git-command-preview 240ms ease-out;
     }
     .gcommand[data-preview]:hover .gcommandLid {

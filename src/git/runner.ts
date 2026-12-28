@@ -471,7 +471,7 @@ export class Runner {
       const m = clean(e instanceof Error ? e.message : String(e), secrets)
       if (e instanceof Error && e.name === 'Canceled') info.status = 'Canceled'
       if (!info.output.includes(m)) append('\n' + m)
-      throw Error(m)
+      throw Object.assign(Error(m), { unknown: info.status === 'Result unknown' })
     }
   }
   cancel(id: number) {
