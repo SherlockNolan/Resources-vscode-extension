@@ -582,9 +582,40 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
 .gtimeline:not(.gcompact) .gworkingTitle {
   display: contents;
 }
-.gmessage > em,
 .gmessage .ghistoryDirectory {
   flex: none;
+}
+.ghistoryBadges,
+.ghistoryBadge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.ghistoryBadges {
+  position: relative;
+  overflow: clip;
+}
+.ghistoryBadges > [data-hidden] {
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: max-content;
+  visibility: hidden;
+}
+.gcompact .gsubject > .ghistoryMeta {
+  display: flex;
+  align-items: center;
+  column-gap: 5px;
+}
+.ghistoryText {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+.gsummaryText,
+.ghistoryMetaText {
+  min-inline-size: 0;
 }
 .gsummaryText,
 .gworkingTitle > span:last-child {
@@ -617,6 +648,21 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
   color: var(--surface);
   background: var(--ref-color);
   border-color: var(--ref-color);
+}
+.gsubject em.ghistoryBadgeCount {
+  display: inline-grid;
+  flex: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ghistoryBadgeCount > span,
+.ghistoryBadgeCount::before {
+  grid-area: 1 / 1;
+}
+.ghistoryBadgeCount::before {
+  /* Reserve room for the largest count so crossing +9 doesn't change the fit. */
+  content: attr(data-capacity);
+  visibility: hidden;
 }
 .gsubject em .codicon {
   font-size: 12px;
