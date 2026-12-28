@@ -10,7 +10,7 @@ import { cudaExportCommand } from './core/cuda'
 import { Storage, basename, contains, parent } from './files/storage'
 import { Tree, Item } from './files/tree'
 import { FilesSidebar } from './files/sidebar'
-import { RemoteFiles, scheme } from './files/provider'
+import { RemoteFiles, scheme, uri } from './files/provider'
 import { Transfers } from './files/transfers'
 import { FileActions } from './files/actions'
 import { AddressBar } from './files/address'
@@ -129,7 +129,7 @@ export async function activate(ctx: v.ExtensionContext) {
   const tunnelPanel = new TunnelPanel(ctx, sessions, render, () => {
     for (const board of boards) send(board)
   })
-  const git = new Git(ctx, sessions, storage, provider, ops, render, refresh)
+  const git = new Git(ctx, sessions, storage, provider, ops, render, refresh, tree.profiles)
   const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh)
   const status = v.window.createStatusBarItem(v.StatusBarAlignment.Right, 40)
   status.command = id + 'monitor'
@@ -206,7 +206,7 @@ export async function activate(ctx: v.ExtensionContext) {
       retainContextWhenHidden: true,
     })
   }
-  function browse(loc = localHome, search = false) {
+  function browse(loc = localHome, search: boolean | 'contents' = false) {
     bindTab(panel('browser', basename(loc)), loc, search)
   }
   function refresh() {
@@ -298,7 +298,12 @@ export async function activate(ctx: v.ExtensionContext) {
         })
     }
   }
-  function bindTab(panel: v.WebviewPanel, folder: Location, search = false, restored = false) {
+  function bindTab(
+    panel: v.WebviewPanel,
+    folder: Location,
+    search: boolean | 'contents' = false,
+    restored = false,
+  ) {
     const address = new AddressBar(storage, directories)
     const navigation = new BrowserTree(
       directories,
@@ -338,7 +343,7 @@ export async function activate(ctx: v.ExtensionContext) {
             case 'ready':
               tab.ready = true
               await loadTab(tab, 'initial')
-              if (search) void web.postMessage({ type: 'focusSearch' })
+              if (search) void web.postMessage({ type: 'focusSearch', content: search === 'contents' })
               break
             case 'navigation':
               tab.navHidden = m.hidden === true
@@ -746,7 +751,7 @@ export async function activate(ctx: v.ExtensionContext) {
   )
   register('cancel', (task: TransferInfo) => task && transfers.cancel(task.id))
   register('retry', (task: TransferInfo) => task && transfers.retry(task.id))
-  const fileActions: Action[] = [
+  const fileActions: (Action | 'copyRelativePath' | 'findInFolder' | 'revealInOS' | 'localProperties')[] = [
     'open',
     'explore',
     'terminal',
@@ -762,13 +767,21 @@ export async function activate(ctx: v.ExtensionContext) {
     'upload',
     'download',
     'copyPath',
+    'copyRelativePath',
+    'revealInOS',
+    'findInFolder',
+    'localProperties',
     'properties',
     'search',
     'reveal',
   ]
   for (const action of fileActions)
     register(action, async (arg?: Item | { filesPane: 'workspace' | 'files' } | v.Uri, multi?: Item[]) => {
-      if (arg instanceof v.Uri) return browse(provider.locate(arg), action === 'search')
+      if (arg instanceof v.Uri) {
+        const loc = provider.locate(arg)
+        if (action === 'explore' || action === 'search') return browse(loc, action === 'search')
+        arg = { kind: 'root', label: basename(loc), loc }
+      }
       const selection = arg && 'filesPane' in arg ? sidebar[arg.filesPane].selection : sidebar.selection
       const clicked = arg && 'kind' in arg ? arg : undefined
       if (action === 'explore' && clicked?.kind === 'host' && clicked.host) {
@@ -787,14 +800,43 @@ export async function activate(ctx: v.ExtensionContext) {
         if (s?.online) return ops.terminal({ host: s.host, path: s.home }, s.mode === 'windows')
       }
       const folder = item?.kind === 'file' ? parent(loc) : loc
-      const chosen = multi?.length ? multi : clicked ? [clicked] : selection
+      const chosen =
+        multi?.length && (!clicked || multi.includes(clicked)) ? multi : clicked ? [clicked] : selection
+      if (action === 'copyPath' || action === 'copyRelativePath') {
+        const text = tree.pathText(chosen, action === 'copyRelativePath')
+        if (text) await v.env.clipboard.writeText(text)
+        return
+      }
+      if (action === 'findInFolder') {
+        if (
+          !item?.loc ||
+          !['folder', 'project', 'root', 'pin', 'visit'].includes(item.kind) ||
+          !tree.online(loc)
+        )
+          return
+        const target = uri(loc)
+        if (target.scheme !== scheme && v.workspace.getWorkspaceFolder(target))
+          return v.commands.executeCommand('filesExplorer.findInFolder', target)
+        return browse(loc, 'contents')
+      }
+      if (action === 'revealInOS') {
+        if (item?.loc && !loc.host) return v.commands.executeCommand('revealFileInOS', v.Uri.file(loc.path))
+        return
+      }
+      if (action === 'localProperties') {
+        if (item?.loc && !loc.host) return actions.run('properties', folder, [loc])
+        return
+      }
+      if (action === 'terminal' && item?.loc && !loc.host && !v.env.remoteName)
+        return v.window.createTerminal({ cwd: v.Uri.file(folder.path) }).show()
       const items = chosen.flatMap((n) => (n.loc ? [n.loc] : []))
       if (
         ['cut', 'delete', 'rename'].includes(action) &&
         (!items.length || chosen.some((n) => !['file', 'folder'].includes(n.kind)))
       )
         return
-      await actions.run(action, folder, items)
+      const multiple = ['cut', 'copy', 'delete', 'download'].includes(action)
+      await actions.run(action, folder, multiple || !item?.loc ? items : [loc])
     })
   const attach = async () => {
     if (!native) return

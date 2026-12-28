@@ -210,7 +210,8 @@ export function Browser() {
         setPreview(m)
         break
       case 'focusSearch':
-        focusSearch.current = true
+        if (m.content) setOptions((prev) => ({ ...prev, content: true }))
+        focusSearch.current = !search.current
         search.current?.focus()
         break
       case 'files': {

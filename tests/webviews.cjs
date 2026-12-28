@@ -437,6 +437,10 @@ async function test() {
         await send({ type: 'files', page: body, reason: 'push' })
         await submit.waitFor()
         await content.click()
+        await send({ type: 'focusSearch', content: true })
+        await page.locator('.fileSearch > button[aria-pressed=true]').waitFor()
+        assert.ok(await search.evaluate((el) => el === document.activeElement))
+        await content.click()
         await query.evaluate((el) => el.style.removeProperty('--vscode-input-border'))
         await page.getByText('models', { exact: true }).dblclick()
         await page.waitForFunction(() =>

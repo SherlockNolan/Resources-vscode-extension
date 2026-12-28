@@ -509,11 +509,28 @@ async function checkMenus(page, ui, snap) {
 }
 async function checkToolbarMotion(page, ui, send) {
   const button = (id) => page.locator('.gtop [data-command="' + id + '"]')
+  // Exercise Push's arrow rather than the Publish Branch cloud.
+  await send({ type: 'state', state: { ...state, upstream: 'origin/feature/amp' } })
+  await button('push').locator('.codicon-arrow-up').waitFor()
+  const lidAngle = (el) =>
+    el.locator('.gcommandLid').evaluate((lid) => {
+      for (const motion of lid.getAnimations({ subtree: true })) motion.finish()
+      const matrix = new DOMMatrix(getComputedStyle(lid).transform)
+      return Math.round((Math.atan2(matrix.b, matrix.a) * 180) / Math.PI)
+    })
+  const colors = (el) =>
+    el.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return [style.color, style.backgroundColor]
+    })
   const animations = (el) =>
-    el.evaluate((node) => node.getAnimations({ subtree: true }).map((a) => ({
-      name: a.animationName,
-      loops: a.effect.getTiming().iterations,
-    })))
+    el.evaluate((node) =>
+      node.getAnimations({ subtree: true }).map((a) => ({
+        name: a.animationName,
+        duration: a.effect.getTiming().duration,
+        loops: a.effect.getTiming().iterations,
+      })),
+    )
   const click = async (id) => {
     await button(id).click()
     await page.locator('.gtop [data-command="' + id + '"][aria-busy="true"]').waitFor()
@@ -524,22 +541,43 @@ async function checkToolbarMotion(page, ui, send) {
   }
   for (const id of ['fetch', 'pull', 'push', 'stash', 'refresh']) {
     const el = button(id)
+    const glyph = el.locator('.gcommandIcon')
+    const originalIcon = await glyph.innerHTML()
+    await page.mouse.move(0, 0)
+    const idleColors = await colors(el)
     await el.hover()
     if (id === 'refresh') assert.deepEqual(await animations(el), [])
-    else {
-      const preview = await animations(el)
-      assert.equal(preview.length, 1, id)
-      assert.equal(preview[0].loops, 1, id)
+    else if (id === 'stash') {
+      assert.equal(await lidAngle(el), -13, 'Hover lifts only one end of the lid')
+      await page.mouse.move(0, 0)
+      assert.equal(await lidAngle(el), 0, 'The lid closes on pointer exit')
+    } else {
+      const name = id === 'fetch' ? 'git-command-preview' : 'git-arrow-flow'
+      const duration = id === 'fetch' ? 240 : 400
+      assert.deepEqual(await animations(el), [{ name, duration, loops: 1 }], id + ' previews once on hover')
     }
     const request = await click(id)
+    await page.mouse.move(0, 0)
     assert.ok(Number.isSafeInteger(request))
+    assert.deepEqual(await animations(el), [], id + ' ends the hover preview on click')
+    assert.equal(await glyph.innerHTML(), originalIcon, id + ' keeps its icon while preparing')
+    assert.deepEqual(await colors(el), idleColors, id + ' keeps its colors while preparing')
     const progress = (phase, token = request) => send({ type: 'commandProgress', request: token, phase })
     if (id !== 'refresh') {
       await progress('In Queue')
       await page.locator('[data-command="' + id + '"][data-progress="In Queue"]').waitFor()
       assert.equal(await el.getAttribute('aria-description'), ui('In Queue', '排队中'))
+      assert.equal(await glyph.innerHTML(), originalIcon, id + ' keeps its icon while queued')
+      assert.deepEqual(await colors(el), idleColors, id + ' keeps its colors while queued')
       await progress('Waiting for authorization')
       await page.locator('[data-command="' + id + '"][data-progress="Waiting for authorization"]').waitFor()
+      assert.equal(await el.getAttribute('aria-description'), ui('Waiting for authorization', '等待授权'))
+      assert.equal(
+        await glyph.innerHTML(),
+        originalIcon,
+        id + ' keeps its icon while waiting for authorization',
+      )
+      assert.deepEqual(await colors(el), idleColors, id + ' keeps its colors during authorization')
       assert.deepEqual(await animations(el), [])
     }
     await progress('Running', -1)
@@ -547,7 +585,56 @@ async function checkToolbarMotion(page, ui, send) {
     assert.deepEqual(await animations(el), [], 'Unrelated requests leave this button still')
     await progress('Running')
     await page.locator('[data-command="' + id + '"][data-progress="Running"]').waitFor()
-    assert.equal((await animations(el))[0].loops, Infinity, id)
+    assert.equal(await glyph.innerHTML(), originalIcon, id + ' keeps its icon while running')
+    assert.deepEqual(await colors(el), idleColors, id + ' keeps its colors while running')
+    if (id === 'stash') {
+      assert.deepEqual(
+        await glyph.locator('rect.gstashCap').evaluate((cap) =>
+          [cap.width.baseVal.value, cap.height.baseVal.value, cap.rx.baseVal.value],
+        ),
+        [13, 3, 1],
+        'Stash keeps its original closed rounded lid',
+      )
+      const stash = await glyph.evaluate((node) => {
+        const lid = node.querySelector('.gstashCap')
+        const box = node.querySelector('.gstashBox').getBoundingClientRect()
+        const pages = [...node.querySelectorAll('.gstashPapers > g')]
+        const motions = node.getAnimations({ subtree: true })
+        motions.forEach((motion) => motion.pause())
+        const at = (time) => {
+          motions.forEach((motion) => { motion.currentTime = time })
+          const rect = lid.getBoundingClientRect()
+          const matrix = new DOMMatrix(getComputedStyle(lid).transform)
+          return {
+            inverted: matrix.a < -0.99 && matrix.d < -0.99,
+            above: rect.bottom < box.top,
+            underneath: Math.abs(rect.top - box.bottom) < 0.1,
+            visible: pages.filter((sheet) => Number(getComputedStyle(sheet).opacity) > 0).length,
+            firstY: pages[0].getBoundingClientRect().top,
+          }
+        }
+        return { flipped: at(360), tray: at(540), falling: at(800), landing: at(970), next: at(2020) }
+      })
+      assert.ok(stash.flipped.inverted && stash.flipped.above, 'The lid flips before descending')
+      assert.ok(stash.tray.inverted && stash.tray.underneath, 'The inverted lid supports the box')
+      assert.equal(stash.tray.visible, 0, 'Paper waits for the lid')
+      assert.ok(stash.landing.firstY > stash.falling.firstY, 'Paper falls into the box')
+      assert.ok(stash.landing.visible >= 2 && stash.next.visible >= 2, 'Documents keep arriving')
+    } else if (id === 'refresh') {
+      assert.deepEqual(await animations(el), [{ name: 'git-refresh-spin', duration: 900, loops: Infinity }])
+    } else {
+      assert.deepEqual(await animations(el), [{ name: 'git-arrow-flow', duration: 460, loops: Infinity }], id)
+      const steps = await glyph.evaluate((node) => {
+        const [motion] = node.getAnimations({ subtree: true })
+        motion.pause()
+        return [0, 1, 2, 3, 4].map((quarter) => {
+          motion.currentTime = (motion.effect.getTiming().duration * quarter) / 4
+          return new DOMMatrix(getComputedStyle(motion.effect.target).transform).f
+        })
+      })
+      const travel = id === 'push' ? -16 : id === 'pull' ? 16 : 9
+      assert.deepEqual(steps, [0, travel / 4, travel / 2, 3 * travel / 4, 0], id + ' flows at constant speed')
+    }
     assert.equal(await page.locator('.gtop [aria-busy="true"]').count(), 1)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     assert.deepEqual(await animations(el), [])
@@ -560,6 +647,7 @@ async function checkToolbarMotion(page, ui, send) {
       assert.equal(await el.getAttribute('aria-label'), ui('Stop Push', '停止推送'))
       await el.click()
       await page.locator('[data-command="push"][data-progress="Stopping…"]').waitFor()
+      assert.equal(await glyph.innerHTML(), originalIcon, 'Push keeps its icon while stopping')
       assert.equal(await el.getAttribute('aria-disabled'), 'true')
       assert.deepEqual(await animations(el), [])
       assert.deepEqual(
@@ -572,8 +660,12 @@ async function checkToolbarMotion(page, ui, send) {
     }
     await progress('Finished')
     await page.locator('[data-command="' + id + '"][aria-busy="false"]').waitFor()
+    if (id === 'stash') assert.equal(await lidAngle(el), 0, 'Stash closes when finished')
     assert.deepEqual(await animations(el), [], id)
+    assert.equal(await glyph.innerHTML(), originalIcon, id + ' restores the idle icon')
   }
+  await send({ type: 'state', state })
+  await button('push').locator('.codicon-cloud-upload').waitFor()
 }
 async function checkInspector(page, ui, snap) {
   const tab = (i) => page.locator('.gdetailTabs button').nth(i).click()
@@ -1230,6 +1322,13 @@ async function main() {
         }
         await page.waitForFunction(() => window.calls.some((x) => x.type === 'ready'))
         if (kind === 'git') {
+          await send({ type: 'chooseProfile', loc: { host: '', path: 'D:/training' } })
+          await page.getByRole('button', { name: ui('Switch Resources Workspace', '切换 Resources 工作区组合') }).click()
+          await page.getByRole('button', { name: ui('Open Repository', '打开仓库'), exact: true }).click()
+          assert.deepEqual(await page.evaluate(() => window.calls.slice(-2).map((x) => x.type)), [
+            'chooseProfile',
+            'openRepository',
+          ])
           await send({ type: 'state', state })
           const file = (name) => page.locator('.growLine').getByRole('button', { name, exact: true })
           await file('train.py').waitFor()

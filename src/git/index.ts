@@ -1,6 +1,7 @@
 import { tr } from '../i18n'
 import { navigationLayout } from './navigation'
 import { workspace } from '../remote/client'
+import { openNativeGit } from '../remote/protocol'
 import * as v from 'vscode'
 import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
@@ -9,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { Connections, safely, report } from '../core/connections'
 import { sshExe, message } from '../core/ssh'
 import { Storage, paths, basename, child } from '../files/storage'
+import type { Profiles } from '../files/profiles'
 import { uri, RemoteFiles } from '../files/provider'
 import type { Operations } from '../operations'
 import type { Location } from '../types'
@@ -42,6 +44,7 @@ export function option<T>(loc: Location, key: string, fallback: T): T {
 }
 type Render = (web: v.Webview, root: v.Uri, kind: string) => void
 type RepositoryChoice = v.QuickPickItem & { loc?: Location }
+type ProfileScan = { version: number; found: Map<string, Location> }
 type Tab = {
   p: v.WebviewPanel
   scan?: AbortController
@@ -49,6 +52,7 @@ type Tab = {
   loc: Location
   repo?: Repository
   ready?: boolean
+  waitingForProfile?: boolean
 }
 export class Git {
   readonly repos = new Map<string, Repository>()
@@ -65,6 +69,8 @@ export class Git {
   private updating = new Map<Repository, Promise<void>>()
   private revision = new Map<Repository, string>()
   private known = new Set<string>()
+  private profileVersion = 0
+  private profileRepos = new Set<Repository>()
   private userUpdates = Promise.resolve()
   private disposed = false
   constructor(
@@ -75,6 +81,7 @@ export class Git {
     private ops: Operations,
     private render: Render,
     private filesChanged: () => void,
+    private profiles: Profiles,
   ) {
     const sub = ctx.subscriptions
     this.runner = new Runner(
@@ -117,6 +124,7 @@ export class Git {
     this.scm = new SCM(ctx, () => {
       for (const r of this.repos.values()) if (this.online(r.loc.host)) this.scm.sync(r)
     })
+    profiles.onOpen = () => safely(this.syncProfile())
     this.tree = new RepoTree(
       () => [...new Set([...sessions.aliases, ...this.recent.map((x) => x.host).filter(Boolean)])],
       (h) => this.online(h),
@@ -165,6 +173,20 @@ export class Git {
       )
     }
     sub.push(
+      v.commands.registerCommand(openNativeGit, async (path?: string) => {
+        try {
+          const peer = workspace
+          if (!peer) throw Error(tr('Open a folder with Remote-SSH first.'))
+          if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
+          if (typeof path !== 'string' || !this.valid({ host: peer.host, path }))
+            throw Error(tr('Select a valid directory'))
+          if (!(await peer.connect()))
+            throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
+          await this.open({ host: peer.host, path })
+        } catch (e) {
+          report(e)
+        }
+      }),
       v.window.registerWebviewViewProvider(
         prefix + 'activity',
         {
@@ -206,7 +228,7 @@ export class Git {
       v.window.registerWebviewPanelSerializer('personalResources.git', {
         deserializeWebviewPanel: async (p, state: any) => {
           const loc = state?.loc
-          if (loc && this.valid(loc)) this.bindTab(p, loc)
+          if (loc && this.valid(loc)) this.bindTab(p, loc, '', !loc.host)
           else p.dispose()
         },
       }),
@@ -214,6 +236,10 @@ export class Git {
         deserializeWebviewPanel: async (p) => this.accountPanel(p),
       }),
       sessions.onChange((host) => this.changed(host)),
+      v.workspace.onDidGrantWorkspaceTrust(() => {
+        safely(this.discover(''))
+        safely(this.syncProfile())
+      }),
       v.workspace.onDidSaveTextDocument((d) => {
         if (!['resources-ssh', 'file'].includes(d.uri.scheme) && !workspace?.matches(d.uri)) return
         for (const r of this.repos.values())
@@ -237,6 +263,11 @@ export class Git {
         }
         if (e.affectsConfiguration('personalResources.git')) {
           for (const host of ['', ...sessions.online().map((s) => s.host)]) safely(this.discover(host))
+          if (
+            ['autoRepositoryDetection', 'scanMaxDepth', 'ignoredFolders', 'hostOverrides', 'repositoryOverrides']
+              .some(changed)
+          )
+            safely(this.syncProfile())
           for (const r of this.repos.values()) {
             this.schedule(r)
             if (this.online(r.loc.host)) safely(this.refresh(r))
@@ -305,6 +336,7 @@ export class Git {
   }
   dispose() {
     this.disposed = true
+    this.profiles.onOpen = undefined
   }
   online(host: string) {
     if (host === workspace?.host) return !!workspace.info
@@ -347,6 +379,7 @@ export class Git {
     if (online) {
       this.known.add(host)
       safely(this.discover(host))
+      if (this.profiles.opened) safely(this.syncProfile())
       for (const r of this.repos.values()) if (r.loc.host === host) safely(this.refresh(r))
       for (const tab of this.tabs)
         if (tab.ready && tab.loc.host === host && !tab.repo) safely(this.attach(tab))
@@ -369,16 +402,60 @@ export class Git {
       if (this.valid(loc)) await this.scan(loc)
     }
   }
-  async scan(loc: Location, depth = 0, seen = new Set<string>()) {
+  private async syncProfile() {
+    const profile = this.profiles.opened
+    if (!profile || !v.workspace.isTrusted) return
+    const scan: ProfileScan = { version: ++this.profileVersion, found: new Map() }
+    const current = () => !this.disposed && scan.version === this.profileVersion
+    for (const loc of this.profiles.repositories(profile.id)) {
+      if (this.valid(loc)) scan.found.set(repoKey(loc), loc)
+    }
+    for (const root of profile.roots) {
+      if (!current()) return
+      if (!this.valid(root) || !this.online(root.host)) continue
+      await this.scan(root, 0, new Set(), scan).catch(() => {})
+    }
+    if (!current()) return
+    // Only retire registrations we created. Open tabs, drafts, and user tasks
+    // must survive switching or editing a profile.
+    for (const r of this.profileRepos) {
+      if (scan.found.has(r.key) || this.workspaceRoots.has(r.key)) continue
+      if ([...this.tabs].some((t) => t.repo === r) || this.scm.input(r)?.value || r.state.draft) continue
+      if (this.runner.history.some((t) => !t.ended && !t.background && repoKey(t) === r.key)) continue
+      this.close(r.loc)
+    }
+    for (const [key, loc] of scan.found) {
+      if (!current()) return
+      if (!this.online(loc.host)) continue
+      try {
+        const r = await this.load(loc, scan.version)
+        if (!current()) return
+        for (const tab of this.tabs)
+          if (tab.ready && tab.waitingForProfile && repoKey(tab.loc) === key) await this.attach(tab)
+      } catch (error) {
+        // A saved drive or checkout can be missing. Keep scanning its siblings.
+        if (current() && !(error instanceof v.CancellationError))
+          console.warn('Resources Git', loc.path, message(error))
+      }
+    }
+  }
+  async scan(loc: Location, depth = 0, seen = new Set<string>(), profile?: ProfileScan) {
     if (this.disposed || seen.has(repoKey(loc)) || !this.online(loc.host)) return
+    if (profile && (profile.version !== this.profileVersion || !option(loc, 'autoRepositoryDetection', true)))
+      return
     seen.add(repoKey(loc))
+    const leaf = depth >= Math.min(12, option(loc, 'scanMaxDepth', 1))
+    const entries = leaf ? [] : await this.fs.list(loc)
+    if (leaf ? await this.fs.existing(child(loc, '.git')) : entries.some((e) => e.name === '.git')) {
+      if (profile) profile.found.set(repoKey(loc), { host: loc.host, path: loc.path })
+      else await this.remember(loc, 'scan')
+    }
+    if (leaf) return
     const ignored = new Set(option<string[]>(loc, 'ignoredFolders', ['.git', 'node_modules', '.venv']))
-    const entries = await this.fs.list(loc)
-    if (entries.some((e) => e.name === '.git')) await this.remember(loc, 'scan')
-    if (depth >= Math.min(12, option(loc, 'scanMaxDepth', 1))) return
     for (const item of entries) {
+      if (profile && profile.version !== this.profileVersion) return
       if (item.directory && !item.link && item.name !== '.git' && !ignored.has(item.name))
-        await this.scan(item, depth + 1, seen).catch(() => {})
+        await this.scan(item, depth + 1, seen, profile).catch(() => {})
     }
   }
   private async target(host?: string): Promise<Location> {
@@ -502,7 +579,10 @@ export class Git {
     }
     if (cmd === 'options') return this.options(x.loc)
     if (cmd === 'pin' || cmd === 'forget') {
-      if (cmd === 'forget') this.close(x.loc)
+      if (cmd === 'forget') {
+        this.close(x.loc)
+        await this.profiles.trackRepository(x.loc, false)
+      }
       return this.remember(x.loc, cmd)
     }
     const r = x?.loc
@@ -512,12 +592,15 @@ export class Git {
         : this.scm.find(x)
     if (!r) throw Error(tr('Open a Resources repository first'))
     if (cmd === 'full') return this.open(r.loc)
-    if (cmd === 'close') return this.close(r.loc)
+    if (cmd === 'close') {
+      this.close(r.loc)
+      return this.profiles.trackRepository(r.loc, false)
+    }
     if (cmd === 'diff') return this.scm.diff(r, args[1])
     if (cmd === 'refresh') return this.refresh(r)
     const files = args
       .flatMap((item) => item?.resourceStates || [item])
-      .filter((row) => row.repo === r)
+      .filter((row) => row.repo === r && row.contextValue !== 'nestedRepository')
       .map((row) => row.change)
     if (cmd === 'menu') return this.open(r.loc, 'menu')
     return this.action(r, { id: cmd, files })
@@ -545,25 +628,31 @@ export class Git {
       this.post(r, { type: 'error', message: message(e) })
     }
   }
-  async load(loc: Location) {
+  async load(loc: Location, profileVersion?: number) {
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
     if (workspace?.host === loc.host && !workspace.info)
       throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
     if (!this.valid(loc) || !this.online(loc.host)) throw Error(tr('Connect to the server first'))
     const active = this.repos.get(repoKey(loc))
     if (active) return active
-    const r = await Repository.open(this.runner, loc, () => option(loc, 'stallSeconds', 30))
+    const r = await Repository.open(this.runner, loc, () => option(loc, 'stallSeconds', 30), {
+      background: profileVersion !== undefined,
+    })
+    if (this.disposed || (profileVersion !== undefined && profileVersion !== this.profileVersion))
+      throw new v.CancellationError()
     const existing = this.repos.get(r.key)
     if (existing) return existing
     this.repos.set(r.key, r)
+    if (profileVersion !== undefined) this.profileRepos.add(r)
     try {
       await this.refresh(r)
-      await this.remember(r.loc)
+      if (this.repos.get(r.key) !== r) throw new v.CancellationError()
+      await this.remember(r.loc, profileVersion === undefined ? 'open' : 'scan')
       this.schedule(r)
       if (option<string>(r.loc, 'autoFetch', 'periodic') !== 'manual') void this.autoFetch(r)
       return r
     } catch (e) {
-      this.close(r.loc)
+      if (this.repos.get(r.key) === r) this.close(r.loc)
       throw e
     }
   }
@@ -575,6 +664,7 @@ export class Git {
       if (!task.ended && repoKey(task) === key && (task.background || !task.started))
         this.runner.cancel(task.id)
     this.repos.delete(key)
+    this.profileRepos.delete(r)
     this.nextFetch.delete(key)
     this.scm.close(r)
     this.revision.delete(r)
@@ -624,7 +714,8 @@ export class Git {
         this.sendAccounts()
       } else if (saved) {
         const change = r.state.files.find(
-          (f) => f.area === 'changes' && uri(r.file(f.file)).toString() === saved.toString(),
+          (f) =>
+            f.area === 'changes' && !f.file.endsWith('/') && uri(r.file(f.file)).toString() === saved.toString(),
         )
         if (change) this.post(r, { type: 'saved', file: change.file })
       }
@@ -814,12 +905,18 @@ export class Git {
   private post(r: Repository, m: any) {
     for (const t of this.tabs) if (t.ready && t.repo === r) void t.p.webview.postMessage(m)
   }
+  private async keepOpen(r: Repository) {
+    this.profileRepos.delete(r)
+    await this.profiles.trackRepository(r.loc, true)
+  }
   async open(loc: Location, initial: InitialView = '') {
     if (!this.valid(loc)) throw Error(tr('Select a valid directory'))
     const r = this.online(loc.host) ? await this.load(loc) : undefined
+    if (r) await this.keepOpen(r)
     const tab = [...this.tabs].find((x) => repoKey(x.loc) === (r?.key || repoKey(loc)))
     if (tab) {
       tab.p.reveal()
+      if (r && tab.ready && tab.waitingForProfile) await this.attach(tab)
       if (initial) await tab.p.webview.postMessage(typeof initial === 'string' ? { type: initial } : initial)
       return
     }
@@ -872,6 +969,7 @@ export class Git {
     // Resolve the new root before disturbing the current view or its draft.
     const r = await this.load(loc)
     if (!this.tabs.has(tab) || !tab.ready || tab.loc !== previous || r.key === repoKey(previous)) return
+    await this.keepOpen(r)
     tab.ready = false
     tab.scan?.abort()
     tab.repo = undefined
@@ -885,6 +983,7 @@ export class Git {
     const loc = tab.loc
     const r = await this.load(loc)
     if (!this.tabs.has(tab) || tab.loc !== loc) return
+    tab.waitingForProfile = false
     tab.repo = r
     tab.loc = r.loc
     tab.p.title = basename(r.loc) + ' · ' + (r.loc.host || tr('Local'))
@@ -896,8 +995,8 @@ export class Git {
     })
     return web.postMessage({ type: 'state', state: r.state })
   }
-  private bindTab(p: v.WebviewPanel, loc: Location, initial: InitialView = '') {
-    const tab: Tab = { p, loc }
+  private bindTab(p: v.WebviewPanel, loc: Location, initial: InitialView = '', restored = false) {
+    const tab: Tab = { p, loc, waitingForProfile: restored && !v.workspace.getWorkspaceFolder(uri(loc)) }
     const pushes = new Map<number, AbortController>()
     this.tabs.add(tab)
     p.iconPath = v.Uri.joinPath(this.ctx.extensionUri, 'resources', 'git.svg')
@@ -909,6 +1008,10 @@ export class Git {
     this.bind(web, 'git', async (m) => {
       if (m.type === 'ready') {
         tab.ready = true
+        if (tab.waitingForProfile && !this.repos.has(repoKey(tab.loc))) {
+          await web.postMessage({ type: 'chooseProfile', loc: tab.loc })
+          return
+        }
         await this.attach(tab)
         if (initial) {
           await web.postMessage(typeof initial === 'string' ? { type: initial } : initial)
@@ -917,6 +1020,9 @@ export class Git {
         return
       }
       if (!tab.ready) return
+      if (tab.waitingForProfile && m.type === 'chooseProfile')
+        return v.commands.executeCommand('personalResources.profiles')
+      if (tab.waitingForProfile && m.type === 'openRepository') return this.open(tab.loc)
       if (m.type === 'cancelPush') {
         pushes.get(m.request)?.abort(new v.CancellationError())
         return

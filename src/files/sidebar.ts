@@ -68,9 +68,13 @@ export class FilesSidebar {
       }),
       v.window.tabGroups.onDidChangeTabGroups(() => this.schedule()),
       v.workspace.onDidChangeConfiguration((e) => {
-        if (!e.affectsConfiguration('personalResources.files')) return
-        this.selected = undefined
-        this.changed()
+        if (e.affectsConfiguration('personalResources.files')) {
+          this.selected = undefined
+          this.changed()
+        } else if (e.affectsConfiguration('files.exclude')) {
+          this.tree.refresh()
+          this.schedule()
+        }
       }),
     )
     transfers.on('change', () => {
@@ -176,7 +180,8 @@ export class FilesSidebar {
     return layout
   }
   private titles() {
-    for (const { workspace } of this.layouts) workspace.description = this.profiles.title()
+    for (const { workspace } of this.layouts)
+      workspace.description = this.profiles.opened ? this.profiles.title() : undefined
   }
   private changed() {
     this.titles()
@@ -253,7 +258,12 @@ export class FilesSidebar {
   }
   async add(folders: Location[], reveal = true) {
     if (!folders.length) return
+    if (!this.profiles.opened && (this.profiles.all.length > 1 || this.profiles.active.roots.length)) {
+      await this.chooseProfile()
+      if (!this.profiles.opened) return
+    }
     await this.profiles.add(folders)
+    this.titles()
     this.tree.refresh()
     // Adding a root is explicit, so show the result even when Explorer initially collapsed the view.
     if (reveal) {
@@ -326,12 +336,16 @@ export class FilesSidebar {
     return this.add([loc])
   }
   private async chooseProfile() {
-    const active = this.profiles.active
+    const active = this.profiles.opened
     const choices = this.profiles.all.map((p) => ({
-      label: (p.id === active.id ? '$(check) ' : '$(folder-library) ') + this.profiles.title(p),
-      description: tr('{0} folders', p.roots.length),
+      label: (p.id === active?.id ? '$(check) ' : '$(folder-library) ') + this.profiles.title(p),
+      description:
+        tr('{0} folders', p.roots.length) + ' · ' +
+        tr('{0} saved repositories', this.profiles.repositories(p.id).length),
       id: p.id,
     }))
+    const last = this.profiles.active.id
+    if (!active) choices.sort((a, b) => Number(b.id === last) - Number(a.id === last))
     choices.push({ label: '$(add) ' + tr('New Workspace Profile…'), description: '', id: '' })
     const choice = await v.window.showQuickPick(choices, { title: tr('Switch Resources Workspace') })
     if (!choice) return

@@ -45,6 +45,34 @@ test('profiles isolate grouped roots, sort choices, expansion and current select
   await right.remove()
   assert.equal(right.all.length, 1)
 })
+test('saved profile folders and Git repositories stay dormant until selected in each new window', async () => {
+  const state = new State()
+  const window = new State()
+  const original = new Profiles(state, window)
+  await original.add([a])
+  const first = original.opened.id
+  await original.trackRepository(a, true)
+  await original.trackRepository(a, true)
+  await original.create('Another project')
+  const second = original.opened.id
+  await original.trackRepository(b, true)
+  const next = new Profiles(state, window)
+  const opened = []
+  next.onOpen = () => opened.push(next.opened.id)
+  assert.equal(next.active.id, second)
+  assert.equal(next.opened, undefined)
+  assert.deepEqual(next.repositories(first), [a])
+  assert.deepEqual(next.repositories(second), [b])
+  await next.select(first)
+  assert.deepEqual(next.opened.roots, [a])
+  assert.equal(original.opened.id, second)
+  await next.trackRepository(a, false)
+  assert.deepEqual(next.repositories(first), [])
+  await next.select(second)
+  await next.remove()
+  assert.deepEqual(next.repositories(second), [])
+  assert.deepEqual(opened, [first, second, first])
+})
 test('matched project uses deepest directory, respects host and path boundaries, retains per-host history', async () => {
   const p = new Profiles(new State(), new State())
   const root = remote('A', '/code')
@@ -103,5 +131,43 @@ test('Explorer and dedicated Files use distinct views with complementary conditi
     const keys = require('../' + nls)
     for (const [, k] of fs.readFileSync('package.json', 'utf8').matchAll(/"%([\w.-]+)%"/g))
       assert.ok(keys[k], nls + ' missing ' + k)
+  }
+})
+test('folder menus group native actions first and scope transfers and root operations to the right nodes', () => {
+  const { menus, keybindings } = require('../package.json').contributes
+  const server = menus['view/item/context'].filter(({ group }) => group?.startsWith('1_server@'))
+  for (const action of ['monitor', 'terminal', 'addForward', 'services', 'cron'])
+    assert.ok(server.some(({ command }) => command === 'personalResources.' + action))
+  const menu = (kind, view = 'explorerWorkspace') =>
+    menus['view/item/context']
+      .filter(({ when, group }) => {
+        if (group === 'inline') return false
+        const match = when.match(/^view =~ \/(.+)\/ && viewItem =~ \/(.+)\/$/)
+        return match && new RegExp(match[1]).test('personalResources.' + view) && new RegExp(match[2]).test(kind)
+      })
+      .sort((a, b) => a.group.localeCompare(b.group))
+      .map(({ command }) => command.slice('personalResources.'.length))
+  const local = menu('project')
+  assert.deepEqual(local, [
+    'newFile', 'newFolder', 'revealInOS', 'terminal', 'findInFolder',
+    'copy', 'paste', 'copyPath', 'copyRelativePath', 'explore', 'git.open',
+    'pin', 'removeProject', 'localProperties',
+  ])
+  assert.deepEqual(menu('project', 'workspace'), local)
+  const remote = menu('projectRemote')
+  assert.deepEqual(remote.filter((x) => !local.includes(x)), ['upload', 'download', 'properties'])
+  assert.deepEqual(local.filter((x) => !remote.includes(x)), ['revealInOS', 'localProperties'])
+  assert.deepEqual(menu('projectOffline'), ['connectFolder', 'removeProject'])
+  for (const view of ['files', 'explorerFiles', 'workspace', 'explorerWorkspace']) {
+    const folder = menu('folder', view)
+    for (const action of ['cut', 'rename', 'delete']) assert.ok(folder.includes(action))
+    assert.ok(!folder.includes('removeProject'))
+    const file = menu('fileRemote', view)
+    assert.ok(file.includes('download') && !file.includes('upload') && !file.includes('findInFolder'))
+    for (const action of ['copyPath', 'copyRelativePath', 'findInFolder']) {
+      const binding = keybindings.find((x) => x.command === 'personalResources.' + action &&
+        new RegExp(x.when.match(/focusedView =~ \/(.+?)\//)[1]).test('personalResources.' + view))
+      assert.equal(binding.args.filesPane, view.toLowerCase().includes('workspace') ? 'workspace' : 'files')
+    }
   }
 })

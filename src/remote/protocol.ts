@@ -4,6 +4,7 @@ import type { Details, Model } from '../types'
 export const rpc = '_personal.resources.remote.request'
 export const take = '_personal.resources.ui.take'
 export const notify = '_personal.resources.ui.event'
+export const openNativeGit = '_personal.resources.ui.openGit'
 export const protocol = 1
 
 export type NativeRepo = { path: string; draft: string; autoFetch: boolean }

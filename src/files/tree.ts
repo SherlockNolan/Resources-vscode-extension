@@ -7,6 +7,7 @@ import { uri } from './provider'
 import { Transfers } from './transfers'
 import { keyOf, type Location, type Entry, type TransferInfo } from '../types'
 import { DirectoryListings, type DirectoryLease } from './directories'
+import { explorerExclusions } from './exclusions'
 export type NodeKind =
   | 'local'
   | 'ssh'
@@ -35,6 +36,10 @@ export interface Item {
   branch?: string
 }
 const command = (name: string) => 'personalResources.' + name
+function treeRoot(item: Item) {
+  while ((item.kind === 'folder' || item.kind === 'file') && item.parent?.loc) item = item.parent
+  return item
+}
 export const fileMime = 'application/vnd.code.tree.personalresources.files'
 export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropController<Item> {
   private changed = new v.EventEmitter<Item | undefined>()
@@ -79,7 +84,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     return !loc.host || !!this.sessions.all.get(loc.host)?.online
   }
   projectRoots() {
-    const saved = this.profiles.ordered()
+    const saved = this.profiles.opened ? this.profiles.ordered() : []
     const roots = this.sessions.workspace?.roots ?? []
     return [...roots.filter((r) => !saved.some((x) => locationId(x) === locationId(r))), ...saved]
   }
@@ -149,6 +154,45 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       branch: this.branch(parent),
     }
   }
+  private exclusions(item: Item) {
+    if (this.hidden || !item.loc) return
+    return explorerExclusions(item.loc, treeRoot(item).loc ?? item.loc)
+  }
+  pathText(items: readonly Item[], relative: boolean) {
+    const separator = v.workspace
+      .getConfiguration('explorer')
+      .get(relative ? 'copyRelativePathSeparator' : 'copyPathSeparator')
+    const roots = relative ? this.projectRoots() : []
+    const lines: string[] = []
+    for (const item of items) {
+      const loc = item.loc
+      if (!loc) continue
+      const p = paths(loc)
+      let text = loc.path
+      if (relative) {
+        // The same file can appear under more than one workspace root.
+        const top = treeRoot(item)
+        let base = top.kind === 'project' ? top.loc : closestRoot(roots, loc)
+        if (!base) {
+          const folder = v.workspace.getWorkspaceFolder(uri(loc))
+          base = folder ? { host: loc.host, path: loc.host ? folder.uri.path : folder.uri.fsPath } : top.loc
+        }
+        if (base) text = p.relative(base.path, loc.path) || '.'
+      }
+      if (!loc.host && (separator === '/' || separator === '\\')) text = text.split(p.sep).join(separator)
+      lines.push(text)
+    }
+    return lines.join(process.platform === 'win32' ? '\r\n' : '\n')
+  }
+  private visibleEntries(item: Item, entries: Entry[]) {
+    const excludes = this.exclusions(item)
+    if (!excludes) return entries
+    const names = new Set(entries.map((entry) => excludes.nameKey(entry.name)))
+    return entries.filter(({ name }) => {
+      const match = excludes.match(name)
+      return Array.isArray(match) ? !match.some((sibling) => names.has(excludes.nameKey(sibling))) : !match
+    })
+  }
   // Construct only the ancestor chain. VS Code loads each visible parent on demand.
   async target(loc: Location, file: boolean, workspace: boolean): Promise<Item | undefined> {
     if (!this.online(loc)) return
@@ -184,7 +228,13 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     let current = node.loc
     const segments = relative.split(p.sep)
     for (const [i, name] of segments.entries()) {
-      if (!this.hidden && name.startsWith('.')) return node
+      const exclusion = this.exclusions(node)?.match(name)
+      if (exclusion === true) return node
+      if (Array.isArray(exclusion)) {
+        for (const sibling of exclusion) {
+          if (await this.files.existing(child(current, sibling))) return node
+        }
+      }
       current = child(current, name)
       node = this.descendant(node, current, file && i === segments.length - 1)
     }
@@ -271,7 +321,8 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       )
       row.command = { command: command('directoryAction'), title: item.label, arguments: [item] }
       if (error) row.tooltip = String(error instanceof Error ? error.message : error)
-      else if (listing?.more) row.description = tr('{0} items loaded', listing.items(this.hidden).length)
+      else if (listing?.more)
+        row.description = tr('{0} items loaded', this.visibleEntries(item.parent, listing.items(true)).length)
     } else if (item.host) {
       const active = this.sessions.all.get(item.host)
       row.iconPath = new v.ThemeIcon(
@@ -291,7 +342,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       if (
         item.kind === 'project' &&
         this.sessions.workspace?.roots.some((x) => locationId(x) === locationId(item.loc!)) &&
-        !this.profiles.active.roots.some((x) => locationId(x) === locationId(item.loc!))
+        !this.profiles.opened?.roots.some((x) => locationId(x) === locationId(item.loc!))
       ) {
         row.description = 'VS Code · ' + item.loc.host
         row.contextValue = 'root'
@@ -309,7 +360,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
         row.contextValue = item.kind + 'Offline'
         row.description = [row.description, tr('Disconnected')].filter(Boolean).join(' · ')
         row.command = { command: command('connectFolder'), title: tr('Connect'), arguments: [item] }
-      }
+      } else if (item.loc.host) row.contextValue += 'Remote'
     }
     return row
   }
@@ -387,7 +438,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       void listing.ensure()
     }
     if (this.directoryReads.get(id) !== watch || !this.online(parent.loc)) return []
-    const entries = orderEntries(listing.items(this.hidden), this.profiles.active)
+    const entries = orderEntries(this.visibleEntries(parent, listing.items(true)), this.profiles.active)
     const children = entries.map((entry) => this.descendant(parent, entry, !entry.directory, entry))
     if (listing.loading) children.push({ parent, kind: 'cancelDirectory', label: tr('Cancel loading') })
     else if (listing.more)

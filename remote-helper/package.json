@@ -14,11 +14,36 @@
   "description": "Monitor and Git for the active Resources Remote-SSH workspace.",
   "version": "0.17.0",
   "private": true,
-  "files": ["dist"],
+  "files": ["dist", "package.nls*.json"],
   "license": "SEE LICENSE IN dist/LICENSE",
   "engines": { "vscode": "^1.100.0" },
   "extensionKind": ["workspace"],
   "capabilities": { "untrustedWorkspaces": { "supported": false } },
   "activationEvents": ["onCommand:_personal.resources.remote.request"],
-  "main": "./dist/extension.js"
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "personalResources.git.fullRemote",
+        "title": "%git.full.title%"
+      }
+    ],
+    "menus": {
+      "commandPalette": [{ "command": "personalResources.git.fullRemote", "when": "false" }],
+      "scm/repository": [
+        {
+          "command": "personalResources.git.fullRemote",
+          "when": "scmProvider == git && remoteName == ssh-remote",
+          "group": "1_resources"
+        }
+      ],
+      "scm/sourceControl": [
+        {
+          "command": "personalResources.git.fullRemote",
+          "when": "scmProvider == git && remoteName == ssh-remote",
+          "group": "1_resources"
+        }
+      ]
+    }
+  }
 }

@@ -8,6 +8,10 @@ The **Resources Workspace** tree in Explorer keeps project folders from differen
 
 In this example, selecting `train.py` in Explorer opens it on `lab-gpu`. To browse both machines side by side, right-click `training` and `results` in turn and choose **Open File Browser**. Drag one tab to a second editor group. Each tab has its own path and navigation history.
 
+Right-click a folder in either Resources tree to create files, open an integrated terminal or choose **Find in Folder...**. Folders inside the VS Code workspace open in Search. Other folders open in a Files tab with content search selected. On Windows, **Reveal in File Explorer** opens the local folder's location.
+
+**Copy Relative Path** uses the project root you expanded. Selecting the root itself copies `.`. For multiple items, each path goes on its own line. **Remove from Resources Workspace** removes the shortcut and leaves the folder on disk.
+
 ## Workspace profiles
 
 An open Remote-SSH folder also appears as a temporary root. Opening and revealing files uses the original VS Code remote path. Changing windows leaves saved profiles intact. Use **Add Current Folder to Resources Workspace** to keep the folder in a profile.
@@ -25,7 +29,7 @@ A profile can group folders from several machines without changing your VS Code 
 1. Run **Resources: New Workspace Profile…** and give the profile a name such as `Training`.
 2. Right-click a local or connected Linux folder and choose **Add Folder to Resources Workspace**. In a Files tab, use **Add Current Folder to Resources Workspace**.
 3. Run **Resources: Group and Sort…** to group roots by host or show a flat list. Drag one project root onto another to reorder the shortcuts. Removing a project from the profile keeps the folder on disk.
-4. Use **Resources: Switch Workspace Profile…** to change sets. Each VS Code workspace remembers the selected profile. An offline shortcut stays available until you choose to connect.
+4. Use **Resources: Switch Workspace Profile…** to change sets. Resources saves your folders and the Git repositories you open in each profile. After restarting VS Code, choose a profile from **Resources Workspace** or **Resources Repositories**. The picker lists the last selection first. Offline shortcuts stay available until you choose to connect.
 
 **Favorites** are shared across profiles. **Recent** keeps up to 30 folders. Switching hosts in the browser tries the last folder for that host, then falls back to its home directory.
 
@@ -42,7 +46,7 @@ Use **Toggle File Navigation**, the first button on the Files toolbar, to show o
 
 By default, the tree follows the current folder. When you edit a file beside a Files tab, the tree locates the file's parent and the listing on the right stays where you left it. Once all Files tabs are hidden or closed, the Resources sidebar follows the active editor, preferring the deepest matching project root.
 
-Toggle **Follow Active Editor and Files Tab** on the sidebar toolbar to pause this behavior. Run **Resources: Reveal in Resources** to locate a file once. If hidden files are off, the tree can stop at the nearest visible parent.
+Toggle **Follow Active Editor and Files Tab** on the sidebar toolbar to pause this behavior. Run **Resources: Reveal in Resources** to locate a file once. The sidebar uses VS Code's `files.exclude` setting. Dotfiles such as `.gitignore` are visible by default, while excluded paths reveal their nearest visible parent. Use **Toggle Hidden Files** to include excluded entries.
 
 ## Navigate by path
 

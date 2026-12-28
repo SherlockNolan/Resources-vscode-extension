@@ -6,7 +6,16 @@ import { homedir, hostname, userInfo } from 'node:os'
 import { Session } from '../core/ssh'
 import { launch } from '../git/runner'
 import { agentFingerprints } from './agent'
-import { notify, protocol, rpc, take, type RemoteRequest, type RemoteEvent, type Response } from './protocol'
+import {
+  notify,
+  openNativeGit,
+  protocol,
+  rpc,
+  take,
+  type RemoteRequest,
+  type RemoteEvent,
+  type Response,
+} from './protocol'
 
 const disk = (p: string) => v.Uri.from({ scheme: 'file', path: p }).fsPath
 const uriPath = (p: string) => v.Uri.file(p).path
@@ -292,8 +301,15 @@ export async function activate(ctx: v.ExtensionContext) {
   )
   ctx.subscriptions.push(service)
   const ready = service.init(ctx)
-  // Accept only opaque, single-use requests issued by our UI in this window.
   ctx.subscriptions.push(
+    // VS Code resolves the SCM provider handle in its owning extension host.
+    v.commands.registerCommand('personalResources.git.fullRemote', (scm?: v.SourceControl) => {
+      if (!v.workspace.isTrusted) return
+      const root = scm?.rootUri
+      const path = scm?.id === 'git' && root?.scheme === 'file' ? root.path : undefined
+      return v.commands.executeCommand(openNativeGit, path)
+    }),
+    // Accept only opaque, single-use requests issued by our UI in this window.
     v.commands.registerCommand(rpc, async (id: string): Promise<Response> => {
       if (!v.workspace.isTrusted || typeof id !== 'string') return { error: 'Untrusted workspace' }
       const req = await v.commands.executeCommand<RemoteRequest>(take, id)

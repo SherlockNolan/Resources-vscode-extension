@@ -582,6 +582,7 @@ export function Workbench() {
 }
 function RepositoryView() {
   const [state, set] = useState<State>(),
+    [waitingForProfile, waitForProfile] = useState(''),
     [offline, off] = useState(''),
     [err, error] = useState(''),
     [work, working] = useState(false),
@@ -633,9 +634,14 @@ function RepositoryView() {
   useMessages((m) => {
     if (m.type === 'error') error(m.message)
     if (m.type === 'location') remember(m.loc)
+    if (m.type === 'chooseProfile') {
+      remember(m.loc)
+      waitForProfile(m.loc.path)
+    }
     if (m.type === 'offline') off(m.loc.host)
     if (m.type === 'draft') set((s) => (s ? { ...s, draft: m.draft } : s))
     if (m.type === 'state') {
+      waitForProfile('')
       off('')
       set(m.state)
       filter((previous) => refreshScope(previous, m.state))
@@ -659,7 +665,15 @@ function RepositoryView() {
     return (
       <div className="git resourcesEmptyState">
         {errorBar}
-        {offline ? (
+        {waitingForProfile ? (
+          <>
+            <span>{waitingForProfile}</span>
+            <button className="primary" onClick={() => send('chooseProfile')}>
+              {tr('Switch Resources Workspace')}
+            </button>
+            <button onClick={() => send('openRepository')}>{tr('Open Repository')}</button>
+          </>
+        ) : offline ? (
           <>
             <span>{tr('{0} · Disconnected', offline)}</span>
             <button className="primary" onClick={() => send('connect')}>

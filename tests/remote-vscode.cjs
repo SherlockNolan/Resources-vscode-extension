@@ -2,6 +2,7 @@ const v = require('vscode')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
 const wait = async (predicate, label) => {
   for (let i = 0; i < 160; i++) {
     if (predicate()) return
@@ -56,6 +57,28 @@ exports.run = async () => {
     await v.commands.executeCommand('personalResources.git.full', { rootUri: uri })
     await wait(() => [...git.tabs].some((tab) => tab.ready && tab.repo === r), 'full Git')
     await report('Real Git history, native SCM entry and two-way drafts share one repository.')
+    const secondPath = path.join(repo.rootUri.fsPath, 'second repo')
+    execFileSync('git', ['clone', '-q', '--no-hardlinks', repo.rootUri.fsPath, secondPath], {
+      windowsHide: true,
+    })
+    const second = v.Uri.file(secondPath)
+    const scm = v.scm.createSourceControl('git', 'Second native repository', second)
+    try {
+      // Native SCM passes a SourceControl in the workspace extension host.
+      await v.commands.executeCommand('personalResources.git.fullRemote', scm)
+      await wait(
+        () =>
+          [...git.tabs].some(
+            (tab) => tab.ready && tab.repo?.loc.host === loc.host && tab.loc.path === second.path,
+          ),
+        'Remote-SSH menu opened the selected repository',
+      )
+      assert.ok([...git.tabs].some((tab) => tab.repo === r))
+      assert.equal(sessions.all.size, 1)
+    } finally {
+      scm.dispose()
+    }
+    await report('Remote SCM opens the exact selected repository through the workspace helper.')
     const file = { ...loc, path: loc.path + '/data.bin' }
     const bytes = Buffer.alloc(150000, 0xff)
     bytes[10] = 0
@@ -98,12 +121,17 @@ exports.run = async () => {
     await git.changePolicy({ target: 'repos', key: r.key, value: 'local' })
     await a.authorize(loc, 'origin', url)
     assert.equal(a.bindings[0].source.type, 'gcm')
-    await a.authorize(loc, 'origin', url, true)
+    await git.changePolicy({ target: 'repos', key: r.key, value: 'server' })
+    const pushScope = await a.authorize(loc, 'origin', url, false, undefined, true)
+    assert.notEqual(pushScope, scope)
     assert.equal(a.bindings[0].source.type, 'server')
     await git.changePolicy({ target: 'repos', key: r.key, value: '' })
+    await assert.rejects(a.login(scope, true))
+    await a.authorize(loc, 'origin', url)
     assert.deepEqual(await a.login(scope, true), {})
     await a.revoke(scope)
     await assert.rejects(a.login(scope, true))
+    assert.deepEqual(await a.login(pushScope, true), {})
     await report(
       'Authorization precedence, explicit overrides, target changes, separate push and revocation passed without networking.',
     )

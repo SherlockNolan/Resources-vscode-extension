@@ -9,20 +9,55 @@ const labels = { fetch: 'Fetch', pull: 'Pull', push: 'Push', stash: 'Stash', ref
 type Action = keyof typeof labels
 type Phase = Exclude<CommandProgress, 'Finished'> | 'Preparing…' | 'Stopping…'
 
+// Start column, landing column and tilt in the 16px icon.
+const stashPapers = [
+  [4, 7, -28],
+  [12, 9, 25],
+  [6, 8, -12],
+  [13, 9, 33],
+  [3.5, 6.5, -35],
+  [10, 8, 15],
+]
+
 function ActionIcon({ id }: { id: Action }) {
   if (id === 'fetch')
     return (
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
         <path d="M6 12.5H4.25a2.75 2.75 0 0 1 0-5.5h.25a3.5 3.5 0 0 1 6.83-1" stroke="currentColor" />
         <circle cx="11.5" cy="11.5" r="4.5" fill="currentColor" />
-        <path className="gcommandMotion gfetchArrow" d="M11.5 9v4.5m-2-2 2 2 2-2" />
+        <g className="gfetchWindow">
+          <path className="gfetchArrow" d="M11.5 9v4.5m-2-2 2 2 2-2M11.5 0v4.5m-2-2 2 2 2-2" />
+        </g>
       </svg>
     )
   if (id === 'stash')
     return (
-      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor">
-        <path d="M2.75 5.5v6.25A1.75 1.75 0 0 0 4.5 13.5h7a1.75 1.75 0 0 0 1.75-1.75V5.5M6.5 8.5h3" />
-        <rect className="gcommandLid" x="1.5" y="2.5" width="13" height="3" rx="1" />
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" overflow="visible">
+        <g className="gstashPapers" strokeWidth=".75" strokeLinejoin="round" strokeLinecap="round">
+          {stashPapers.map(([start, end, angle], i) => (
+            <g
+              key={i}
+              style={
+                {
+                  '--index': i,
+                  '--from': `${start}px`,
+                  '--to': `${end}px`,
+                  '--tilt': `${angle}deg`,
+                } as React.CSSProperties
+              }
+            >
+              <path d="M-2.55-3.15H.7L2.55-1.3v4.45h-5.1Z" />
+              <path d="M.7-3.1v1.8h1.8M-1.3.05h2.55M-1.3 1.42H.5" strokeWidth=".55" />
+            </g>
+          ))}
+        </g>
+        <path
+          className="gstashBox"
+          d="M2.75 5.5v6.25A1.75 1.75 0 0 0 4.5 13.5h7a1.75 1.75 0 0 0 1.75-1.75V5.5ZM6.5 8.5h3"
+        />
+        <g className="gcommandLid">
+          <rect className="gstashCap" x="1.5" y="2.5" width="13" height="3" rx="1" />
+        </g>
       </svg>
     )
   return icon(id === 'refresh' ? 'refresh' : id === 'pull' ? 'arrow-down' : 'arrow-up')
@@ -103,10 +138,11 @@ export function CommandButton({
       aria-disabled={pending && !canStop ? true : undefined}
       title={description ? action + ' · ' + description : label}
       onPointerEnter={(e) => {
-        if (!pending && id !== 'refresh' && e.pointerType !== 'touch') setPreview(true)
-        const text = e.currentTarget.querySelector('span')
-        if (!pending)
-          e.currentTarget.title = text?.offsetWidth && text.scrollWidth <= text.clientWidth ? '' : label
+        if (pending) return
+        if (!disabled && id !== 'refresh' && e.pointerType !== 'touch') setPreview(true)
+        const caption = e.currentTarget.querySelector('span')
+        e.currentTarget.title =
+          caption?.offsetWidth && caption.scrollWidth <= caption.clientWidth ? '' : label
       }}
       onPointerLeave={() => setPreview(false)}
       onClick={() => {
@@ -115,17 +151,7 @@ export function CommandButton({
       }}
     >
       <i className="gcommandIcon" aria-hidden="true">
-        {!phase || phase === 'Running' || id === 'refresh' ? (
-          !phase && symbol ? (
-            icon(symbol)
-          ) : (
-            <ActionIcon id={id} />
-          )
-        ) : (
-          icon(
-            phase === 'Stopping…' ? 'stop-circle' : phase === 'Waiting for authorization' ? 'key' : 'watch',
-          )
-        )}
+        {symbol ? icon(symbol) : <ActionIcon id={id} />}
       </i>
       {id !== 'refresh' && <span>{text}</span>}
     </button>

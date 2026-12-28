@@ -68,7 +68,11 @@ const listKey = 'files.profiles'
 const selectedKey = 'files.activeProfile'
 const visitsKey = 'files.recent'
 const lastKey = 'files.lastFolders'
+const repositoryKey = (id: string) => 'git.profile.' + id
 export class Profiles {
+  // Remember the last choice for the picker, but opening a profile is window-local.
+  private openedId?: string
+  onOpen?: () => void
   constructor(
     private global: Memento,
     private workspace: Memento,
@@ -81,12 +85,33 @@ export class Profiles {
   }
   get active() {
     const list = this.all
-    const id = this.workspace.get<string>(selectedKey) || this.global.get<string>(selectedKey)
+    const id =
+      this.openedId || this.workspace.get<string>(selectedKey) || this.global.get<string>(selectedKey)
     return list.find((p) => p.id === id) || list[0]
+  }
+  get opened() {
+    return this.openedId ? this.all.find((p) => p.id === this.openedId) : undefined
+  }
+  repositories(id: string) {
+    return this.global.get<Location[]>(repositoryKey(id), [])
+  }
+  async trackRepository(loc: Location, open: boolean) {
+    const profile = this.opened
+    if (!profile) return
+    const repos = this.repositories(profile.id)
+    const key = locationId(loc)
+    const saved = repos.some((r) => locationId(r) === key)
+    if (saved === open) return
+    await this.global.update(
+      repositoryKey(profile.id),
+      open ? [...repos, canonical(loc)] : repos.filter((r) => locationId(r) !== key),
+    )
   }
   async select(id: string) {
     if (!this.all.some((p) => p.id === id)) return
     await Promise.all([this.workspace.update(selectedKey, id), this.global.update(selectedKey, id)])
+    this.openedId = id
+    this.onOpen?.()
   }
   async create(name: string) {
     const next = fresh(randomUUID(), name)
@@ -99,6 +124,7 @@ export class Profiles {
     if (!rest.length) return
     await this.global.update(listKey, rest)
     await this.global.update('files.expanded.' + id, undefined)
+    await this.global.update(repositoryKey(id), undefined)
     await this.select(rest[0].id)
   }
   async update(change: Partial<Omit<Profile, 'id'>>) {
@@ -112,10 +138,13 @@ export class Profiles {
     const roots = new Map(this.active.roots.map((r) => [locationId(r), r]))
     for (const loc of folders) roots.set(locationId(loc), canonical(loc))
     await this.update({ roots: [...roots.values()] })
+    if (this.opened) this.onOpen?.()
+    else await this.select(this.active.id)
   }
   async forget(folders: Location[]) {
     const ids = new Set(folders.map(locationId))
     await this.update({ roots: this.active.roots.filter((r) => !ids.has(locationId(r))) })
+    if (this.opened) this.onOpen?.()
   }
   async move(source: Location, target?: Location) {
     const roots = this.ordered()

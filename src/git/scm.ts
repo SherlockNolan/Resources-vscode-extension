@@ -35,6 +35,7 @@ export class SCM implements v.TextDocumentContentProvider {
       this.ctx.subscriptions.push(
         api.onDidOpenRepository(() => this.refresh()),
         api.onDidCloseRepository(() => this.refresh()),
+        v.workspace.onDidChangeWorkspaceFolders(() => this.refresh()),
       )
       this.refresh()
     } catch {}
@@ -45,7 +46,9 @@ export class SCM implements v.TextDocumentContentProvider {
       .map((x) => ({ host: '', path: x.rootUri.fsPath }))
   }
   private builtin(r: Repository) {
-    return !r.loc.host
+    // In an empty window vscode.git lists file-backed repositories in its API
+    // but hides their SCM providers. Keep our visible provider and its draft.
+    return !r.loc.host && v.workspace.workspaceFolders !== undefined
       ? this.native?.repositories.find(
           (x) => x.rootUri.scheme === 'file' && repoKey({ host: '', path: x.rootUri.fsPath }) === r.key,
         )
@@ -88,7 +91,10 @@ export class SCM implements v.TextDocumentContentProvider {
       const entry = this.content.get(u.toString())
       if (entry?.r === r && ['HEAD', ':', ':1', ':2', ':3'].includes(entry.rev)) this.events.fire(u)
     }
-    if (workspace?.native(r.loc) || this.builtin(r)) {
+    const native = this.builtin(r)
+    if (workspace?.native(r.loc) || native) {
+      const draft = this.controllers.get(r.key)?.scm.inputBox.value
+      if (native && draft && !native.inputBox.value) native.inputBox.value = draft
       this.close(r)
       return
     }
@@ -133,26 +139,45 @@ export class SCM implements v.TextDocumentContentProvider {
     for (const group of groups) {
       group.resourceStates = r.state.files
         .filter((f) => f.area === group.id)
-        .map((f): Row => ({
-          resourceUri: uri(r.file(f.file)),
-          contextValue: f.area,
-          repo: r,
-          change: f,
-          command: { command: prefix + 'diff', title: tr('Open Changes'), arguments: [r.key, f] },
-          decorations: {
-            strikeThrough: f.kind === 'D',
-            tooltip: f.kind,
-            iconPath: new v.ThemeIcon(
-              f.area === 'conflicts'
-                ? 'warning'
-                : f.kind === 'D'
-                  ? 'diff-removed'
-                  : f.kind === 'A' || f.kind === '?'
-                    ? 'diff-added'
-                    : 'diff-modified',
-            ),
-          },
-        }))
+        .map((f): Row => {
+          // Even with -uall, Git reports an untracked nested checkout as "dir/".
+          // It is a repository shortcut, not a file for diff or discard.
+          if (f.kind === '?' && f.file.endsWith('/')) {
+            const resourceUri = uri(r.file(f.file.slice(0, -1)))
+            return {
+              resourceUri,
+              contextValue: 'nestedRepository',
+              repo: r,
+              change: f,
+              command: {
+                command: prefix + 'open',
+                title: tr('Open Git Repository'),
+                arguments: [resourceUri],
+              },
+              decorations: { iconPath: new v.ThemeIcon('repo') },
+            }
+          }
+          return {
+            resourceUri: uri(r.file(f.file)),
+            contextValue: f.area,
+            repo: r,
+            change: f,
+            command: { command: prefix + 'diff', title: tr('Open Changes'), arguments: [r.key, f] },
+            decorations: {
+              strikeThrough: f.kind === 'D',
+              tooltip: f.kind,
+              iconPath: new v.ThemeIcon(
+                f.area === 'conflicts'
+                  ? 'warning'
+                  : f.kind === 'D'
+                    ? 'diff-removed'
+                    : f.kind === 'A' || f.kind === '?'
+                      ? 'diff-added'
+                      : 'diff-modified',
+              ),
+            },
+          }
+        })
     }
   }
   snapshot(r: Repository, rev: string, file: string) {

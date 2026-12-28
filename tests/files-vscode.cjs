@@ -58,6 +58,38 @@ exports.run = async () => {
     await command('addProject', v.Uri.file(nested))
     assert.equal(profiles.active.roots.length, 2)
     const initial = await tree.projects.getChildren()
+    for (const name of ['.gitignore', '.gitattributes', 'temp.log', 'main.js', 'main.ts'])
+      await fs.writeFile(path.join(root, name), '')
+    await fs.mkdir(path.join(root, '.git'))
+    await fs.mkdir(path.join(root, '.vscode'))
+    const project = initial.find((item) => item.loc?.path === root)
+    const names = async () => (await tree.projects.getChildren(project)).map((item) => item.label)
+    const defaultNames = await names()
+    for (const name of ['.gitignore', '.gitattributes', '.vscode', 'temp.log'])
+      assert.ok(defaultNames.includes(name), name)
+    assert.ok(!defaultNames.includes('.git'))
+    const gitignore = loc(path.join(root, '.gitignore'))
+    assert.equal((await tree.target(gitignore, true, true)).loc.path, gitignore.path)
+    const filesConfig = v.workspace.getConfiguration('files')
+    await filesConfig.update(
+      'exclude',
+      {
+        '**/*.log': true,
+        '**/.git': false,
+        '**/*.js': { when: '$(basename).ts' },
+      },
+      v.ConfigurationTarget.Global,
+    )
+    const filteredNames = await names()
+    assert.ok(filteredNames.includes('.git'))
+    assert.ok(!filteredNames.includes('temp.log'))
+    assert.ok(!filteredNames.includes('main.js'))
+    assert.equal((await tree.target(loc(path.join(root, 'main.js')), true, true)).loc.path, root)
+    await tree.toggleHidden()
+    assert.ok((await names()).includes('temp.log'))
+    await tree.toggleHidden()
+    await filesConfig.update('exclude', undefined, v.ConfigurationTarget.Global)
+    await report('Explorer shows dotfiles, applies files.exclude, and reveals the same visible paths')
     const transfer = new v.DataTransfer()
     tree.handleDrag([initial[0]], transfer)
     await tree.handleDrop(initial[1], transfer)
@@ -73,6 +105,12 @@ exports.run = async () => {
     let top = selection()
     while (top.parent) top = top.parent
     assert.equal(top.loc.path, nested)
+    assert.equal(tree.getTreeItem(top).contextValue, 'project')
+    assert.equal(tree.pathText([selection()], true), path.relative(nested, file))
+    assert.equal(tree.pathText([top, selection()], false), [nested, file].join(process.platform === 'win32' ? '\r\n' : '\n'))
+    assert.equal(tree.pathText([top], true), '.')
+    const nestedAsChild = { ...top, kind: 'folder', parent: project }
+    assert.equal(tree.pathText([nestedAsChild], true), path.basename(nested))
     assert.equal(v.window.activeTextEditor.document.uri.fsPath, file)
     await report('Deep reveal, editor focus, nested roots, deduplication')
     await command('toggleFollow')
@@ -102,6 +140,12 @@ exports.run = async () => {
     browser.panel.dispose()
     await waitFor(() => selection()?.loc?.path === file, 'outer sidebar resumes when browser closes')
     await report('Paused sync, manual locate, visible Files owns tracking, close resumes outer tree')
+    await command('findInFolder', nestedAsChild)
+    const searchTab = [...api.tabs][0]
+    assert.equal(searchTab.folder.path, nested)
+    await waitFor(() => searchTab.ready, 'profile-only folder opens Files search')
+    searchTab.panel.dispose()
+    await report('Relative paths follow the clicked root and folder search targets the clicked folder')
     const first = profiles.active.id
     await profiles.update({ order: 'name', prefix: true })
     await profiles.create('Offline')
@@ -113,7 +157,10 @@ exports.run = async () => {
     const rows = await tree.projects.getChildren()
     assert.equal(rows.length, 2)
     for (const row of rows) {
+      assert.equal(tree.getTreeItem(row).contextValue, 'projectOffline')
       assert.equal(tree.getTreeItem(row).collapsibleState, v.TreeItemCollapsibleState.None)
+      await command('findInFolder', row)
+      assert.equal(api.tabs.size, 0)
       assert.deepEqual(await tree.getChildren(row), [])
     }
     await profiles.update({ grouped: true })
@@ -146,6 +193,9 @@ exports.run = async () => {
         )
         assert.equal(selection().parent.parent.host, host)
         const project = selection().parent
+        assert.equal(tree.getTreeItem(project).contextValue, 'projectRemote')
+        assert.equal(tree.getTreeItem(selection()).contextValue, 'fileRemote')
+        assert.equal(tree.pathText([selection()], true), 'train.py')
         const first = await tree.projects.getChildren(project)
         assert.equal(first.filter((item) => item.kind === 'file').length, 2)
         const more = first.find((item) => item.kind === 'loadDirectory')

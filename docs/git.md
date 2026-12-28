@@ -15,12 +15,14 @@ The **Changes** count at the top of the left sidebar refers to the current worki
 In a Remote-SSH window with the [helper](getting-started.md#work-in-an-existing-remote-ssh-window), Resources discovers the current working trees and shares commit drafts with the built-in Git provider. If VS Code manages automatic fetch for the repository, Resources skips its own scheduled fetch. Commands started by the built-in Git extension use its own authorization and output.
 
 - **From Files**, open the project folder and select **Open Git Repository**.
-- **From Source Control → Repositories**, right-click a repository and choose **Open Full-Page Git in Resources**. If the list is hidden, enable **Repositories** in the Source Control view menu.
+- **From Source Control → Repositories**, open the repository row's **…** menu or right-click it, then choose **Open Full-Page Git in Resources**. In a Remote-SSH window, the Remote Helper adds this entry to VS Code's Git repositories. If the list is hidden, enable **Repositories** in the Source Control view menu.
 - **From the Command Palette**, run **Resources Git: Open Git Repository**. Choose **Local** or a connected server. For a remote repository, enter a path such as `~/training`.
 
 Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Initialize Repository** for an existing folder, or **Resources Git: Scan Folders** to find repositories under a chosen directory. Scanning records entries in **Source Control → Resources Repositories**. Open one to load its status.
 
-Press `Ctrl+Shift+G` to return to Source Control. Star a repository in **Resources Repositories** to keep it in favorites. Opening a repository from Source Control focuses its existing tab or creates one.
+Press `Ctrl+Shift+G` to return to Source Control. Select **Switch Workspace Profile…** in **Resources Repositories** to open a saved combination of folders and repositories. Resources scans each folder and one level below it by default. Adding a folder also triggers discovery. Only servers you have connected to are scanned.
+
+Repositories you open while a profile is active are saved with it. After restarting VS Code, select a profile to restore its repositories, or open a single repository from a restored Git tab. **Repositories** shows active source control providers, including a Resources entry when VS Code hides its own Git provider in a window without a folder. **Resources Repositories** keeps recent and starred entries across profiles.
 
 To switch repositories in the current tab, click the repository name to the left of the branch selector. Search by name, host, or path, or choose **Open Repository…** to browse for another checkout. The list includes local repositories and connected servers. Switching leaves other tabs and checked-out branches unchanged.
 

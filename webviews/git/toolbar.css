@@ -10,14 +10,16 @@
   width: 100%;
   height: 100%;
 }
+.gfetchWindow {
+  clip-path: circle(4px at 11.5px 11.5px) view-box;
+  --git-arrow-step: 9px;
+}
 .gcommandIcon .gfetchArrow {
   stroke: var(--surface, Canvas);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .gcommand[aria-busy='true'] {
-  color: var(--vscode-textLink-foreground, var(--accent));
-  background: var(--vscode-toolbar-hoverBackground, var(--hover));
   cursor: progress;
 }
 .gcommand[aria-busy='true'][data-command='push']:not([aria-disabled='true']) {
@@ -25,21 +27,76 @@
 }
 .gcommand[data-command='push'] {
   --gcommand-travel: -2px;
+  --git-arrow-step: -16px;
+}
+.gcommand[data-command='pull'] {
+  --git-arrow-step: 16px;
+}
+.gcommandLid {
+  transform-origin: 2.75px 5.5px;
+}
+.gstashCap {
+  transform-origin: 8px 4px;
+}
+.gstashPapers > g {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   body:not(.vscode-reduce-motion) {
-    .gcommand[data-preview]:hover :is(.gcommandMotion, .codicon-arrow-down, .codicon-arrow-up, .codicon-cloud-upload) {
+    .gcommand[data-preview]:hover :is(.gfetchArrow, .codicon-cloud-upload) {
       animation: git-command-preview 240ms ease-out;
     }
-    .gcommand[data-preview]:hover .gcommandLid {
-      animation: git-stash-lid 260ms ease-in-out;
-    }
-    .gcommand[data-progress='Running'] :is(.gcommandMotion, .codicon-arrow-down, .codicon-arrow-up) {
+    .gcommand[data-progress='Running'] .codicon-cloud-upload {
       animation: git-command-travel 1.05s ease-in-out infinite;
     }
+    .gcommandIcon:has(.codicon-arrow-down, .codicon-arrow-up) {
+      overflow: hidden;
+      mask-image: linear-gradient(transparent, black 13%, black 87%, transparent);
+    }
+    .gcommandIcon :is(.codicon-arrow-down, .codicon-arrow-up) {
+      /* The next arrow enters as the first leaves, one icon height apart. */
+      text-shadow: 0 calc(-1 * var(--git-arrow-step)) currentColor;
+    }
+    .gcommand[data-preview]:hover :is(.codicon-arrow-down, .codicon-arrow-up) {
+      animation: git-arrow-flow 400ms cubic-bezier(0.32, 0, 0.22, 1);
+    }
+    .gcommand[data-progress='Running'] :is(.gfetchArrow, .codicon-arrow-down, .codicon-arrow-up) {
+      animation: git-arrow-flow 460ms linear infinite;
+    }
+    /* Lift the cap, turn it over above the box, then lower it as a tray.
+       Reverse the three transitions when the command finishes. */
+    .gcommand[aria-busy='false'] .gcommandLid {
+      transition:
+        transform 180ms ease-out,
+        translate 180ms ease-in-out;
+    }
+    .gcommand[aria-busy='false'] .gstashCap {
+      transition:
+        transform 220ms ease-in-out 180ms,
+        translate 140ms ease-in 400ms;
+    }
+    .gcommand[data-preview]:hover .gcommandLid {
+      transform: rotate(-13deg);
+    }
     .gcommand[data-progress='Running'] .gcommandLid {
-      animation: git-stash-lid 1.2s ease-in-out infinite;
+      translate: 0 17.5px;
+      transition: translate 180ms ease-in-out 360ms;
+    }
+    .gcommand[data-progress='Running'] .gstashCap {
+      translate: 0 -6.5px;
+      transform: rotate(-180deg);
+      transition:
+        translate 140ms ease-out,
+        transform 220ms ease-in-out 140ms;
+    }
+    .gcommand:not([data-preview]) .gstashCap,
+    .gcommand[data-progress='Running'] :is(.gstashBox, .gstashPapers) {
+      fill: var(--surface, Canvas);
+    }
+    .gcommand[data-progress='Running'] .gstashPapers > g {
+      animation: git-stash-paper 1050ms ease-in infinite;
+      animation-delay: calc(540ms + var(--index) * 175ms);
     }
     .gcommand[data-progress='Running'][data-command='refresh'] .codicon-refresh {
       animation: git-refresh-spin 0.9s linear infinite;
@@ -75,12 +132,27 @@
     opacity: 1;
   }
 }
-@keyframes git-stash-lid {
-  42% {
-    transform: translateY(-1.5px);
+@keyframes git-arrow-flow {
+  to {
+    transform: translateY(var(--git-arrow-step));
   }
-  75% {
-    transform: translateY(0);
+}
+@keyframes git-stash-paper {
+  0% {
+    transform: translate(var(--from), -2px) rotate(var(--tilt)) scale(0.55);
+    opacity: 0;
+  }
+  12%,
+  45% {
+    opacity: 1;
+  }
+  16% {
+    transform: translate(var(--from), -1px) rotate(var(--tilt)) scale(0.96);
+  }
+  50%,
+  100% {
+    transform: translate(var(--to), 9px) rotate(0deg) scale(0.8);
+    opacity: 0;
   }
 }
 @keyframes git-refresh-spin {

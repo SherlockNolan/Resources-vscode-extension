@@ -55,6 +55,7 @@ Copyright 2024-2026 TungTran (Hybr8). The two search command builder files are u
 - [React](licenses/react.txt), [React DOM](licenses/react-dom.txt), and [Scheduler](licenses/scheduler.txt) render the webviews.
 - [node-pty](licenses/node-pty.txt) supplies the terminal runtime and bundled Windows binaries.
 - SFTP uses [ssh2-streams](licenses/ssh2-streams.txt), [streamsearch](licenses/streamsearch.txt), [asn1](licenses/asn1.txt), [safer-buffer](licenses/safer-buffer.txt), [bcrypt-pbkdf](licenses/bcrypt-pbkdf.txt), and [tweetnacl](licenses/tweetnacl.txt).
+- Matching Explorer exclusions uses [minimatch](licenses/minimatch.txt), [brace-expansion](licenses/brace-expansion.txt), and [balanced-match](licenses/balanced-match.txt).
 
 ## References
 

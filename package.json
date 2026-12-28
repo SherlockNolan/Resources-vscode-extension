@@ -34,6 +34,7 @@
     "onWebviewPanel:personalResources.metrics",
     "onWebviewPanel:personalResources.git",
     "onWebviewPanel:personalResources.gitAccounts",
+    "onCommand:_personal.resources.ui.openGit",
     "onStartupFinished"
   ],
   "contributes": {
@@ -245,6 +246,26 @@
         "title": "%copyPath.title%",
         "category": "Resources",
         "icon": "$(link)"
+      },
+      {
+        "command": "personalResources.copyRelativePath",
+        "title": "%copyRelativePath.title%",
+        "category": "Resources"
+      },
+      {
+        "command": "personalResources.revealInOS",
+        "title": "%revealInOS.title%",
+        "category": "Resources"
+      },
+      {
+        "command": "personalResources.findInFolder",
+        "title": "%findInFolder.title%",
+        "category": "Resources"
+      },
+      {
+        "command": "personalResources.localProperties",
+        "title": "%localProperties.title%",
+        "category": "Resources"
       },
       {
         "command": "personalResources.pin",
@@ -668,7 +689,7 @@
         },
         {
           "command": "personalResources.profiles",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|git\\.repos)$/",
           "group": "navigation@0"
         },
         {
@@ -799,84 +820,124 @@
           "group": "9_connection"
         },
         {
-          "command": "personalResources.explore",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
-          "group": "1_open@0"
-        },
-        {
           "command": "personalResources.newFile",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
-          "group": "1_open@1"
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "1_create@1"
         },
         {
           "command": "personalResources.newFolder",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
-          "group": "1_open@2"
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "1_create@2"
         },
         {
-          "command": "personalResources.upload",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
-          "group": "1_open@3"
-        },
-        {
-          "command": "personalResources.paste",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
-          "group": "1_open@4"
+          "command": "personalResources.revealInOS",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
+          "group": "2_open@1"
         },
         {
           "command": "personalResources.terminal",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
-          "group": "1_open@5"
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "2_open@2"
         },
         {
-          "command": "personalResources.search",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
-          "group": "1_open@6"
-        },
-        {
-          "command": "personalResources.pin",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
-          "group": "1_open@7"
-        },
-        {
-          "command": "personalResources.copy",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
-          "group": "2_file@0"
+          "command": "personalResources.findInFolder",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "4_search@1"
         },
         {
           "command": "personalResources.cut",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)$/",
-          "group": "2_file@1"
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
+          "group": "5_cutcopypaste@1"
+        },
+        {
+          "command": "personalResources.copy",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
+          "group": "5_cutcopypaste@2"
+        },
+        {
+          "command": "personalResources.paste",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "5_cutcopypaste@3"
         },
         {
           "command": "personalResources.copyPath",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
-          "group": "2_file@2"
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
+          "group": "6_copypath@1"
         },
         {
-          "command": "personalResources.download",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
-          "group": "2_file@3"
+          "command": "personalResources.copyRelativePath",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
+          "group": "6_copypath@2"
         },
         {
-          "command": "personalResources.rename",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)$/",
-          "group": "2_file@4"
+          "command": "personalResources.explore",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "7_resources@1"
         },
         {
-          "command": "personalResources.properties",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
-          "group": "2_file@5"
+          "command": "personalResources.git.open",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "7_resources@2"
         },
         {
-          "command": "personalResources.delete",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)$/",
-          "group": "2_file@6"
+          "command": "personalResources.pin",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|project|root|visit)(Remote)?$/",
+          "group": "7_resources@3"
         },
         {
           "command": "personalResources.unpin",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem =~ /^(pin|pinOffline)$/",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^pin(Remote|Offline)?$/",
+          "group": "7_resources@3"
+        },
+        {
+          "command": "personalResources.unpin",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^pin(Remote|Offline)?$/",
           "group": "inline"
+        },
+        {
+          "command": "personalResources.upload",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)Remote$/",
+          "group": "7_resources@4"
+        },
+        {
+          "command": "personalResources.download",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)Remote$/",
+          "group": "7_resources@5"
+        },
+        {
+          "command": "personalResources.addProject",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^((root|folder|pin|visit)(Remote)?|(pin|visit)Offline)$/",
+          "group": "8_workspace@1"
+        },
+        {
+          "command": "personalResources.removeProject",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^project(Remote|Offline)?$/",
+          "group": "8_workspace@2"
+        },
+        {
+          "command": "personalResources.rename",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
+          "group": "8_workspace@3"
+        },
+        {
+          "command": "personalResources.delete",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
+          "group": "8_workspace@4"
+        },
+        {
+          "command": "personalResources.localProperties",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
+          "group": "9_properties@1"
+        },
+        {
+          "command": "personalResources.properties",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)Remote$/",
+          "group": "9_properties@1"
+        },
+        {
+          "command": "personalResources.connectFolder",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(project|pin|visit)Offline$/",
+          "group": "2_open@0"
         },
         {
           "command": "personalResources.cancel",
@@ -887,11 +948,6 @@
           "command": "personalResources.retry",
           "when": "view =~ /^personalResources\\.(tasks|explorerTasks)$/ && viewItem == failed",
           "group": "inline"
-        },
-        {
-          "command": "personalResources.git.open",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)$/",
-          "group": "1_repo@1"
         },
         {
           "command": "personalResources.git.connect",
@@ -939,16 +995,6 @@
           "group": "2_repo@2"
         },
         {
-          "command": "personalResources.addProject",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(root|folder|pin|pinOffline|visit|visitOffline)$/",
-          "group": "1_open@8"
-        },
-        {
-          "command": "personalResources.removeProject",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && viewItem =~ /^(project|projectOffline)$/",
-          "group": "1_open@8"
-        },
-        {
           "command": "personalResources.clearRecent",
           "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == recent",
           "group": "1_files"
@@ -969,6 +1015,22 @@
         },
         {
           "command": "personalResources.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.copyRelativePath",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.revealInOS",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.findInFolder",
+          "when": "false"
+        },
+        {
+          "command": "personalResources.localProperties",
           "when": "false"
         },
         {
@@ -1116,15 +1178,15 @@
       "scm/repository": [
         {
           "command": "personalResources.git.full",
-          "when": "scmProvider == resourcesGit || (scmProvider == git && (scmProviderRootUri =~ /^file:/ || (remoteName == ssh-remote && scmProviderRootUri =~ /^vscode-remote:/)))",
-          "group": "inline@1"
+          "when": "scmProvider == resourcesGit || (scmProvider == git && remoteName != ssh-remote && scmProviderRootUri =~ /^file:/)",
+          "group": "1_resources"
         }
       ],
       "scm/sourceControl": [
         {
           "command": "personalResources.git.full",
-          "when": "scmProvider == resourcesGit || (scmProvider == git && (scmProviderRootUri =~ /^file:/ || (remoteName == ssh-remote && scmProviderRootUri =~ /^vscode-remote:/)))",
-          "group": "navigation@0"
+          "when": "scmProvider == resourcesGit || (scmProvider == git && remoteName != ssh-remote && scmProviderRootUri =~ /^file:/)",
+          "group": "1_resources"
         }
       ],
       "scm/title": [
@@ -1141,7 +1203,7 @@
         {
           "command": "personalResources.git.full",
           "when": "scmProvider == resourcesGit",
-          "group": "navigation@3"
+          "group": "1_resources"
         },
         {
           "command": "personalResources.git.fetch",
@@ -1199,12 +1261,12 @@
       "scm/resourceState/context": [
         {
           "command": "personalResources.git.stage",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == changes && scmResourceState != nestedRepository",
           "group": "inline@1"
         },
         {
           "command": "personalResources.git.discard",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == changes && scmResourceState != nestedRepository",
           "group": "inline@2"
         },
         {
@@ -1227,6 +1289,62 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "personalResources.copyPath",
+        "key": "ctrl+alt+c",
+        "win": "shift+alt+c",
+        "mac": "cmd+alt+c",
+        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "workspace"
+        }
+      },
+      {
+        "command": "personalResources.copyPath",
+        "key": "ctrl+alt+c",
+        "win": "shift+alt+c",
+        "mac": "cmd+alt+c",
+        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "files"
+        }
+      },
+      {
+        "command": "personalResources.copyRelativePath",
+        "key": "ctrl+shift+alt+c",
+        "win": "ctrl+k ctrl+shift+c",
+        "mac": "cmd+shift+alt+c",
+        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "workspace"
+        }
+      },
+      {
+        "command": "personalResources.copyRelativePath",
+        "key": "ctrl+shift+alt+c",
+        "win": "ctrl+k ctrl+shift+c",
+        "mac": "cmd+shift+alt+c",
+        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "files"
+        }
+      },
+      {
+        "command": "personalResources.findInFolder",
+        "key": "shift+alt+f",
+        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "workspace"
+        }
+      },
+      {
+        "command": "personalResources.findInFolder",
+        "key": "shift+alt+f",
+        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "args": {
+          "filesPane": "files"
+        }
+      },
       {
         "command": "personalResources.copy",
         "key": "ctrl+c",
@@ -1504,6 +1622,7 @@
     "@types/vscode": "1.100.0",
     "@vscode/vsce": "^3",
     "esbuild": "^0.27",
+    "minimatch": "10.2.6",
     "monaco-editor": "^0.58.0",
     "playwright-core": "^1.56.0",
     "prettier": "^3.7.0",
