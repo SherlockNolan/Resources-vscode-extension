@@ -245,6 +245,28 @@ test('the eye toggles dot folders and .. navigates up without adding a directory
   assert.deepEqual(await ui.result, [])
 })
 
+test('select all and parent navigation only add actual folders to the workspace', async () => {
+  const ui = await setup()
+  const folder = path.join(drives[0], 'project')
+  ui.type(folder + path.sep)
+  await ui.waitFor(() => !ui.picker.busy)
+  ui.key('previousFolderCandidate')
+  assert.equal(ui.picker.activeItems[0].action, 'parent')
+  assert.deepEqual(ui.contexts.at(-1), ['personalResources.addFolderCandidateFocused', true])
+  ui.key('toggleFolderSelection')
+  assert.equal(ui.picker.selectedItems.length, 0)
+  assert.equal(ui.picker.value, folder + path.sep)
+
+  ui.picker.selectedItems = ui.picker.items
+  assert.equal(ui.picker.value, folder + path.sep)
+  assert.deepEqual(ui.picker.selectedItems.map((item) => item.action), ['folder', 'folder'])
+  ui.check((item) => item.action === 'parent')
+  await ui.waitFor(() => !ui.picker.busy)
+  assert.equal(ui.picker.value, drives[0])
+  ui.finish()
+  assert.deepEqual(await ui.result, [local(path.join(folder, 'data')), local(path.join(folder, 'project'))])
+})
+
 test('remote paths use the chosen host and only explicit connection confirmation runs SSH', async () => {
   const ui = await setup()
   await ui.select((item) => item.action === 'host' && item.host === 'gpu')

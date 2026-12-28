@@ -142,10 +142,11 @@ export async function pickWorkspaceFolders(
     // Preview the first match while Space still belongs to the path input.
     const highlighted = focused ?? preview
     picker.activeItems = highlighted ? [highlighted] : []
-    const selectable = browsing() && choice?.action === 'folder'
-    if (selectable !== folderFocused) {
-      folderFocused = selectable
-      void v.commands.executeCommand('setContext', focusContext, selectable)
+    // Keep Space out of the input on ".." too. Only folder rows can be toggled.
+    const candidateFocused = browsing() && !!choice
+    if (candidateFocused !== folderFocused) {
+      folderFocused = candidateFocused
+      void v.commands.executeCommand('setContext', focusContext, candidateFocused)
     }
   }
   const sameRow = (a: Choice, b: Choice) =>
