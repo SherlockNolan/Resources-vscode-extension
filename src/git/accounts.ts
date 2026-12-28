@@ -2,7 +2,7 @@ import { tr } from '../i18n'
 import * as v from 'vscode'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import { checkedURL, Runner, type Login } from './runner'
+import { checkedURL, Runner, type CommandFeedback, type Login } from './runner'
 import { repoKey, Repository, valid } from './repository'
 import type { Location } from '../types'
 import type { Binding, Source } from './model'
@@ -27,9 +27,28 @@ export const ask = async (prompt: string, value = '', password = false) => {
   if (!raw?.trim()) throw new v.CancellationError()
   return raw.trim()
 }
-export const pick = async (title: string, items: string[]) => {
+async function withCancelToken<T>(
+  show: (token?: v.CancellationToken) => Thenable<T>,
+  signal?: AbortSignal,
+) {
+  if (!signal) return show()
+  signal.throwIfAborted()
+  const source = new v.CancellationTokenSource()
+  const cancel = () => source.cancel()
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    return await show(source.token)
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    source.dispose()
+  }
+}
+export const pick = async (title: string, items: string[], signal?: AbortSignal) => {
   if (!items.length) throw Error(tr('No options available'))
-  const item = await v.window.showQuickPick(items, { title, ignoreFocusOut: true })
+  const item = await withCancelToken(
+    (token) => v.window.showQuickPick(items, { title, ignoreFocusOut: true }, token),
+    signal,
+  )
   if (!item) throw new v.CancellationError()
   return item
 }
@@ -135,12 +154,20 @@ export class Accounts {
       this.bindings.filter((b) => b.scope !== scope),
     )
   }
-  async url(repo: Repository, remote: string, push = false, background = false, label = tr('Read Remote')) {
+  async url(
+    repo: Repository,
+    remote: string,
+    push = false,
+    background = false,
+    label = tr('Read Remote'),
+    signal?: AbortSignal,
+  ) {
     const all = (
       await repo.run(['remote', 'get-url', ...(push ? ['--push'] : []), '--all', valid(remote)], {
         quiet: true,
         background,
         label,
+        signal,
       })
     )
       .trim()
@@ -229,16 +256,25 @@ export class Accounts {
     return this.add(choice.type, choice.account)
   }
 
-  private async chooseSource(url: string, remote: string, push: boolean) {
+  private async chooseSource(url: string, remote: string, push: boolean, signal?: AbortSignal) {
     const items: (v.QuickPickItem & { source?: Source })[] = this.sources
       .filter((s) => compatible(s, url))
       .map((source) => ({ label: source.name, description: sourceLabel(source), source }))
     items.push({ label: '$(add) ' + tr('Add Account') })
-    const choice = await v.window.showQuickPick(items, {
-      title: (push ? tr('Push Access') : tr('Read Access')) + ' · ' + remote,
-      placeHolder: url,
-      ignoreFocusOut: true,
-    })
+    const choice = await withCancelToken(
+      (token) =>
+        v.window.showQuickPick(
+          items,
+          {
+            title: (push ? tr('Push Access') : tr('Read Access')) + ' · ' + remote,
+            placeHolder: url,
+            ignoreFocusOut: true,
+          },
+          token,
+        ),
+      signal,
+    )
+    signal?.throwIfAborted()
     if (!choice) throw new v.CancellationError()
     return choice.source ?? this.addFor(url)
   }
@@ -269,7 +305,7 @@ export class Accounts {
     const policy = this.policy(loc)
     const preferred = select ? undefined : this.preferred(loc, url)
     const choose = checkedURL(url) !== 'file' && (select || (push && preferred?.type !== 'server'))
-    const source = choose ? await this.chooseSource(url, remote, push) : (preferred ?? server())
+    const source = choose ? await this.chooseSource(url, remote, push, signal) : (preferred ?? server())
     signal?.throwIfAborted()
     const title = tr('Allow this repository to use {0}?', sourceName(source))
     const detail = [
@@ -358,9 +394,17 @@ export class Accounts {
     remote: string,
     extra: string[] = [],
     background = false,
+    feedback: CommandFeedback = {},
   ): Promise<string | undefined> {
     const label = tr({ fetch: 'Fetch', pull: 'Pull', push: 'Push', test: 'Test Access' }[op]) + ' ' + remote
-    const url = await this.url(repo, remote, op === 'push', background, tr('{0} · Check URL', label))
+    const url = await this.url(
+      repo,
+      remote,
+      op === 'push',
+      background,
+      tr('{0} · Check URL', label),
+      feedback.signal,
+    )
     const push = op === 'push' && checkedURL(url) !== 'file'
     const target = await this.scope(repo.loc, remote, url, push)
     if (op === 'push' && repo.state.branch === '(detached)')
@@ -383,6 +427,7 @@ export class Accounts {
       label,
       write: op !== 'test',
       background,
+      ...feedback,
       login: async (signal) => {
         const once = background
           ? undefined

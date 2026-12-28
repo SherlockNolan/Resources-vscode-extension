@@ -93,6 +93,11 @@
   padding-block: 3px;
   min-height: max(36px, calc(1lh + 15px));
 }
+@media (hover: hover) and (forced-colors: none) {
+  .gfileCap + .gscroll::-webkit-scrollbar {
+    width: 6px;
+  }
+}
 .gviewer {
   height: auto;
   flex: 1;

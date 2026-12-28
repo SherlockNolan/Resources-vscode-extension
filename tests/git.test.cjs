@@ -607,20 +607,34 @@ test('Git activity clear only removes finished rows and releases retry actions',
 test('queue ordering, coalescing, cancellation and result status', async (t) => {
   const { repo, runner } = await fixture(t)
   let release
-  const block = repo.run(['status'], { login: () => new Promise((ok) => (release = ok)) })
+  const progress = []
+  const canceled = []
+  const block = repo.run(['status'], {
+    login: () => new Promise((ok) => (release = ok)),
+    progress: (phase) => progress.push(phase),
+  })
   const low = repo.run(['branch'], { background: true })
   const same = repo.run(['branch'], { background: true })
   const high = repo.run(['remote'])
-  const queued = repo.run(['tag'])
-  runner.cancel(runner.history[0].id)
+  const cancelQueued = new AbortController()
+  const queued = repo.run(['tag'], {
+    signal: cancelQueued.signal,
+    progress: (phase) => canceled.push(phase),
+  })
+  assert.deepEqual(progress, ['In Queue', 'Waiting for authorization'])
+  assert.deepEqual(canceled, ['In Queue'])
+  cancelQueued.abort()
   await assert.rejects(queued, /Canceled/)
   release({})
   await Promise.all([block, low, same, high])
+  assert.deepEqual(progress, ['In Queue', 'Waiting for authorization', 'Running', 'Finished'])
+  assert.deepEqual(canceled, ['In Queue', 'Finished'])
   assert.equal(runner.history.filter((x) => x.command === 'git branch').length, 1)
   assert.ok(runner.history[1].started <= runner.history[2].started)
-  const slow = repo.run(['-c', 'alias.pause=!sleep 15', 'pause'])
+  const cancelRunning = new AbortController()
+  const slow = repo.run(['-c', 'alias.pause=!sleep 15', 'pause'], { signal: cancelRunning.signal })
   await wait(220)
-  runner.cancel(runner.history[0].id)
+  cancelRunning.abort()
   await assert.rejects(slow, /Task stopped/)
   assert.equal(runner.history[0].status, 'Canceled')
 })

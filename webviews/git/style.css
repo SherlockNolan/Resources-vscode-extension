@@ -63,7 +63,7 @@ body[data-view^='git'] #root {
   display: none;
 }
 .gdivider {
-  flex: 0 0 5px;
+  flex: 0 0 1px;
   position: relative;
   cursor: col-resize;
   z-index: 3;
@@ -73,14 +73,22 @@ body[data-view^='git'] #root {
 .gdivider::before {
   content: '';
   position: absolute;
-  inset: 0 2px;
+  /* Keep the resize target wider than the line without taking space from the panes. */
+  inset: 0 -2px;
+  padding-inline: 2px;
   background: var(--gitline);
+  background-clip: content-box;
 }
 .gvert > .gdivider {
   cursor: row-resize;
 }
 .gvert > .gdivider::before {
-  inset: 2px 0;
+  inset: -2px 0;
+  padding: 2px 0;
+}
+.gpane[hidden] + .gdivider,
+.gdivider:has(+ .gpane[hidden]) {
+  flex-basis: 5px;
 }
 .gpane[hidden] + .gdivider::before,
 .gdivider:has(+ .gpane[hidden])::before {
@@ -88,7 +96,6 @@ body[data-view^='git'] #root {
   background: var(--vscode-scrollbarSlider-background, #8885);
 }
 .gdivider:is(:hover, :active, :focus-visible)::before {
-  inset: 0;
   background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder, var(--accent)));
 }
 .gsplit:has(> .gdivider:active) {
@@ -216,9 +223,6 @@ body[data-view^='git'] #root {
 .gtimeline .gcommitRow.gsel:not(:focus-visible) {
   outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
   outline-offset: -1px;
-}
-[data-split='navigation'] > .gdivider {
-  background: linear-gradient(to right, var(--nav-background) 50%, var(--surface) 50%);
 }
 .gworkShort {
   display: none;

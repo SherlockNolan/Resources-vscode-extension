@@ -189,6 +189,36 @@ exports.run = async () => {
     await app.action(r, { id: 'push' })
     assert.equal(git('--git-dir=' + bare, 'rev-parse', 'main'), git('rev-parse', 'HEAD'))
     assert.equal(r.state.upstream, 'origin/main')
+    const remoteHead = git('--git-dir=' + bare, 'rev-parse', 'main')
+    const hook = path.join(bare, 'hooks', 'pre-receive')
+    await fs.writeFile(hook, '#!/bin/sh\necho "Waiting for test cancellation" >&2\nsleep 25\n', { mode: 0o755 })
+    git('commit', '--allow-empty', '-qm', 'canceled push')
+    await app.refresh(r)
+    const stop = new AbortController()
+    const phases = []
+    const push = app.action(r, { id: 'push' }, {
+      signal: stop.signal,
+      progress: (phase) => phases.push(phase),
+    })
+    const rejected = assert.rejects(push)
+    try {
+      await wait(
+        () =>
+          app.runner.history.some(
+            (x) => x.command.startsWith('git push ') && x.output.includes('Waiting for test cancellation'),
+          ),
+        'push reached the local receive hook',
+      )
+    } finally {
+      stop.abort()
+      await rejected
+    }
+    assert.ok(phases.includes('Running') && phases.at(-1) === 'Finished')
+    assert.equal(git('--git-dir=' + bare, 'rev-parse', 'main'), remoteHead)
+    await fs.unlink(hook)
+    await app.action(r, { id: 'push' })
+    assert.equal(git('--git-dir=' + bare, 'rev-parse', 'main'), git('rev-parse', 'HEAD'))
+    await report('Canceled a running push to a local test remote, then successfully retried it')
     await app.action(r, { id: 'pull' })
     const snapshot = app.runner.history[0].id
     await app.autoFetch(r)

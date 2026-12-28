@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import type { Location } from '../types'
 import type { WorkspaceClient } from '../remote/client'
-import type { Activity } from './model'
+import type { Activity, CommandProgress } from './model'
 
 export interface Login {
   user?: string
@@ -20,6 +20,7 @@ export interface Options {
   env?: Record<string, string>
   ok?: number[]
   login?: (signal: AbortSignal) => Promise<Login>
+  progress?: (phase: CommandProgress) => void
   signal?: AbortSignal
   retry?: () => Promise<unknown>
   quiet?: boolean
@@ -32,6 +33,7 @@ export interface Remote {
   exe: string
   args: (...a: string[]) => string[]
 }
+export type CommandFeedback = Pick<Options, 'progress' | 'signal'>
 export const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'"
 export const command = (args: string[]) =>
   'git ' + args.map((x) => (/^[\w./:@+=,-]+$/.test(x) ? x : quote(x))).join(' ')
@@ -241,6 +243,7 @@ export class Runner {
   private finishTask(t: Task) {
     t.info.ended = Date.now()
     this.tasks.delete(t.info.id)
+    t.opt.progress?.('Finished')
     this.pruneActivities(t.info.ended)
   }
   run(loc: Location, argv: string[], opt: Options = {}) {
@@ -283,7 +286,11 @@ export class Runner {
     this.tasks.set(info.id, task)
     this.history.unshift(info)
     if (info.retry)
-      this.archive.set(info.id, repeat || (() => this.run(loc, argv, { ...opt, background: false })))
+      this.archive.set(
+        info.id,
+        repeat || (() => this.run(loc, argv, { ...opt, background: false, progress: undefined })),
+      )
+    opt.progress?.('In Queue')
     if (opt.signal) {
       const cancel = () => this.cancel(info.id)
       if (opt.signal.aborted) cancel()
@@ -331,6 +338,7 @@ export class Runner {
     }
     try {
       info.status = opt.login ? 'Waiting for authorization' : 'Running'
+      if (opt.login) opt.progress?.('Waiting for authorization')
       this.changed()
       const signal = t.controller.signal
       const login = opt.login
@@ -350,8 +358,10 @@ export class Runner {
         ]
       const peer = loc.host ? this.workspace?.(loc.host) : undefined
       if (peer && login.agent) await peer.verifyAgent(signal)
+      signal.throwIfAborted()
       info.status = 'Running'
       info.last = Date.now()
+      opt.progress?.('Running')
       this.changed()
       return await new Promise<Buffer>((resolve, reject) => {
         const chunks: Buffer[] = []

@@ -15,11 +15,11 @@ import type { Location } from '../types'
 import { Accounts, ask, confirm, pick } from './accounts'
 import { inspectWorktree, worktreeOverview } from './worktrees'
 import { SCM, RepoTree, type Node } from './scm'
-import { Runner, checkedURL, clean } from './runner'
+import { Runner, checkedURL, clean, type CommandFeedback } from './runner'
 import { discoverAccounts, setupLocal } from './accountSources'
 import { repoKey, Repository, oid } from './repository'
 import { operate, chooseAction, remoteOf, noDirty } from './actions'
-import { patchChoices, type FileChange, type AccountData } from './model'
+import { patchChoices, type FileChange, type AccountData, type CommandProgress } from './model'
 const prefix = 'personalResources.git.'
 const config = () => v.workspace.getConfiguration('personalResources.git')
 const positionSetting = 'commitDetailsPosition'
@@ -894,6 +894,7 @@ export class Git {
   }
   private bindTab(p: v.WebviewPanel, loc: Location, initial = '') {
     const tab: Tab = { p, loc }
+    const pushes = new Map<number, AbortController>()
     this.tabs.add(tab)
     p.iconPath = v.Uri.joinPath(this.ctx.extensionUri, 'resources', 'git.svg')
     p.onDidDispose(() => {
@@ -912,6 +913,10 @@ export class Git {
         return
       }
       if (!tab.ready) return
+      if (m.type === 'cancelPush') {
+        pushes.get(m.request)?.abort(new v.CancellationError())
+        return
+      }
       if (m.type === 'stopWorktrees') {
         if (m.request === tab.scanRequest) tab.scan?.abort()
         return
@@ -925,6 +930,15 @@ export class Git {
       if (!r || !this.online(r.loc.host)) throw Error(tr('Connect to the server first'))
       const reply = (data: any) =>
         tab.repo === r && web.postMessage({ type: m.type, request: m.request, ...data })
+      let finished = false
+      const progress = Number.isSafeInteger(m.request)
+        ? (phase: CommandProgress) => {
+            if (!finished && tab.repo === r && this.tabs.has(tab)) {
+              finished = phase === 'Finished'
+              void web.postMessage({ type: 'commandProgress', request: m.request, phase })
+            }
+          }
+        : undefined
       const f = m.change as FileChange
       switch (m.type) {
         case positionSetting: {
@@ -939,9 +953,14 @@ export class Git {
         case 'gitNavigation':
           return this.ctx.globalState.update('git.navigation.' + r.key, navigationLayout(m.layout))
         case 'refresh':
-          await this.refresh(r)
-          this.post(r, { type: 'refreshWorktrees' })
-          break
+          try {
+            progress?.('Running')
+            await this.refresh(r)
+            this.post(r, { type: 'refreshWorktrees' })
+          } finally {
+            progress?.('Finished')
+          }
+          return
         case 'pickWorktreeBase': {
           const base = await pick(
             tr('Choose Worktree Base Branch'),
@@ -1024,8 +1043,20 @@ export class Git {
           })
         case 'patch':
           return this.pickPatch(r, f, m.id)
-        case 'action':
-          return this.action(r, m)
+        case 'action': {
+          if (!progress) return this.action(r, m)
+          const push = m.id === 'push' ? new AbortController() : undefined
+          if (push) pushes.set(m.request, push)
+          try {
+            return await this.action(r, m, { progress, signal: push?.signal })
+          } catch (error) {
+            if (!push?.signal.aborted) throw error
+          } finally {
+            if (push) pushes.delete(m.request)
+            progress('Finished')
+          }
+          return
+        }
       }
     })
   }
@@ -1087,7 +1118,7 @@ export class Git {
     const box = this.scm.input(r)
     if (box && box.value !== text) box.value = text
   }
-  async action(r: Repository, m: any): Promise<unknown> {
+  async action(r: Repository, m: any, feedback?: CommandFeedback): Promise<unknown> {
     if (m.id === 'menu') {
       const id = await chooseAction()
       if (id) return this.action(r, { ...m, id })
@@ -1147,7 +1178,7 @@ export class Git {
             throw Error(tr('Branch or commit changed. Select the operation again.'))
           return this.action(r, m)
         },
-        () => operate(r, this.accounts, m.id, m, (loc) => this.open(loc)),
+        () => operate(r, this.accounts, m.id, m, (loc) => this.open(loc), feedback),
       )
       if (m.id === 'commit' || m.id === 'amend') {
         this.draft(r, '')
@@ -1155,6 +1186,7 @@ export class Git {
       }
       if (m.id === 'rebaseApply') this.post(r, { type: 'rebased' })
     } finally {
+      feedback?.progress?.('Finished')
       this.filesChanged()
       if (workspace?.native(r.loc))
         await workspace.request({ type: 'status', path: r.loc.path }).catch(report)

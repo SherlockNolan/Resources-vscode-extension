@@ -4,7 +4,7 @@ import { ask, Accounts, confirm, pick } from './accounts'
 import { oid, Repository, valid } from './repository'
 import { inspectWorktree, mergeWorktree, removeWorktree } from './worktrees'
 import type { FileChange, Ref } from './model'
-import { checkedURL, command } from './runner'
+import { checkedURL, command, type CommandFeedback } from './runner'
 import { uri } from '../files/provider'
 import type { Location } from '../types'
 const menu: Record<string, string> = {
@@ -108,6 +108,7 @@ export async function operate(
   id: string,
   m: any,
   open: (loc: Location) => Promise<unknown>,
+  feedback: CommandFeedback = {},
 ) {
   const state = r.state,
     refs = state.refs
@@ -130,7 +131,7 @@ export async function operate(
         ? m.remote
         : state.remotes.length === 1
           ? state.remotes[0]
-          : await pick(tr('Select Remote'), state.remotes),
+          : await pick(tr('Select Remote'), state.remotes, feedback.signal),
     )
   const file = () => {
     r.file(m.file)
@@ -261,7 +262,7 @@ export async function operate(
       await run(['tag', '-d', await ref('tag')], tr('Delete this local tag?'))
       break
     case 'stash':
-      await run(['stash', 'push', '-u'])
+      await r.run(['stash', 'push', '-u'], { write: true, label: tr(menu.stash), ...feedback })
       break
     case 'pop':
     case 'apply':
@@ -272,7 +273,7 @@ export async function operate(
     case 'push':
     case 'pull': {
       const target = await remote()
-      await a.network(r, id, target, id === 'push' && !state.upstream ? ['-u'] : [])
+      await a.network(r, id, target, id === 'push' && !state.upstream ? ['-u'] : [], false, feedback)
       break
     }
     case 'force': {

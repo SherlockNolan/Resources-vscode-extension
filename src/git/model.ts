@@ -2,6 +2,7 @@ import { tr } from '../i18n'
 import type { Location } from '../types'
 export type Area = 'changes' | 'index' | 'conflicts' | 'history'
 export type DetailsPosition = 'bottom' | 'right'
+export type CommandProgress = 'In Queue' | 'Waiting for authorization' | 'Running' | 'Finished'
 export interface CommitDetail {
   hash: string
   parents: string[]

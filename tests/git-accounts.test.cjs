@@ -25,6 +25,14 @@ function fixture() {
     prompts = [],
     sessions = []
   const vscode = {
+    CancellationTokenSource: class {
+      controller = new AbortController()
+      token = {
+        onCancellationRequested: (fn) => this.controller.signal.addEventListener('abort', fn, { once: true }),
+      }
+      cancel() { this.controller.abort() }
+      dispose() {}
+    },
     authentication: {
       getAccounts: async () => [{ id: '42', label: 'alice' }],
       getSession: async (provider, scopes, options) => {
@@ -72,8 +80,9 @@ function fixture() {
     url: origin,
     state: { branch: 'main', upstream: 'origin/main' },
     async run(argv, options) {
+      options.signal?.throwIfAborted()
       if (argv[0] === 'remote') return this.url
-      return options.login(new AbortController().signal)
+      return options.login(options.signal ?? new AbortController().signal)
     },
   }
   return { state, choices, prompts, sessions, accounts, repo, vscode }
@@ -96,6 +105,25 @@ test('Push filters by URL, one-shot approval stays private, GitHub tokens stay o
     ['agent', 'add'],
   ])
   assert.equal(sessions.length, 1)
+})
+
+test('Canceling a push closes the account picker and leaves credentials unused', async () => {
+  const { accounts, repo, vscode, sessions, prompts } = fixture()
+  const controller = new AbortController()
+  let opened
+  const pickerOpen = new Promise((resolve) => { opened = resolve })
+  vscode.window.showQuickPick = (_items, _options, token) =>
+    new Promise((resolve) => {
+      token.onCancellationRequested(() => resolve(undefined))
+      opened()
+    })
+  const push = accounts.network(repo, 'push', 'origin', [], false, { signal: controller.signal })
+  await pickerOpen
+  controller.abort()
+  await assert.rejects(push)
+  assert.deepEqual(sessions, [])
+  assert.deepEqual(prompts, [])
+  assert.deepEqual(accounts.bindings, [])
 })
 
 test('Priority sorts compatible accounts. Named GCM grants stay separate from read access and pinned after reorder', async () => {

@@ -507,6 +507,74 @@ async function checkMenus(page, ui, snap) {
   await menu.waitFor({ state: 'hidden' })
   await style.evaluate((el) => el.remove())
 }
+async function checkToolbarMotion(page, ui, send) {
+  const button = (id) => page.locator('.gtop [data-command="' + id + '"]')
+  const animations = (el) =>
+    el.evaluate((node) => node.getAnimations({ subtree: true }).map((a) => ({
+      name: a.animationName,
+      loops: a.effect.getTiming().iterations,
+    })))
+  const click = async (id) => {
+    await button(id).click()
+    await page.locator('.gtop [data-command="' + id + '"][aria-busy="true"]').waitFor()
+    return page.evaluate((id) => {
+      const call = window.calls.filter((m) => id === 'refresh' ? m.type === 'refresh' : m.id === id).at(-1)
+      return call.request
+    }, id)
+  }
+  for (const id of ['fetch', 'pull', 'push', 'stash', 'refresh']) {
+    const el = button(id)
+    await el.hover()
+    if (id === 'refresh') assert.deepEqual(await animations(el), [])
+    else {
+      const preview = await animations(el)
+      assert.equal(preview.length, 1, id)
+      assert.equal(preview[0].loops, 1, id)
+    }
+    const request = await click(id)
+    assert.ok(Number.isSafeInteger(request))
+    const progress = (phase, token = request) => send({ type: 'commandProgress', request: token, phase })
+    if (id !== 'refresh') {
+      await progress('In Queue')
+      await page.locator('[data-command="' + id + '"][data-progress="In Queue"]').waitFor()
+      assert.equal(await el.getAttribute('aria-description'), ui('In Queue', '排队中'))
+      await progress('Waiting for authorization')
+      await page.locator('[data-command="' + id + '"][data-progress="Waiting for authorization"]').waitFor()
+      assert.deepEqual(await animations(el), [])
+    }
+    await progress('Running', -1)
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    assert.deepEqual(await animations(el), [], 'Unrelated requests leave this button still')
+    await progress('Running')
+    await page.locator('[data-command="' + id + '"][data-progress="Running"]').waitFor()
+    assert.equal((await animations(el))[0].loops, Infinity, id)
+    assert.equal(await page.locator('.gtop [aria-busy="true"]').count(), 1)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    assert.deepEqual(await animations(el), [])
+    assert.equal(await el.getAttribute('aria-description'), ui('Running', '运行中'))
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.evaluate(() => document.body.classList.add('vscode-reduce-motion'))
+    assert.deepEqual(await animations(el), [])
+    await page.evaluate(() => document.body.classList.remove('vscode-reduce-motion'))
+    if (id === 'push') {
+      assert.equal(await el.getAttribute('aria-label'), ui('Stop Push', '停止推送'))
+      await el.click()
+      await page.locator('[data-command="push"][data-progress="Stopping…"]').waitFor()
+      assert.equal(await el.getAttribute('aria-disabled'), 'true')
+      assert.deepEqual(await animations(el), [])
+      assert.deepEqual(
+        await page.evaluate(() => window.calls.filter((m) => m.type === 'cancelPush').at(-1)),
+        { type: 'cancelPush', request },
+      )
+      assert.equal(await page.evaluate(() => window.calls.filter((m) => m.id === 'push').length), 1)
+      await progress('Running')
+      assert.equal(await el.getAttribute('data-progress'), 'Stopping…')
+    }
+    await progress('Finished')
+    await page.locator('[data-command="' + id + '"][aria-busy="false"]').waitFor()
+    assert.deepEqual(await animations(el), [], id)
+  }
+}
 async function checkInspector(page, ui, snap) {
   const tab = (i) => page.locator('.gdetailTabs button').nth(i).click()
   const row = (n) => page.locator('.gcommitRow').nth(n)
@@ -541,7 +609,10 @@ async function checkInspector(page, ui, snap) {
     const top = (await list.boundingBox()).y
     const actions = await changed.locator('.gfileActions').boundingBox()
     assert.ok(Math.abs(top - actions.y - actions.height) < 1, JSON.stringify({ top, actions }))
-    assert.equal((await cap.boundingBox()).y, actions.y)
+    const files = await cap.boundingBox()
+    assert.equal(files.y, actions.y)
+    assert.ok(Math.abs(actions.x - files.x - files.width - 1) < 0.1, 'File and diff headers meet the sash')
+    assert.equal(await list.evaluate((el) => getComputedStyle(el, '::-webkit-scrollbar').width), '6px')
     return top
   }
   const firstTop = await checkFileHeader()
@@ -878,7 +949,7 @@ async function checkWorktrees(page, ui, send, snap) {
     window.overview.unmerged = []
   })
   await send({ type: 'refreshWorktrees' })
-  await row.waitFor({ state: 'detached' })
+  await page.locator('.gcommitRow').first().waitFor({ state: 'detached' })
   assert.deepEqual(await latest('history'), before)
   assert.equal(await page.locator('.gcommitRow').count(), 0)
   await page.locator('.gnav > button').click()
@@ -1261,11 +1332,13 @@ async function main() {
           await send({ type: 'state', state })
           await page.setViewportSize({ width: 1290, height: 790 })
           const split = await page.locator('.gdivider').first().boundingBox()
+          assert.equal(split.width, 1, 'The navigation sash leaves only the divider line')
+          // The pointer can still grab the sash from either adjacent pane.
           await page.mouse.move(split.x + 2, split.y + 42)
           await page.mouse.down()
           await page.mouse.move(split.x + 55, split.y + 40)
           await page.mouse.up()
-          assert.ok(await page.evaluate(() => window.saved.layout.navigation > 0.2))
+          assert.ok(await page.evaluate(() => window.saved.layout.navigation > 0.25))
           await checkSnap(page, 'navigation')
           await checkSnap(page, 'timeline')
           await viewer.waitFor()
@@ -1288,6 +1361,7 @@ async function main() {
           await page.locator('.gbaseActive').click()
           await checkInspector(page, ui, snap)
           await checkWorktrees(page, ui, send, snap)
+          await checkToolbarMotion(page, ui, send)
           await page.getByText(ui('Working Tree Changes', '工作区更改')).click()
           await file('config.yaml').click()
           assert.equal((await requests()).at(-1).change.area, 'index')

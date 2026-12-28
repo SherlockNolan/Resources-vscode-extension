@@ -38,6 +38,7 @@ import {
   type TreeFilter,
 } from './refs'
 import { useWorktrees, WorktreeChanges } from './worktrees'
+import { ToolbarAction } from './toolbar'
 import { atPointer, Menu, MenuItem, MoreMenu, type MenuTarget } from '../menu'
 const actions: Record<string, string[][]> = {
   branch: [
@@ -705,14 +706,8 @@ function RepositoryView() {
           {icon('chevron-down')}
         </button>
         <span className="toolSeparator" aria-hidden="true" />
-        {['Fetch', 'Pull', 'Push', 'Stash'].map((s, i) => (
-          <Button
-            name={['cloud-download', 'arrow-down', 'arrow-up', 'archive'][i]}
-            key={s}
-            title={tr(s)}
-            label={tr(s)}
-            click={() => act(s.toLowerCase())}
-          />
+        {(['fetch', 'pull', 'push', 'stash'] as const).map((id) => (
+          <ToolbarAction key={id} id={id} />
         ))}
         <span className="grow" />
         <Button
@@ -735,7 +730,7 @@ function RepositoryView() {
           <Button name="search" title={tr('Search')} click={submitSearch} />
         </div>
         <span className="toolSeparator" aria-hidden="true" />
-        <Button name="refresh" title={tr('Refresh')} click={() => send('refresh')} />
+        <ToolbarAction id="refresh" />
         <Button name="terminal" title={tr('Open Terminal')} click={() => act('terminal')} />
         <Button name="pulse" title={tr('Git Activity')} click={() => act('activities')} />
         <MoreMenu title={tr('More Git Actions')} className="gposition">
