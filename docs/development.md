@@ -66,7 +66,7 @@ Install the VSIX in an isolated VS Code profile and verify the affected views be
 
 ## GitHub Releases
 
-**Test without publishing.** In GitHub, open **Actions → Release → Run workflow**. Select the branch and download the **resources-vsix** artifact after the run succeeds. A manual run builds and verifies the package only. It never creates a tag or a release.
+**Preview a release.** In GitHub, open **Actions → Release → Run workflow**. Select the branch and download the **resources-vsix** artifact after the run succeeds. The artifact includes the verified VSIX, its checksum, and the generated `notes.md`.
 
 **Publish a stable version.** Set the same new `X.Y.Z` in `package.json` and `remote-helper/package.json`. Move the release notes from **Unreleased** to a new `## X.Y.Z` heading in `CHANGELOG.md` and update the README badge. Commit and merge the release changes. From a clean, up-to-date `main`, check the target commit and push just its new tag.
 
@@ -77,7 +77,9 @@ git tag -a "v$version" -m "Resources $version"
 git push origin "refs/tags/v$version"
 ```
 
-The tag push starts the Windows build, checks the manifests and release notes, runs the tests, and verifies a fresh VSIX installation. Only the publish job can write repository contents. It creates a GitHub Release with the matching changelog section, the main VSIX, and `SHA256SUMS`. An existing release is never overwritten. After a transient failure, rerun the failed jobs for the original tag.
+The tag push starts the Windows build, checks the manifests, runs the tests, and verifies a fresh VSIX installation. The workflow generates release notes from the previous published stable version in the tagged commit's history through the new version. It includes the corresponding `CHANGELOG.md` sections, commit links for the same range, and a link to the full comparison. A release can still describe its changes from Git history when a version-specific changelog section is absent.
+
+The publish job creates the GitHub Release with those notes, the main VSIX, and `SHA256SUMS`. After a transient failure, rerun the failed jobs for the original tag.
 
 For a local packaging check on Windows, run `./scripts/verify-release.ps1` in PowerShell 7 after `pnpm run package`. It writes the verified main package and checksum to `.test-output/release/`.
 

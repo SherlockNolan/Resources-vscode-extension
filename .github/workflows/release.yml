@@ -19,8 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Check version and release notes
+      - name: Check release version
         run: |
           $manifest = Get-Content -Raw package.json | ConvertFrom-Json
           $helper = Get-Content -Raw remote-helper/package.json | ConvertFrom-Json
@@ -31,15 +32,16 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -cne "refs/tags/v$version") {
             throw "Expected tag v$version, got $env:GITHUB_REF"
           }
-          $sections = (Get-Content -Raw CHANGELOG.md) -split '(?m)^## '
-          $notes = @($sections | Where-Object { $_.StartsWith("$version`n") -or $_.StartsWith("$version`r`n") })
-          if ($notes.Count -ne 1 -or !$notes[0].Substring($version.Length).Trim()) {
-            throw "Missing or ambiguous CHANGELOG.md entry for $version"
-          }
-          $notes[0].Substring($version.Length).Trim() | Set-Content "$env:RUNNER_TEMP/notes.md" -Encoding utf8NoBOM
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - name: Generate release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $publishedTags = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/release-notes.mjs "$env:RUNNER_TEMP/notes.md" @publishedTags
       - name: Install build tools
         run: |
           npm install --global pnpm@11.12.0
