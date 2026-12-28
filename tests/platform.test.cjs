@@ -16,6 +16,20 @@ const fs = require('node:fs/promises')
 const { existsSync } = require('node:fs')
 const { spawn } = require('node:child_process')
 
+test('changing monitor history trims one session without restoring expired samples', () => {
+  const first = new Session('history-a', '')
+  const second = new Session('history-b', '')
+  const now = Date.now()
+  const points = [12, 4, 1, 0].map((minutes) => ({ t: now - minutes * 60000, values: { cpu: 20 } }))
+  first.points = [...points]
+  second.points = [...points]
+  first.setHistoryMinutes(2)
+  assert.deepEqual(first.points, points.slice(2))
+  assert.deepEqual(second.points, points)
+  first.setHistoryMinutes(30)
+  assert.deepEqual(first.points, points.slice(2))
+})
+
 test('Windows detection only accepts Windows OS expansion, no shell side effects', () => {
   assert.equal(isWindowsReply('%OS% :OS'), false)
   assert.equal(isWindowsReply('%OS%\r\nWindows_NT\r\n'), true)

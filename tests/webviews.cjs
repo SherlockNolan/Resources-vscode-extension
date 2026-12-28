@@ -310,6 +310,15 @@ async function test() {
         const toggleNav = page.getByTitle(label('Toggle File Navigation', '切换文件导航栏'))
         await toggleNav.click()
         assert.equal(await nav.count(), 0)
+        const location = page.getByRole('combobox', { name: label('Location', '位置'), exact: true })
+        await location.selectOption({ label: 'D:\\' })
+        await page.waitForFunction(() =>
+          window.calls.some((m) => m.type === 'go' && m.folder.host === '' && m.folder.path === 'D:\\'),
+        )
+        await send({ type: 'fileRoots', roots: [{ host: '', path: 'F:\\' }] })
+        await location.locator('option', { hasText: 'F:\\' }).waitFor({ state: 'attached' })
+        assert.equal(await location.locator('option', { hasText: 'D:\\' }).count(), 0)
+        await send({ type: 'fileRoots', roots: body.roots })
         await toggleNav.click()
         await selected.waitFor()
         const root = page.getByRole('button', { name: '/', exact: true })
@@ -506,9 +515,48 @@ async function test() {
         )
         await page.keyboard.press('Escape')
         await input.waitFor({ state: 'detached' })
-        await send({ type: 'files', reason: 'push', page: { ...body, folder: { host: '', path: 'D:\\' } } })
-        await page.locator('.address').getByText('D:\\', { exact: true }).waitFor()
+        const windowsFolder = { host: '', path: 'D:\\Code\\Games' }
+        await send({ type: 'files', reason: 'push', page: { ...body, folder: windowsFolder } })
+        const address = page.locator('.address')
+        await address.getByRole('button', { name: 'Games', exact: true }).waitFor()
+        const breadcrumbInset = await address.evaluate((field) => {
+          const bounds = field.getBoundingClientRect()
+          const middle = bounds.top + bounds.height / 2
+          for (const child of field.children) {
+            const row = child.getBoundingClientRect()
+            if (Math.abs(row.top + row.height / 2 - middle) > 0.5)
+              throw new Error('Breadcrumb and separator are not vertically aligned')
+          }
+          const label = document.createRange()
+          label.selectNodeContents(field.querySelector('button'))
+          return label.getBoundingClientRect().left - bounds.left
+        })
+        await address.evaluate((field) => field.style.setProperty('--vscode-input-border', '#6c6c6c'))
         await page.getByTitle(label('Edit Path (Ctrl+L)', '编辑路径 (Ctrl+L)')).click()
+        await input.waitFor()
+        const checkPathJoin = () =>
+          address.evaluate((field, breadcrumbInset) => {
+            const check = (offset, message) => {
+              if (Math.abs(offset) > 0.5) throw new Error(message + ': ' + offset)
+            }
+            const bounds = field.getBoundingClientRect()
+            const menu = field.querySelector('.suggestions').getBoundingClientRect()
+            const input = field.querySelector('input')
+            const edit = input.getBoundingClientRect()
+            const style = getComputedStyle(input)
+            check(menu.top - bounds.bottom, 'Gap between address and suggestions')
+            check(menu.left - bounds.left, 'Suggestions left edge')
+            check(menu.right - bounds.right, 'Suggestions right edge')
+            check(edit.left - bounds.left + parseFloat(style.paddingLeft) - breadcrumbInset, 'Path text inset')
+            check(edit.top + edit.height / 2 - bounds.top - bounds.height / 2, 'Path input vertical alignment')
+            if (style.borderLeftWidth !== '0px' || style.outlineStyle !== 'none')
+              throw new Error('Path input has a second border or focus outline')
+          }, breadcrumbInset)
+        await checkPathJoin()
+        const wide = page.viewportSize()
+        await page.setViewportSize({ ...wide, width: 480 })
+        await checkPathJoin()
+        await page.setViewportSize(wide)
         await input.fill('D:\\Co')
         const windows = await nextRequest('D:\\Co')
         await send({
@@ -521,6 +569,19 @@ async function test() {
         await page.keyboard.press('Tab')
         await nextRequest('D:\\Code\\')
         assert.equal(await input.inputValue(), 'D:\\Code\\')
+        const share = { host: '', path: '\\\\nas\\share\\' }
+        const subfolder = { ...share, path: share.path + 'folder' }
+        await send({ type: 'files', reason: 'push', page: { ...body, folder: subfolder } })
+        const shareCrumb = page.locator('.address').getByRole('button', { name: share.path, exact: true })
+        await shareCrumb.click()
+        await page.waitForFunction((share) =>
+          window.calls.some((m) => m.type === 'go' && m.folder.host === share.host && m.folder.path === share.path),
+          share,
+        )
+        await send({ type: 'files', reason: 'push', page: { ...body, folder: share } })
+        const up = page.getByTitle(label('Up One Level (Alt+↑)', '上一级 (Alt+↑)'))
+        await page.waitForFunction(() => document.querySelector('.nav button:nth-child(3)').disabled)
+        assert.ok(await up.isDisabled())
         assert.equal(await page.evaluate(() => window.calls.filter((m) => m.type === 'connect').length), 0)
       } else {
         await send({ type: 'monitor', page: { host: '', hosts } })
@@ -615,7 +676,8 @@ async function test() {
           hosts,
           points,
           model: { performance, processes },
-          interval: 1,
+          refreshSeconds: 7,
+          historyMinutes: 5,
           details: { cpuLimit: 120, cpuUsed: 42, memoryLimit: 900 * 1024 ** 3, memoryUsed: 270 * 1024 ** 3 },
         }
         const frame = () => send({ type: 'monitor', page: sample })
@@ -625,6 +687,23 @@ async function test() {
         assert.equal(await tunnels.innerText(), '2')
         assert.equal(await page.evaluate(() => window.calls.find((m) => m.type === 'forward').host), 'demo-1')
         await page.getByText(label('Storage', '存储空间'), { exact: true }).waitFor()
+        const refresh = page.getByRole('combobox', { name: label('Refresh Interval', '刷新间隔') })
+        assert.equal(await refresh.inputValue(), '7')
+        await refresh.selectOption('30')
+        await page.waitForFunction(() =>
+          window.calls.some((m) => m.type === 'refreshInterval' && m.seconds === 30),
+        )
+        await send({ type: 'monitor', page: { ...sample, refreshSeconds: 30 } })
+        await page.waitForFunction(() => document.querySelector('.monitorTools select').value === '30')
+        await page.getByRole('button', { name: label('Monitor Settings', '监控设置'), exact: true }).click()
+        await page.waitForFunction(() => window.calls.some((m) => m.type === 'monitorSettings'))
+        const trend = page.locator('.cpuCard .cardGraph path').first()
+        assert.match(await trend.getAttribute('d'), /^M240\.00 /)
+        const slowPoints = [points[0], points[30], points[60]].map((point) => ({ ...point, interval: 30 }))
+        await send({ type: 'monitor', page: { ...sample, points: slowPoints, historyMinutes: 1 } })
+        await trend.and(page.locator('[d^="M0.00 "]')).waitFor()
+        assert.equal((await trend.getAttribute('d')).match(/M/g).length, 1)
+        await send({ type: 'monitor', page: sample })
         assert.equal(await page.locator('.sections button').count(), 2)
         assert.equal(await page.locator('.sections button').filter({ hasText: 'GPU' }).count(), 0)
         assert.equal(await page.locator('.proc').count(), 0)
@@ -810,7 +889,7 @@ async function test() {
         const localPage = {
           host: '',
           hosts: [{ ...local, status: 'Connected', monitoring: true }, ...hosts],
-          interval: 1,
+          refreshSeconds: 1,
           points,
           model: {
             performance: {

@@ -1,11 +1,11 @@
 import * as v from 'vscode'
-import { homedir } from 'node:os'
 import { tr } from '../i18n'
 import { Connections, safely } from '../core/connections'
 import { Tree, TaskTree, type Item } from './tree'
 import { closestRoot, locationId, type FileOrder, type ProjectOrder, type Profiles } from './profiles'
 import { RemoteFiles } from './provider'
-import { basename, parent, paths, Storage } from './storage'
+import { basename, parent, Storage } from './storage'
+import { pickWorkspaceFolders } from './folderPicker'
 import { Transfers } from './transfers'
 import type { Location } from '../types'
 
@@ -27,6 +27,7 @@ export class FilesSidebar {
   private revealing = 0
   private timer?: NodeJS.Timeout
   private serial = 0
+  private pickingProject = false
   private get profiles() {
     return this.tree.profiles
   }
@@ -295,18 +296,10 @@ export class FilesSidebar {
     return this.add(folders)
   }
   private async pickProject() {
+    if (this.pickingProject) return
     const active = this.active()
     const here = active && (active.file ? parent(active.loc) : active.loc)
-    const choices: (v.QuickPickItem & { loc?: Location; host?: string })[] = [
-      { label: '$(folder-opened) ' + tr('Browse Local Folders…'), host: '' },
-      ...this.sessions.online().map((s) => ({
-        label: '$(remote) ' + s.host,
-        description: tr('Enter remote folder path'),
-        host: s.host,
-      })),
-    ]
-    const known = new Set<string>()
-    for (const loc of [
+    const shortcuts = [
       ...(here ? [here] : []),
       ...(v.workspace.workspaceFolders || []).flatMap((w) => {
         const l = this.resource(w.uri)?.loc
@@ -314,39 +307,22 @@ export class FilesSidebar {
       }),
       ...this.tree.pins,
       ...this.profiles.recent,
-    ]) {
-      const key = locationId(loc)
-      if (known.has(key)) continue
-      known.add(key)
-      choices.push({ label: basename(loc), description: (loc.host || tr('Local')) + ' · ' + loc.path, loc })
-    }
-    const choice = await v.window.showQuickPick(choices, {
-      title: tr('Add Folder to {0}', this.profiles.title()),
-      matchOnDescription: true,
-    })
-    if (!choice) return
-    if (choice.loc) return this.add([choice.loc])
-    if (!choice.host) {
-      const dirs = await v.window.showOpenDialog({
-        canSelectMany: true,
-        canSelectFiles: false,
-        canSelectFolders: true,
-        defaultUri: v.Uri.file(homedir()),
-      })
-      return this.add(
-        (dirs || []).filter((u) => u.scheme === 'file').map((u) => ({ host: '', path: u.fsPath })),
+      ...this.tree.projectRoots(),
+    ]
+    this.pickingProject = true
+    try {
+      const folders = await pickWorkspaceFolders(
+        this.sessions,
+        this.storage,
+        tr('Add Folder to {0}', this.profiles.title()),
+        shortcuts,
+        config().get<boolean>('useSystemFolderPicker', false),
+        here,
       )
+      await this.add(folders)
+    } finally {
+      this.pickingProject = false
     }
-    const host = choice.host
-    const path = await v.window.showInputBox({
-      title: tr('Enter an absolute directory path on {0}', host),
-      value: this.profiles.last(host)?.path || this.sessions.get(host).home,
-    })
-    if (!path) return
-    const loc = { host, path }
-    if (!paths(loc).isAbsolute(path) || !(await this.storage.stat(loc, true)).directory)
-      throw Error(tr('Select a valid directory'))
-    return this.add([loc])
   }
   private async chooseProfile() {
     const active = this.profiles.opened

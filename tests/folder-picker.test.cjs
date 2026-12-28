@@ -1,0 +1,229 @@
+const assert = require('node:assert/strict')
+const { EventEmitter } = require('node:events')
+const { homedir } = require('node:os')
+const path = require('node:path')
+const { test } = require('node:test')
+const { buildSync } = require('esbuild')
+const fs = require('node:fs')
+
+const local = (path) => ({ host: '', path })
+const drives = process.platform === 'win32' ? ['C:\\', 'D:\\'] : ['/', '/mnt/second']
+const fixtures = path.resolve('.test-output')
+fs.mkdirSync(fixtures, { recursive: true })
+for (const name of ['ssh/dispatcher.sh', 'collectors/process-snapshot.sh'])
+  fs.copyFileSync(path.join('src/monitor', name), path.join(fixtures, path.basename(name)))
+const bundle = buildSync({
+  entryPoints: ['src/files/folderPicker.ts'],
+  platform: 'node',
+  bundle: true,
+  external: ['vscode'],
+  define: { __dirname: JSON.stringify(fixtures) },
+  write: false,
+}).outputFiles[0].text
+
+async function setup({ system = false, initial } = {}) {
+  const events = new EventEmitter()
+  const connections = []
+  const reads = []
+  const all = new Map()
+  const commands = new Map()
+  const contexts = []
+  const dialogs = []
+  const subscribe = (name) => (listener) => {
+    events.on(name, listener)
+    return { dispose: () => events.removeListener(name, listener) }
+  }
+  let selectedItems = []
+  let items = []
+  const picker = {
+    value: '',
+    activeItems: [],
+    get selectedItems() {
+      return selectedItems
+    },
+    set selectedItems(items) {
+      selectedItems = items
+      if (this.canSelectMany) events.emit('selection', items)
+    },
+    get items() {
+      return items
+    },
+    set items(value) {
+      items = value
+      if (this.canSelectMany && selectedItems.length) {
+        selectedItems = []
+        events.emit('selection', selectedItems)
+      }
+    },
+    onDidTriggerButton: subscribe('button'),
+    onDidTriggerItemButton: subscribe('itemButton'),
+    onDidAccept: subscribe('accept'),
+    onDidChangeValue: subscribe('value'),
+    onDidChangeSelection: subscribe('selection'),
+    onDidHide: subscribe('hide'),
+    show() {
+      events.emit('show')
+    },
+    hide() {
+      events.emit('hide')
+    },
+    dispose() {},
+  }
+  if (initial?.host) all.set(initial.host, { online: true, home: '/home/user' })
+  const sessions = {
+    all,
+    list: () =>
+      ['gpu', 'lab'].map((host) => ({ host, status: all.has(host) ? 'Connected' : 'Not Connected' })),
+    get: (host) => all.get(host),
+    async connect(host) {
+      connections.push(host)
+      const session = { online: true, home: '/home/user' }
+      all.set(host, session)
+      return session
+    },
+  }
+  const storage = {
+    get: sessions.get,
+    roots: async () => [homedir(), ...drives].map(local),
+    async *directory(folder) {
+      reads.push(folder)
+      const system = folder.host ? path.posix : path
+      yield [
+        { ...folder, path: system.join(folder.path, 'project'), name: 'project', directory: true },
+        { ...folder, path: system.join(folder.path, 'project.txt'), name: 'project.txt', directory: false },
+        { ...folder, path: system.join(folder.path, 'data'), name: 'data', directory: true },
+      ]
+    },
+    async stat() {
+      return { directory: true }
+    },
+  }
+  const vscode = {
+    window: {
+      createQuickPick: () => picker,
+      showWarningMessage: assert.fail,
+      async showOpenDialog(options) {
+        dialogs.push(options)
+        return [{ scheme: 'file', fsPath: homedir() }]
+      },
+    },
+    commands: {
+      async executeCommand(_id, name, value) {
+        contexts.push([name, value])
+      },
+      registerCommand(name, callback) {
+        commands.set(name, callback)
+        return { dispose: () => commands.delete(name) }
+      },
+    },
+    QuickPickItemKind: { Separator: -1 },
+    ThemeIcon: class {},
+    Uri: { file: (fsPath) => ({ scheme: 'file', fsPath }) },
+  }
+  const mod = { exports: {} }
+  new Function('require', 'module', 'exports', bundle)(
+    (id) => (id === 'vscode' ? vscode : require(id)),
+    mod,
+    mod.exports,
+  )
+  const shown = new Promise((resolve) => events.once('show', resolve))
+  const result = mod.exports.pickWorkspaceFolders(sessions, storage, 'Add Folder', [], system, initial)
+  await shown
+  const waitFor = async (predicate) => {
+    for (let i = 0; i < 150; i++) {
+      if (predicate()) return
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    assert.fail('Picker state did not update: ' + picker.items.map((item) => item.label).join(', '))
+  }
+  const type = (value) => {
+    picker.value = value
+    events.emit('value', value)
+  }
+  const select = async (predicate) => {
+    await waitFor(() => picker.items.some(predicate))
+    picker.selectedItems = [picker.items.find(predicate)]
+    events.emit('accept')
+    picker.selectedItems = []
+  }
+  const key = (id) => commands.get('personalResources.' + id)()
+  const check = (predicate) => {
+    const item = picker.items.find(predicate)
+    assert.ok(item)
+    picker.selectedItems = [...picker.selectedItems, item]
+  }
+  const finish = () => events.emit('accept')
+  return { picker, result, waitFor, type, select, finish, key, check, connections, contexts, dialogs, reads }
+}
+
+test('Tab and Enter browse, and Space only toggles a folder explicitly focused by arrow keys', async () => {
+  const ui = await setup()
+  await ui.waitFor(() => drives.every((drive) => ui.picker.items.some((item) => item.folder?.path === drive)))
+  assert.deepEqual(ui.reads, [])
+  const prefix = path.join(drives[0], 'pro')
+  ui.type(prefix)
+  ui.key('completeFolderPath')
+  await ui.waitFor(() => ui.picker.value === path.join(drives[0], 'project') + path.sep)
+  await ui.waitFor(() => !ui.picker.busy)
+  assert.equal(ui.picker.canSelectMany, true)
+  assert.deepEqual(ui.picker.activeItems, [])
+  ui.key('toggleFolderSelection')
+  assert.deepEqual(ui.picker.selectedItems, [])
+  assert.ok(!ui.picker.items.some((item) => item.label.includes('project.txt')))
+  ui.key('nextFolderCandidate')
+  ui.key('toggleFolderSelection')
+  assert.equal(ui.picker.selectedItems.length, 1)
+  ui.key('nextFolderCandidate')
+  ui.key('enterFolderCandidate')
+  await ui.waitFor(() => ui.picker.value === path.join(drives[0], 'project', 'data') + path.sep)
+  await ui.waitFor(() => !ui.picker.busy)
+  assert.equal(ui.picker.selectedItems.length, 1)
+  ui.type('')
+  assert.ok(ui.picker.items.some((item) => item.folder?.path === drives[1]))
+  assert.ok(ui.picker.items.some((item) => item.label === 'Selected Folders'))
+  ui.type(drives[1] + (drives[1].endsWith(path.sep) ? '' : path.sep))
+  await ui.waitFor(() => !ui.picker.busy)
+  ui.check((item) => item.action === 'folder' && item.folder.path === drives[1])
+  assert.equal(ui.picker.selectedItems.length, 2)
+  ui.finish()
+  assert.deepEqual(await ui.result, [local(path.join(drives[0], 'project')), local(drives[1])])
+  assert.deepEqual(ui.connections, [])
+  assert.deepEqual(
+    ui.contexts.filter(([key]) => key === 'personalResources.addFolderPicker').map(([, value]) => value),
+    [true, false],
+  )
+})
+
+test('remote paths use the chosen host and only explicit connection confirmation runs SSH', async () => {
+  const ui = await setup()
+  await ui.select((item) => item.action === 'host' && item.host === 'gpu')
+  assert.deepEqual(ui.connections, [])
+  await ui.select((item) => item.action === 'locations')
+  await ui.select((item) => item.action === 'host' && item.host === 'gpu')
+  await ui.select((item) => item.action === 'connect' && item.host === 'gpu')
+  await ui.waitFor(() => ui.picker.value === '/home/user/')
+  ui.type('/data/')
+  await ui.waitFor(() => !ui.picker.busy)
+  ui.key('nextFolderCandidate')
+  ui.key('toggleFolderSelection')
+  const expected = [{ host: 'gpu', path: '/data' }]
+  if (process.platform === 'win32') {
+    ui.type(drives[1])
+    await ui.waitFor(() => !ui.picker.busy)
+    ui.key('nextFolderCandidate')
+    ui.key('toggleFolderSelection')
+    expected.push(local(drives[1]))
+  }
+  ui.key('finishFolderSelection')
+  assert.deepEqual(await ui.result, expected)
+  assert.deepEqual(ui.connections, ['gpu'])
+})
+
+test('the optional system dialog contributes to the same selection', async () => {
+  const ui = await setup({ system: true })
+  await ui.select((item) => item.action === 'system')
+  await ui.select((item) => item.action === 'finish' && item.label.endsWith('(1)'))
+  assert.deepEqual(await ui.result, [local(homedir())])
+  assert.equal(ui.dialogs[0].canSelectFolders, true)
+  assert.equal(ui.dialogs[0].canSelectMany, true)
+})

@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { WindowsCollector, type Approve } from './windows'
 import { windowsModel } from './windowsModel'
+import { monitorSettings } from '../monitorSettings'
 const { CommandRunner } = require('../monitor/core/command-runner')
 import type { Details, HostInfo, Model, Point } from '../types'
 const { SshTransport } = require('../monitor/ssh/ssh-transport')
@@ -172,6 +173,7 @@ export class Session extends EventEmitter {
   model?: Model
   warnings: string[] = []
   points: Point[] = []
+  private historyMinutes: number = monitorSettings['monitor.historyMinutes'].default
   private lastCpu?: { t: number; v: number }
   private capabilities?: Promise<void>
   private fetching = false
@@ -409,9 +411,20 @@ export class Session extends EventEmitter {
       values['vram' + card.idx] = card.memPct
     }
     const t = Date.now()
-    this.points.push({ t, values })
-    while (this.points[0]?.t < t - 1800000) this.points.shift()
+    this.points.push({ t, interval: this.interval, values })
+    this.trimHistory(t)
     this.emit('sample')
+  }
+  setHistoryMinutes(minutes: number) {
+    if (minutes === this.historyMinutes) return
+    this.historyMinutes = minutes
+    this.trimHistory(Date.now())
+  }
+  private trimHistory(now: number) {
+    const cutoff = now - this.historyMinutes * 60000
+    let expired = 0
+    while (expired < this.points.length && this.points[expired].t < cutoff) expired++
+    if (expired) this.points.splice(0, expired)
   }
   startMonitor(interval: number) {
     if (!this.online) throw new Error(tr('Connect to the server first'))

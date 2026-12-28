@@ -77,7 +77,13 @@ const kind = (item: Entry) =>
 function crumbs(folder: Location) {
   const sep = folder.host || folder.path.startsWith('/') ? '/' : '\\'
   const parts = folder.path.split(sep).filter(Boolean)
-  const base = sep === '/' ? '/' : (parts.shift() || '') + '\\'
+  const unc = sep === '\\' && folder.path.startsWith('\\\\')
+  const base =
+    sep === '/'
+      ? '/'
+      : unc
+        ? '\\\\' + parts.splice(0, 2).join('\\') + '\\'
+        : (parts.shift() || '') + '\\'
   const list = [{ label: base, path: base }]
   for (const part of parts) {
     const prev = list[list.length - 1].path
@@ -103,6 +109,7 @@ function invalidPattern(text: string, regex: boolean) {
 const headings: Record<Sort, string> = { name: 'Name', mtime: 'Date Modified', type: 'Type', size: 'Size' }
 export function Browser() {
   const [page, setPage] = useState<FilePage>()
+  const [localRoots, setLocalRoots] = useState<Location[]>([])
   const [quick, setQuick] = useState<QuickAccess>()
   const [navigation, setNavigation] = useState<{ rows: FolderRow[]; reveal: number }>({ rows: [], reveal: 0 })
   const [navWidth, setNavWidth] = useState<number>(saved.navWidth || 226)
@@ -193,6 +200,9 @@ export function Browser() {
       case 'hosts':
         setHosts(m.hosts)
         break
+      case 'fileRoots':
+        setLocalRoots(m.roots)
+        break
       case 'offline':
         setOffline(m.folder)
         setBusy(false)
@@ -219,6 +229,7 @@ export function Browser() {
         setOffline(undefined)
         setHosts(next.hosts)
         setPage(next)
+        setLocalRoots(next.roots)
         setBusy(next.directory?.loading ?? false)
         setError(next.directory?.error || '')
         setEditing(false)
@@ -366,13 +377,21 @@ export function Browser() {
       />
     )
   }
+  const localDrives = localRoots.filter((root) => !root.host && /^[a-z]:[\\/]$/i.test(root.path))
+  const driveValue = (loc: Location) => 'drive:' + loc.path
   const hostMenu = (
     <select
       className="host"
       aria-label={tr('Location')}
-      value={folder?.host || ''}
+      value={'host:' + (folder?.host || '')}
       onChange={(e) => {
-        const selected = hosts.find((h) => h.host === e.target.value)
+        const value = e.target.value
+        const drive = localDrives.find((loc) => driveValue(loc) === value)
+        if (drive) {
+          go(drive)
+          return
+        }
+        const selected = hosts.find((h) => 'host:' + h.host === value)
         if (!selected) {
           send('switchHost', { host: '' })
           return
@@ -381,9 +400,18 @@ export function Browser() {
         else send('connect', { host: selected.host })
       }}
     >
-      <option value="">{tr('Local')}</option>
+      <option value="host:">{tr('Local')}</option>
+      {localDrives.length > 0 && (
+        <optgroup label={tr('Local Drives')}>
+          {localDrives.map((drive) => (
+            <option key={drive.path} value={driveValue(drive)}>
+              {drive.path}
+            </option>
+          ))}
+        </optgroup>
+      )}
       {hosts.map((h) => (
-        <option key={h.host} value={h.host}>
+        <option key={h.host} value={'host:' + h.host}>
           {h.host}
           {h.workspace ? ' · VS Code' : ''}
           {h.status === 'Connected' ? '' : tr(' · Connect')}
@@ -608,7 +636,7 @@ export function Browser() {
         {!navHidden && (
           <FileNavigation
             folder={folder}
-            roots={page.roots}
+            roots={localRoots}
             remoteHome={remoteHome ? { host: folder.host, path: remoteHome } : undefined}
             quick={access}
             {...navigation}
