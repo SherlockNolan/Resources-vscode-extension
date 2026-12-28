@@ -1742,6 +1742,12 @@
           "scope": "window",
           "description": "%files.autoReveal.description%"
         },
+        "personalResources.files.useSystemFolderPicker": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "%files.useSystemFolderPicker.description%"
+        },
         "personalResources.files.directoryPageSize": {
           "type": "integer",
           "default": 10000,

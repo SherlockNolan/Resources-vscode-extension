@@ -94,6 +94,7 @@
   "git.authorization.markdownDescription": "Auto uses the current Remote-SSH environment and prefers local credentials elsewhere. Manage defaults, tokens and grants in [Accounts and Access](command:personalResources.git.accounts).",
   "files.integrateInExplorer.description": "Show Resources workspace, locations and transfers in the native Explorer. Turn off to use a separate Files icon.",
   "files.autoReveal.description": "Follow the current folder or active editor in the full-page Files tree when visible. Otherwise follow the editor in the Resources sidebar. Never connects to a server.",
+  "files.useSystemFolderPicker.description": "Use the system folder dialog for local folders when adding to a Resources workspace. SSH folders always use the Resources picker.",
   "files.directoryPageSize.description": "Entries to read per batch when browsing a local or remote folder. Select Load more for additional entries, or set 0 to load the entire folder.",
   "workspace.name": "Workspace",
   "explorerWorkspace.name": "Resources Workspace",

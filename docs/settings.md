@@ -24,6 +24,7 @@ Changing the SSH configuration path can disconnect existing sessions. After edit
 | `personalResources.files.integrateInExplorer` | `true` | Show Workspace, Locations, and Transfers in Explorer. Set to `false` for a separate Files icon. |
 | `personalResources.files.autoReveal` | `true` | Follow the active file or folder in the [Files tab's tree](files.md#navigate-with-the-folder-tree) when visible. Otherwise use the sidebar. This never opens an SSH connection. |
 | `personalResources.files.directoryPageSize` | `10000` | Entries per directory batch. Set to `0` for the complete listing. |
+| `personalResources.files.useSystemFolderPicker` | `false` | Use the system folder dialog after selecting the local computer in Add Folder. |
 
 ## Git
 
