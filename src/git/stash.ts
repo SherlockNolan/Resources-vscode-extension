@@ -4,7 +4,7 @@ import type { Storage } from '../files/storage'
 import { hunks, parseStatus, selectedPatch, type FileChange } from './model'
 import { oid, resolvePath, type Repository } from './repository'
 import type { Options } from './runner'
-import { stashable, stashKey, type LineRange, type StashInventory, type StashPick } from './stashModel'
+import { stashable, stashKey, type LineRange, type StashInventory, type StashLine, type StashPick } from './stashModel'
 
 const status = ['status', '--porcelain=v2', '--branch', '-z', '-uall']
 const diffOptions = [
@@ -84,9 +84,7 @@ export function stashDiffVersion(patch: string) {
   return patchVersion(patch)
 }
 
-export function stashLineIndices(patch: string, ranges: LineRange[]) {
-  if (ranges.length > 100) throw Error(tr('Select changed lines first'))
-  const indices: number[] = []
+function* changedLines(patch: string): Generator<StashLine> {
   for (const h of hunks(patch)) {
     const coordinates = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(h.header)
     if (!coordinates) continue
@@ -95,13 +93,24 @@ export function stashLineIndices(patch: string, ranges: LineRange[]) {
     for (const [i, line] of h.lines.entries()) {
       const sign = line[0]
       if (sign === '\\') continue
-      const side = sign === '+' ? 'modified' : 'original'
-      const n = sign === '+' ? modified : original
-      if ((sign === '+' || sign === '-') && ranges.some((r) => r.side === side && r.start <= n && n <= r.end))
-        indices.push(h.start + i + 1)
+      if (sign === '+' || sign === '-')
+        yield {
+          index: h.start + i + 1,
+          line: sign === '+' ? modified : original,
+          side: sign === '+' ? 'modified' : 'original',
+          text: line.slice(1),
+        }
       if (sign !== '+') original++
       if (sign !== '-') modified++
     }
+  }
+}
+
+export function stashLineIndices(patch: string, ranges: LineRange[]) {
+  if (ranges.length > 100) throw Error(tr('Select changed lines first'))
+  const indices: number[] = []
+  for (const { index, line, side } of changedLines(patch)) {
+    if (ranges.some((r) => r.side === side && r.start <= line && line <= r.end)) indices.push(index)
   }
   return indices
 }
@@ -110,10 +119,15 @@ export function stashPart(patch: string, indices: number[]) {
   // Build both directions now so unsupported edits fail before they enter the draft.
   selectedPatch(patch, indices, false)
   selectedPatch(patch, indices, true)
+  const selected = new Set(indices)
+  const preview = []
+  for (const line of changedLines(patch)) {
+    if (selected.has(line.index)) preview.push(line)
+  }
   return {
     version: patchVersion(patch),
     indices,
-    preview: indices.slice(0, 6).map((n) => patch.split('\n')[n]?.slice(0, 240) ?? ''),
+    preview,
   }
 }
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { tr } from '../../src/i18n'
 import type { FileChange, State } from '../../src/git/model'
 import {
@@ -10,12 +10,16 @@ import {
 } from '../../src/git/stashModel'
 import { icon, send, useMessages } from '../common'
 import { request } from './diff'
+import { useBackdropDismiss } from './dialog'
 import { CommandButton } from './toolbar'
 import './stash.css'
 
 type Draft = { head: string; branch: string; picks: StashPick[] }
 type Review = { token: number; inventory?: StashInventory; error?: string }
-const blank = { head: '', branch: '', picks: [] }
+const blank: Draft = { head: '', branch: '', picks: [] }
+const previewPage = 24
+const selectedLines = (count: number) =>
+  count === 1 ? tr('1 selected line') : tr('{0} selected lines', count)
 
 export function useStash() {
   const [draft, setDraft] = useState<Draft>(blank)
@@ -53,13 +57,16 @@ export function useStash() {
         const picks = same ? d.picks : []
         const key = stashKey(pick.change)
         const previous = picks.find((p) => stashKey(p.change) === key)
-        if (previous?.stamp === pick.stamp && !previous.part && pick.part) return d
         const part =
           pick.part && previous?.part?.version === pick.part.version
             ? {
                 ...pick.part,
                 indices: [...new Set([...previous.part.indices, ...pick.part.indices])],
-                preview: [...new Set([...previous.part.preview, ...pick.part.preview])].slice(0, 6),
+                preview: [
+                  ...new Map(
+                    [...previous.part.preview, ...pick.part.preview].map((line) => [line.index, line]),
+                  ).values(),
+                ].sort((a, b) => a.index - b.index),
               }
             : pick.part
         return {
@@ -74,14 +81,15 @@ export function useStash() {
       if (m.type === 'stashInventory') {
         const inventory: StashInventory = m.inventory
         setReview({ token: review.token, inventory })
+        // An explicitly empty draft should stay empty after refreshing or reopening.
         setDraft((d) =>
-          d.picks.length
-            ? d
-            : {
+          d === blank
+            ? {
                 head: inventory.head,
                 branch: inventory.branch,
                 picks: inventory.candidates.filter(({ change }) => change.kind !== '?'),
-              },
+              }
+            : d,
         )
       } else if (m.type === 'error') setReview({ ...review, error: m.message })
     }
@@ -112,6 +120,20 @@ export function useStash() {
       return { head: inventory.head, branch: inventory.branch, picks: [...(same ? d.picks : []), candidate] }
     })
   }
+  const selectGroup = (matches: (file: FileChange) => boolean, include: boolean) => {
+    const inventory = review?.inventory
+    if (!inventory || saving) return
+    setDraft((d) => {
+      const other = d.picks.filter(({ change }) => !matches(change))
+      if (!include) return { ...d, picks: other }
+      if (other.length && (d.head !== inventory.head || d.branch !== inventory.branch)) return d
+      return {
+        head: inventory.head,
+        branch: inventory.branch,
+        picks: [...other, ...inventory.candidates.filter(({ change }) => matches(change))],
+      }
+    })
+  }
   const submit = () => {
     if (saving || !review?.inventory || !draft.picks.length) return
     const token = request()
@@ -119,7 +141,7 @@ export function useStash() {
     setSaving(token)
     send('stashCreate', { request: token, ...draft, note: note.trim() })
   }
-  return { draft, review, note, setNote, open, close, add, toggle, submit, saving, notice }
+  return { draft, review, note, setNote, open, close, add, toggle, selectGroup, submit, saving, notice }
 }
 
 export function StashButton({ state, stash }: { state: State; stash: ReturnType<typeof useStash> }) {
@@ -138,8 +160,116 @@ export function StashButton({ state, stash }: { state: State; stash: ReturnType<
   )
 }
 
+function StashCheckbox({
+  mixed = false,
+  ...props
+}: Omit<React.ComponentPropsWithoutRef<'input'>, 'type'> & { mixed?: boolean }) {
+  return (
+    <>
+      <input
+        {...props}
+        type="checkbox"
+        ref={(input) => {
+          if (input) input.indeterminate = mixed
+        }}
+      />
+      <span className="gstashCheck" aria-hidden="true">
+        {mixed ? icon('remove') : props.checked && icon('check')}
+      </span>
+    </>
+  )
+}
+
+function StashFile({
+  pick,
+  selected,
+  changed,
+  disabled,
+  onToggle,
+}: {
+  pick: StashPick
+  selected?: StashPick
+  changed: boolean
+  disabled: boolean
+  onToggle: () => void
+}) {
+  const [previewLimit, setPreviewLimit] = useState(0)
+  const previewId = useId()
+  const part = selected?.part
+  const expanded = previewLimit > 0
+  return (
+    <div className="gstashEntry">
+      <div className="gstashFileRow" data-selected={!!selected}>
+        <label className="row gstashChoice">
+          <StashCheckbox
+            mixed={!!part}
+            aria-label={pick.change.file}
+            aria-description={
+              part ? selectedLines(part.indices.length) : selected && tr('All changes in this section')
+            }
+            checked={!!selected}
+            disabled={disabled}
+            onChange={() => {
+              setPreviewLimit(0)
+              onToggle()
+            }}
+          />
+          <span className="grow" title={pick.change.file}>
+            {pick.change.file}
+          </span>
+          {changed && <small>{tr('Changed')}</small>}
+        </label>
+        {part && (
+          <button
+            type="button"
+            className="gstashLineCount"
+            aria-expanded={expanded}
+            aria-controls={previewId}
+            onClick={() => setPreviewLimit(expanded ? 0 : previewPage)}
+          >
+            {selectedLines(part.indices.length)}
+            {icon(expanded ? 'chevron-up' : 'chevron-down')}
+          </button>
+        )}
+      </div>
+      {part && (
+        <div className="gstashPreview" id={previewId} hidden={!expanded}>
+          {expanded && (
+            <>
+              <div className="gstashPatch">
+                {part.preview.slice(0, previewLimit).map(({ index, line, side, text }) => (
+                  <div className="gstashPatchLine" key={index} data-side={side}>
+                    <span>
+                      <span className="gstashNotice">
+                        {tr(side === 'modified' ? 'Added line {0}' : 'Removed line {0}', line)}
+                      </span>
+                      <span aria-hidden="true">{line}</span>
+                    </span>
+                    <span aria-hidden="true">{side === 'modified' ? '+' : '−'}</span>
+                    <code>{text}</code>
+                  </div>
+                ))}
+              </div>
+              {part.preview.length > previewLimit && (
+                <button
+                  type="button"
+                  className="gstashLineCount"
+                  onClick={() => setPreviewLimit(previewLimit + previewPage)}
+                >
+                  {tr('Show more selected lines')}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function StashReview({ state, stash }: { state: State; stash: ReturnType<typeof useStash> }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const backdrop = useBackdropDismiss(stash.close)
   const { draft, review, saving } = stash
   const active = !!review
   useEffect(() => {
@@ -168,11 +298,15 @@ export function StashReview({ state, stash }: { state: State; stash: ReturnType<
     { title: 'Untracked Files', filter: (f: FileChange) => f.kind === '?' },
   ]
   const count = new Set(draft.picks.map((p) => p.change.file)).size
+  const parts = draft.picks.filter((pick) => pick.part)
+  const lineCount = parts.reduce((total, pick) => total + (pick.part?.indices.length ?? 0), 0)
+  const partialFiles = new Set(parts.map((pick) => pick.change.file)).size
   return (
     <dialog
       className="gpublish gstashReview"
       ref={ref}
       aria-labelledby="stash-title"
+      {...backdrop}
       onCancel={(e) => {
         e.preventDefault()
         stash.close()
@@ -228,44 +362,52 @@ export function StashReview({ state, stash }: { state: State; stash: ReturnType<
             groups.map(({ title, filter }) => {
               const rows = [...entries].filter(([, p]) => filter(p.change))
               if (!rows.length) return null
+              const some = rows.some(([key]) => selected.has(key))
+              const all = rows.every(
+                ([key]) => selected.has(key) && !selected.get(key)?.part && !obsolete(key),
+              )
+              const canSelect = !changedBranch && rows.some(([key]) => candidates.has(key))
+              const clearGroup = all || !canSelect
               return (
                 <section key={title} aria-label={tr(title)}>
-                  <h3>{tr(title)}</h3>
-                  {rows.map(([key, p]) => {
-                    const candidate = candidates.get(key)
-                    const part = selected.get(key)?.part
-                    return (
-                      <div className="gstashEntry" key={key}>
-                        <label className="row">
-                          <input
-                            type="checkbox"
-                            checked={selected.has(key)}
-                            disabled={!!saving}
-                            onChange={() => stash.toggle(candidate ?? p)}
-                          />
-                          <span className="grow" title={p.change.file}>
-                            {p.change.file}
-                          </span>
-                          {obsolete(key) && <small>{tr('Changed')}</small>}
-                        </label>
-                        {part && (
-                          <details>
-                            <summary>{tr('{0} selected lines', part.indices.length)}</summary>
-                            <pre>{part.preview.join('\n')}</pre>
-                            {part.indices.length > part.preview.length && (
-                              <small>{tr('Showing the first {0} lines', part.preview.length)}</small>
-                            )}
-                          </details>
-                        )}
-                      </div>
-                    )
-                  })}
+                  <h3>
+                    <label className="row gstashChoice">
+                      <StashCheckbox
+                        checked={all}
+                        mixed={some && !all}
+                        disabled={!!saving || (!some && !canSelect)}
+                        onChange={() => stash.selectGroup(filter, !clearGroup)}
+                      />
+                      <span>{tr(title)}</span>
+                    </label>
+                  </h3>
+                  {rows.map(([key, pick]) => (
+                    <StashFile
+                      key={key}
+                      pick={pick}
+                      selected={selected.get(key)}
+                      changed={obsolete(key)}
+                      disabled={!!saving}
+                      onToggle={() => stash.toggle(candidates.get(key) ?? pick)}
+                    />
+                  ))}
                 </section>
               )
             })}
         </div>
         <footer>
-          <small className="grow">{tr('{0} selected files', count)}</small>
+          <div className="gstashTotal" role="status">
+            <span>{count === 1 ? tr('1 file selected') : tr('{0} files selected', count)}</span>
+            {partialFiles > 0 && (
+              <span>
+                {tr(
+                  '{0} in {1}',
+                  selectedLines(lineCount),
+                  partialFiles === 1 ? tr('1 file') : tr('{0} files', partialFiles),
+                )}
+              </span>
+            )}
+          </div>
           <button type="button" onClick={stash.close} disabled={!!saving}>
             {tr('Cancel')}
           </button>

@@ -298,6 +298,22 @@ exports.run = async () => {
     assert.equal(r.state.upstream, 'origin/main')
     assert.equal(checkRepositoryActions(app.scm, r, ['switch', 'sync'])[1], '$(sync)')
     await report('SCM keeps branch selection and changes the publish action to sync after setting upstream')
+    const destination = {
+      remote: 'origin',
+      url,
+      branch: 'review/destination',
+      source: '',
+      local: r.state.branch,
+      head: r.state.head,
+    }
+    await assert.rejects(
+      app.action(r, { id: 'pushTo', destination: { ...destination, url: url + '-old' } }),
+      /The authorization or remote changed|授权或 Remote 已变化/,
+    )
+    await app.action(r, { id: 'pushTo', destination })
+    assert.equal(git('--git-dir=' + bare, 'rev-parse', destination.branch), git('rev-parse', 'HEAD'))
+    assert.equal(r.state.upstream, 'origin/main')
+    await report('Push to validates the displayed destination and pushes only to the reviewed branch')
     const remoteHead = git('--git-dir=' + bare, 'rev-parse', 'main')
     const hook = path.join(bare, 'hooks', 'pre-receive')
     await fs.writeFile(hook, '#!/bin/sh\necho "Waiting for test cancellation" >&2\nsleep 25\n', { mode: 0o755 })
@@ -328,6 +344,29 @@ exports.run = async () => {
     await app.action(r, { id: 'push' })
     assert.equal(git('--git-dir=' + bare, 'rev-parse', 'main'), git('rev-parse', 'HEAD'))
     await report('Canceled a running push to a local test remote, then successfully retried it')
+    await assert.rejects(app.action(r, { id: 'commit' }), /No changes to commit|没有可提交的更改/)
+    const gitSettings = v.workspace.getConfiguration('git', v.Uri.file(root))
+    const previousSmart = gitSettings.inspect('enableSmartCommit').globalValue
+    const previousScope = gitSettings.inspect('smartCommitChanges').globalValue
+    await gitSettings.update('enableSmartCommit', true, v.ConfigurationTarget.Global)
+    await gitSettings.update('smartCommitChanges', 'tracked', v.ConfigurationTarget.Global)
+    try {
+      await fs.writeFile(path.join(root, 'sample.txt'), 'smart commit\n')
+      await fs.writeFile(path.join(root, 'excluded-from-smart.txt'), 'untracked\n')
+      await app.refresh(r)
+      assert.ok(r.state.files.every((f) => f.area === 'changes'))
+      app.draft(r, 'smart commit and push')
+      await app.action(r, { id: 'commit', after: 'push' })
+      assert.equal(git('log', '-1', '--format=%s'), 'smart commit and push')
+      assert.equal(git('--git-dir=' + bare, 'rev-parse', 'main'), git('rev-parse', 'HEAD'))
+      assert.equal(git('status', '--porcelain'), '?? excluded-from-smart.txt')
+      assert.equal(r.state.draft, '')
+      await fs.unlink(path.join(root, 'excluded-from-smart.txt'))
+    } finally {
+      await gitSettings.update('enableSmartCommit', previousSmart, v.ConfigurationTarget.Global)
+      await gitSettings.update('smartCommitChanges', previousScope, v.ConfigurationTarget.Global)
+    }
+    await report('Clean commit refused. Tracked-only Smart Commit pushed the commit and left untracked files alone.')
     await app.action(r, { id: 'pull' })
     const snapshot = app.runner.history[0].id
     await app.autoFetch(r)

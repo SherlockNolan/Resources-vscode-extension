@@ -20,8 +20,8 @@ import { SCM, RepoTree, type Node } from './scm'
 import { Runner, checkedURL, clean, type CommandFeedback } from './runner'
 import { discoverAccounts, setupLocal } from './accountSources'
 import { repoKey, Repository, oid } from './repository'
-import { operate, chooseAction, repositoryMenus, remoteOf, noDirty } from './actions'
-import { isPushAction } from './pushModel'
+import { operate, chooseAction, repositoryMenus, remoteOf, noDirty, smartCommitSettings } from './actions'
+import { canPostCommit, isPushAction } from './pushModel'
 import { pushAction } from './push'
 import { GitHubWriteUnknown } from './github'
 import {
@@ -54,6 +54,7 @@ const repositoryViewReads = new Set([
   'worktrees',
   'worktreeFiles',
   'stashInventory',
+  'pushSources',
 ])
 const detailsPosition = () => ({ type: positionSetting, position: config().get(positionSetting, 'bottom') })
 const settingsKey = (loc: Location) => (loc.host || 'local') + ':' + loc.path
@@ -276,6 +277,12 @@ export class Git {
             safely(this.refresh(r, { full: false, saved: d.uri }))
       }),
       v.workspace.onDidChangeConfiguration((e) => {
+        const commitSettings = ['enableSmartCommit', 'suggestSmartCommit', 'smartCommitChanges', 'untrackedChanges']
+        for (const r of this.repos.values()) {
+          if (!commitSettings.some((key) => e.affectsConfiguration('git.' + key, uri(r.loc)))) continue
+          r.state.smartCommit = smartCommitSettings(r)
+          this.post(r, { type: 'state', state: r.state })
+        }
         const changed = (key: string) => e.affectsConfiguration(prefix + key)
         const historyChanged = activitySettings.some(changed)
         if (historyChanged) configureHistory()
@@ -723,6 +730,7 @@ export class Git {
     const update = this.runner.withActivitySource(source, async () => {
       await r.refresh(full)
       if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) return
+      r.state.smartCommit = smartCommitSettings(r)
       if (full || r.state.files.some((f) => f.area === 'conflicts') || r.state.operation) {
         const entries = await this.fs.list(r.dir)
         const markers = [
@@ -1099,6 +1107,9 @@ export class Git {
           const accounts = await v.authentication.getAccounts('github')
           return reply({ accounts: accounts.map(({ id, label }) => ({ id, label })) })
         }
+        case 'pushSources':
+          if (!r.state.remotes.includes(m.remote)) throw Error(tr('Select Remote'))
+          return reply(await this.accounts.pushSources(r, m.remote))
         case positionSetting: {
           if (m.position !== 'bottom' && m.position !== 'right') return
           const target =
@@ -1406,10 +1417,12 @@ export class Git {
         )
       }
     }
-    if (m.id === 'commit' || m.id === 'amend') r.state.draft = this.scm.input(r)?.value ?? r.state.draft
+    const committing = m.id === 'commit' || m.id === 'amend'
+    const after = m.id === 'commit' && (m.after === 'push' || m.after === 'sync') ? m.after : undefined
+    if (committing) r.state.draft = this.scm.input(r)?.value ?? r.state.draft
+    const { head, branch, draft } = r.state
+    let committedHead: string | undefined
     try {
-      const head = r.state.head,
-        branch = r.state.branch
       await this.runner.withRetry(
         async () => {
           if (this.repos.get(r.key) !== r || !this.online(r.loc.host))
@@ -1435,10 +1448,24 @@ export class Git {
             )
             return
           }
-          await operate(r, this.accounts, m.id, m, (loc) => this.open(loc), feedback)
+          const run = () => operate(r, this.accounts, m.id, m, (loc) => this.open(loc), feedback)
+          if (!committing) {
+            await run()
+            return
+          }
+          await this.runner.withGroup(r.group, async () => {
+            await r.refresh(false)
+            if (r.state.head !== head || r.state.branch !== branch)
+              throw Error(tr('Branch or commit changed. Select the operation again.'))
+            if (after && !canPostCommit(r.state, after))
+              throw Error(tr('Configure a remote or upstream branch first.'))
+            await run()
+            if (after)
+              committedHead = oid((await r.run(['rev-parse', 'HEAD'], { quiet: true, retry: false })).trim())
+          })
         },
       )
-      if (m.id === 'commit' || m.id === 'amend') {
+      if (committing && (this.scm.input(r)?.value ?? r.state.draft) === draft) {
         this.draft(r, '')
         this.post(r, { type: 'draft', draft: '' })
       }
@@ -1449,6 +1476,13 @@ export class Git {
       if (workspace?.native(r.loc))
         await workspace.request({ type: 'status', path: r.loc.path }).catch(report)
       if (this.online(r.loc.host)) await this.refresh(r)
+    }
+    if (after && committedHead) {
+      if (!this.online(r.loc.host) || this.repos.get(r.key) !== r)
+        throw Error(tr('Commit saved. Reconnect to push or sync it.'))
+      if (r.state.head !== committedHead || r.state.branch !== branch)
+        throw Error(tr('Commit saved. The checkout changed before pushing or syncing.'))
+      return this.action(r, { id: after }, feedback, failed)
     }
   }
 }

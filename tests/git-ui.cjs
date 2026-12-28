@@ -678,11 +678,86 @@ async function checkToolbarMotion(page, ui, send) {
   await send({ type: 'state', state })
   await button('push').locator('.codicon-cloud-upload').waitFor()
 }
+async function checkCommitButton(page, ui, send, snap) {
+  const controls = page.locator('.gcommitActions')
+  const main = controls.getByRole('button', { name: ui('Commit', '提交'), exact: true })
+  const options = controls.getByRole('button', { name: ui('Commit Options', '提交选项') })
+  const input = page.locator('.gcommit textarea')
+  const actions = () => page.evaluate(() =>
+    window.calls.filter((m) => m.type === 'action' && ['commit', 'amend'].includes(m.id)),
+  )
+  const menu = page.getByRole('menu', { name: ui('Commit Options', '提交选项') })
+  const finish = async (id, after) => {
+    const call = (await actions()).at(-1)
+    assert.equal(call.id, id)
+    assert.equal(call.after, after)
+    await page.locator('.gcommitActions[aria-busy=true]').waitFor()
+    await send({ type: 'commandProgress', phase: 'Finished', request: call.request })
+    await page.locator('.gcommitActions[aria-busy=false]').waitFor()
+  }
+  await send({ type: 'state', state: { ...state, files: [] } })
+  await page.locator('.gcommitActions > button:disabled').first().waitFor()
+  assert.ok(await main.isDisabled())
+  const before = (await actions()).length
+  await input.press('Control+Enter')
+  assert.equal((await actions()).length, before)
+  await snap('git-commit-disabled')
+  await options.press('ArrowDown')
+  await menu.getByRole('menuitem', { name: ui('Commit (Amend)', '提交（修改上次提交）') }).click()
+  await finish('amend')
+
+  await send({ type: 'state', state: { ...state, upstream: 'origin/feature/amp' } })
+  await page.locator('.gcommitActions > button:first-child:enabled').waitFor()
+  await input.press('Control+Enter')
+  await finish('commit')
+  await options.click()
+  await snap('git-commit-options')
+  await menu.getByRole('menuitem', { name: ui('Commit & Push', '提交并推送') }).click()
+  await finish('commit', 'push')
+  await options.click()
+  await menu.getByRole('menuitem', { name: ui('Commit & Sync', '提交并同步') }).click()
+  await finish('commit', 'sync')
+
+  const onlyUntracked = [{ file: 'new.txt', area: 'changes', kind: '?' }]
+  await send({
+    type: 'state',
+    state: { ...state, files: onlyUntracked, smartCommit: { enabled: true, suggest: true, trackedOnly: true } },
+  })
+  await page.locator('.gcommitActions > button:first-child:disabled').waitFor()
+  await send({
+    type: 'state',
+    state: { ...state, files: onlyUntracked, smartCommit: { enabled: true, suggest: true, trackedOnly: false } },
+  })
+  await page.locator('.gcommitActions > button:first-child:enabled').waitFor()
+  await send({
+    type: 'state',
+    state: { ...state, files: [...state.files, { file: 'conflict.txt', area: 'conflicts', kind: 'UU' }] },
+  })
+  await page.locator('.gcommitActions > button:first-child:disabled').waitFor()
+  assert.ok(await options.isDisabled())
+  await send({ type: 'state', state })
+}
 async function checkStashReview(page, ui, send, snap) {
   const button = page.locator('.gtop [data-command="stash"]')
   const review = page.locator('dialog.gstashReview')
   const file = (name) => page.locator('.growLine').getByRole('button', { name, exact: true })
   const checkbox = (name) => review.getByRole('checkbox', { name, exact: true })
+  const staged = checkbox(ui('Staged Changes', '已暂存的更改'))
+  const unstaged = checkbox(ui('Unstaged Changes', '未暂存的更改'))
+  const untracked = checkbox(ui('Untracked Files', '未跟踪文件'))
+  const isMixed = (box) => box.evaluate((input) => input.indeterminate)
+  const appearance = (name) => checkbox(name).evaluate((input) => {
+    const row = input.closest('.gstashFileRow')
+    const mark = input.nextElementSibling
+    const style = getComputedStyle(mark)
+    return {
+      mixed: input.indeterminate,
+      icon: mark.firstElementChild?.classList[1],
+      fill: style.backgroundColor,
+      highlight: getComputedStyle(row).backgroundColor,
+      outline: style.outlineStyle,
+    }
+  })
   const count = () => page.evaluate(() => window.calls.filter((m) => m.type === 'stashCreate').length)
   const before = await count()
   await button.click()
@@ -691,8 +766,43 @@ async function checkStashReview(page, ui, send, snap) {
   assert.ok(await checkbox('config.yaml').isChecked())
   assert.equal(await checkbox('untracked.txt').isChecked(), false)
   assert.equal(await count(), before)
-  // Clear the default draft before assembling a targeted selection.
-  for (const name of ['train.py', 'data.py', 'config.yaml']) await checkbox(name).uncheck()
+  await checkbox('untracked.txt').press('Space')
+  assert.ok(await checkbox('untracked.txt').isChecked())
+  assert.equal((await appearance('untracked.txt')).outline, 'solid')
+  await checkbox('untracked.txt').press('Space')
+  assert.equal(await checkbox('untracked.txt').isChecked(), false)
+  assert.ok(await staged.isChecked())
+  assert.ok(await unstaged.isChecked())
+  assert.equal(await untracked.isChecked(), false)
+  await untracked.press('Space')
+  assert.ok(await checkbox('untracked.txt').isChecked())
+  await untracked.press('Space')
+  assert.equal(await checkbox('untracked.txt').isChecked(), false)
+  await unstaged.click()
+  assert.equal(await checkbox('train.py').isChecked(), false)
+  assert.equal(await checkbox('data.py').isChecked(), false)
+  assert.ok(await checkbox('config.yaml').isChecked())
+  await staged.click()
+  assert.equal(await checkbox('config.yaml').isChecked(), false)
+  const createStash = review.getByRole('button', { name: ui('Create Stash', '创建 Stash'), exact: true })
+  assert.ok(await createStash.isDisabled())
+  await page.mouse.click(4, 4)
+  await review.waitFor({ state: 'detached' })
+  await button.click()
+  await unstaged.waitFor()
+  assert.ok(await createStash.isDisabled())
+  await unstaged.press('Space')
+  assert.equal(await staged.isChecked(), false)
+  assert.equal(await untracked.isChecked(), false)
+  assert.ok(await checkbox('train.py').isChecked())
+  assert.ok(await checkbox('data.py').isChecked())
+  await checkbox('data.py').uncheck()
+  assert.ok(await isMixed(unstaged))
+  await unstaged.press('Space')
+  assert.equal(await isMixed(unstaged), false)
+  assert.ok(await checkbox('data.py').isChecked())
+  // Leave train.py selected to verify that selecting lines narrows its scope.
+  await checkbox('data.py').uncheck()
   await review.getByRole('button', { name: ui('Cancel', '取消'), exact: true }).click()
   await file('config.yaml').click({ button: 'right' })
   await page.getByRole('menuitem', { name: ui('Add to Stash List', '加入 Stash 清单') }).click()
@@ -712,14 +822,49 @@ async function checkStashReview(page, ui, send, snap) {
   assert.ok(await checkbox('train.py').isChecked())
   assert.ok(await checkbox('config.yaml').isChecked())
   assert.equal(await checkbox('data.py').isChecked(), false)
+  await checkbox('data.py').check()
+  assert.ok(await isMixed(unstaged), 'A group stays mixed while a file selects only some lines')
+  await checkbox('data.py').uncheck()
+  const partial = await appearance('train.py')
+  const full = await appearance('config.yaml')
+  const unchecked = await appearance('data.py')
+  assert.equal(partial.mixed, true)
+  assert.equal(partial.icon, 'codicon-remove')
+  assert.equal(full.mixed, false)
+  assert.equal(full.icon, 'codicon-check')
+  assert.equal(unchecked.icon, undefined)
+  assert.equal(unchecked.fill, 'rgba(0, 0, 0, 0)')
+  assert.notEqual(partial.fill, unchecked.fill)
+  assert.equal(partial.highlight, full.highlight)
+  assert.notEqual(partial.highlight, unchecked.highlight)
+  const total = review.locator('.gstashTotal')
+  assert.deepEqual(await total.locator('span').allTextContents(), [
+    ui('2 files selected', '已选 2 个文件'),
+    ui('2 selected lines in 1 file', '1 个文件中已选 2 行'),
+  ])
+  const lines = review.getByRole('button', { name: ui('2 selected lines', '已选 2 行') })
+  await lines.click()
+  assert.equal(await lines.getAttribute('aria-expanded'), 'true')
+  const patch = review.locator('.gstashPatch')
+  await patch.waitFor()
+  assert.deepEqual(await patch.locator('code').allTextContents(), ['before', 'after '.repeat(26).trim()])
+  assert.deepEqual(await patch.locator('.gstashPatchLine > span:first-child > [aria-hidden]').allTextContents(), ['16', '17'])
+  assert.ok(await patch.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  assert.equal((await appearance('train.py')).mixed, true)
   await review.getByLabel(ui('Stash Message (optional)', 'Stash 说明（可选）')).fill('working experiment')
   await snap('git-stash-review')
-  await review.getByRole('button', { name: ui('Cancel', '取消'), exact: true }).click()
+  await lines.click()
+  await patch.waitFor({ state: 'hidden' })
+  await page.mouse.click(4, 4)
+  await review.waitFor({ state: 'detached' })
   assert.equal(await count(), before)
   await button.click()
   assert.equal(await review.getByLabel(ui('Stash Message (optional)', 'Stash 说明（可选）')).inputValue(), 'working experiment')
-  await review.getByRole('button', { name: ui('Create Stash', '创建 Stash'), exact: true }).click()
+  await createStash.click()
   const create = await page.evaluate(() => window.calls.filter((m) => m.type === 'stashCreate').at(-1))
+  await page.mouse.click(4, 4)
+  assert.ok(await review.isVisible())
+  assert.ok(await unstaged.isDisabled())
   assert.equal(create.note, 'working experiment')
   assert.deepEqual(create.picks.map((p) => [p.change.file, p.change.area, !!p.part]), [
     ['config.yaml', 'index', false], ['train.py', 'changes', true],
@@ -1125,16 +1270,55 @@ async function checkWorktrees(page, ui, send, snap) {
 }
 async function checkPush(page, send, ui, snap) {
   const main = page.locator('.gpush button').first()
-  await send({ type: 'state', state: { ...state, upstream: 'origin/main', ahead: '+3 -1' } })
+  await send({ type: 'state', state: { ...state, remotes: ['origin', 'fork'], upstream: 'origin/main', ahead: '+3 -1' } })
   await page.getByText(ui('Push 3', '推送 3'), { exact: true }).waitFor()
   await page.getByRole('button', { name: ui('Push Options', '推送选项') }).press('ArrowDown')
   const menu = page.getByRole('menu')
   await menu.getByText(ui('Push to Fork…', '推送到 Fork…')).waitFor()
   await snap('git-push-menu')
-  await menu.getByText(ui('Push to…', '推送到…'), { exact: true }).click()
+  const openDestination = async () => {
+    if (!await menu.isVisible()) await page.getByRole('button', { name: ui('Push Options', '推送选项') }).click()
+    await menu.getByText(ui('Push to…', '推送到…'), { exact: true }).click()
+  }
+  const dialog = page.getByRole('dialog')
+  const remote = dialog.getByLabel(ui('Remote name', 'Remote 名称'))
+  const branch = dialog.getByLabel(ui('Remote branch', '远端分支'))
+  const access = dialog.getByLabel(ui('Push Access', '推送授权'))
+  const pushes = () => page.evaluate(() => window.calls.filter((m) => m.id === 'pushTo').length)
+  const before = await pushes()
+  await openDestination()
+  await remote.selectOption('fork')
+  await branch.fill('review/changes')
+  await dialog.getByText('https://github.com/lab/fork.git', { exact: true }).waitFor()
+  await access.selectOption('source-b')
+  await page.mouse.click(4, 4)
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(await pushes(), before)
+  await openDestination()
+  await dialog.getByText('https://github.com/lab/fork.git', { exact: true }).waitFor()
+  assert.equal(await remote.inputValue(), 'fork')
+  assert.equal(await branch.inputValue(), 'review/changes')
+  assert.equal(await access.inputValue(), 'source-b')
+  await dialog.getByRole('button', { name: ui('Push', '推送'), exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
   await page.locator('.gpush [data-progress="Preparing…"]').waitFor()
   const last = await page.evaluate(() => window.calls.filter((m) => m.type === 'action').at(-1))
   assert.equal(last.id, 'pushTo')
+  assert.deepEqual(last.destination, {
+    remote: 'fork',
+    url: 'https://github.com/lab/fork.git',
+    branch: 'review/changes',
+    source: 'source-b',
+    head: state.head,
+    local: state.branch,
+  })
+  await main.getByText(ui('Stop Push', '停止推送'), { exact: true }).waitFor()
+  await main.click()
+  assert.deepEqual(
+    await page.evaluate(() => window.calls.filter((m) => m.type === 'cancelPush').at(-1)),
+    { type: 'cancelPush', request: last.request },
+  )
+  assert.equal(await pushes(), before + 1)
   await send({ type: 'commandProgress', phase: 'Finished', request: last.request, failed: true })
   await main.locator('.codicon-warning').waitFor()
   await send({ type: 'state', state: { ...state, upstream: '' } })
@@ -1145,7 +1329,6 @@ async function checkPush(page, send, ui, snap) {
   })
   await main.getByText(ui('Publish to GitHub', '发布到 GitHub')).waitFor()
   await main.click()
-  const dialog = page.getByRole('dialog')
   await dialog.waitFor()
   assert.equal(await dialog.locator('select').last().inputValue(), 'private')
   assert.equal(await dialog.locator('[name=branch]').inputValue(), state.branch)
@@ -1154,6 +1337,18 @@ async function checkPush(page, send, ui, snap) {
     () => window.calls.filter((m) => m.type === 'publishAccounts').at(-1).request,
   )
   await send({ type: 'publishAccounts', request: token, accounts: [{ id: '14', label: 'maya' }] })
+  await dialog.locator('select').first().selectOption('14')
+  await dialog.locator('[name=remote]').fill('my-github')
+  await page.mouse.click(4, 4)
+  await dialog.waitFor({ state: 'detached' })
+  await main.click()
+  await dialog.waitFor()
+  assert.equal(await dialog.locator('[name=name]').inputValue(), 'resources-demo')
+  assert.equal(await dialog.locator('[name=remote]').inputValue(), 'my-github')
+  const next = await page.evaluate(() => window.calls.filter((m) => m.type === 'publishAccounts').at(-1).request)
+  await send({ type: 'publishAccounts', request: next, accounts: [{ id: '15', label: 'amy' }, { id: '14', label: 'maya' }] })
+  await dialog.getByRole('option', { name: 'amy' }).waitFor({ state: 'attached' })
+  assert.equal(await dialog.locator('select').first().inputValue(), '14')
   await snap('git-publish')
   await page.setViewportSize({ width: 320, height: 520 })
   assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
@@ -1359,9 +1554,26 @@ async function main() {
                   const candidates = changes.map((change) => ({ change, stamp: change.file }))
                   window.postMessage({ ...m, inventory: { head: state.head, branch: state.branch, candidates } }, '*')
                 }
+                if (m.type === 'pushSources') {
+                  window.postMessage({
+                    ...m,
+                    url: 'https://github.com/lab/' + m.remote + '.git',
+                    accounts: [
+                      { id: 'source-a', label: 'Account A' },
+                      { id: 'source-b', label: 'Account B' },
+                    ],
+                  }, '*')
+                }
                 if (m.type === 'stashAdd') {
                   const pick = { change: m.change, stamp: m.change.file }
-                  if (m.pick || m.lines) pick.part = { version: 'fixture-diff', indices: [8, 9], preview: ['-before', '+after'] }
+                  if (m.pick || m.lines) pick.part = {
+                    version: 'fixture-diff',
+                    indices: [8, 9],
+                    preview: [
+                      { index: 8, line: 16, side: 'original', text: 'before' },
+                      { index: 9, line: 17, side: 'modified', text: 'after '.repeat(26).trim() },
+                    ],
+                  }
                   window.postMessage({ ...m, head: state.head, branch: state.branch, pick }, '*')
                 }
                 if (m.type === 'diff') {
@@ -1589,6 +1801,7 @@ async function main() {
           await checkWorktrees(page, ui, send, snap)
           await checkToolbarMotion(page, ui, send)
           await page.getByText(ui('Working Tree Changes', '工作区更改')).click()
+          await checkCommitButton(page, ui, send, snap)
           await file('config.yaml').click()
           assert.equal((await requests()).at(-1).change.area, 'index')
           await page.getByTitle(ui('Unstage Hunks or Lines…', '按块或行取消暂存…')).click()

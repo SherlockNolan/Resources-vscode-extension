@@ -3,7 +3,7 @@ import * as v from 'vscode'
 import { ask, Accounts, confirm, pick } from './accounts'
 import { oid, Repository, valid } from './repository'
 import { inspectWorktree, mergeWorktree, removeWorktree } from './worktrees'
-import type { FileChange, Ref } from './model'
+import { commitScope, type FileChange, type Ref, type SmartCommit } from './model'
 import { checkedURL, command, type CommandFeedback } from './runner'
 import { uri } from '../files/provider'
 import type { Location } from '../types'
@@ -91,6 +91,15 @@ export function noDirty(r: Repository, files: string[] = []) {
         : u.path.startsWith(root.path + '/')
     )
       throw Error(tr('Save or close the modified file first · {0}', u.path))
+  }
+}
+export function smartCommitSettings(r: Repository): SmartCommit {
+  const config = v.workspace.getConfiguration('git', uri(r.loc))
+  return {
+    enabled: config.get('enableSmartCommit', false),
+    suggest: config.get('suggestSmartCommit', true),
+    trackedOnly: config.get<string>('smartCommitChanges', 'all') === 'tracked' ||
+      config.get<string>('untrackedChanges', 'mixed') !== 'mixed',
   }
 }
 export async function applyFiles(r: Repository, action: string, files: FileChange[]) {
@@ -200,17 +209,51 @@ export async function operate(
     case 'commit':
     case 'amend': {
       const amend = id === 'amend'
+      const { head, branch } = state
       if (state.files.some((f) => f.area === 'conflicts')) throw Error(tr('Resolve conflicts first'))
-      if (!amend && !state.files.some((f) => f.area === 'index') && !state.operation)
-        throw Error(tr('No staged changes'))
-      const draft = state.draft.trim()
-      if (!draft && !amend) throw Error(tr('Enter a commit message'))
-      await run(
-        ['commit', ...(amend ? ['--amend'] : []), ...(draft ? ['-F', '-'] : ['--no-edit'])],
-        amend ? tr('Amend the last commit?') : '',
-        draft,
-      )
-      state.draft = ''
+      const options = smartCommitSettings(r)
+      const scope = commitScope({ ...state, smartCommit: options }, amend)
+      if (!scope) throw Error(tr(amend ? 'Amend is unavailable for this repository.' : 'No changes to commit'))
+      if (scope === 'continue' && state.operation !== 'merge') {
+        noDirty(r)
+        await run([state.operation, '--continue'])
+        break
+      }
+      const stagesChanges = scope === 'all' || scope === 'tracked'
+      const unstaged = stagesChanges
+        ? state.files.filter((f) => f.area === 'changes' && (scope === 'all' || f.kind !== '?'))
+        : []
+      if (stagesChanges && !options.enabled)
+        await confirm(
+          tr(scope === 'tracked' ? 'Stage tracked changes and commit?' : 'Stage all changes and commit?'),
+          (r.loc.host || tr('Local')) + ' · ' + r.loc.path,
+          tr('Commit'),
+        )
+      const draft =
+        state.draft.trim() || (amend || scope === 'continue' ? '' : await ask(tr('Enter a commit message')))
+      const configuration = v.workspace.getConfiguration('git', uri(r.loc))
+      const args = [
+        'commit',
+        ...(amend ? ['--amend'] : []),
+        ...(configuration.get('enableCommitSigning', false) ? ['-S'] : []),
+        ...(configuration.get('alwaysSignOff', false) ? ['--signoff'] : []),
+        ...(draft ? ['-F', '-'] : ['--no-edit']),
+      ]
+      if (amend)
+        await confirm(
+          tr('Amend the last commit?'),
+          (r.loc.host || tr('Local')) + ' · ' + r.loc.path + '\n' + head.slice(0, 9) + '\n' + command(args),
+          tr('Commit (Amend)'),
+        )
+      if (amend || (stagesChanges && !options.enabled) || !state.draft.trim()) {
+        await r.refresh(false)
+        if (state.head !== head || state.branch !== branch)
+          throw Error(tr('Branch or commit changed. Select the operation again.'))
+        if (scope !== commitScope({ ...state, smartCommit: options }, amend))
+          throw Error(tr('The working tree changed. Select the files again.'))
+      }
+      if (stagesChanges) await applyFiles(r, 'stage', unstaged)
+      await run(args, '', draft)
       break
     }
     case 'create':

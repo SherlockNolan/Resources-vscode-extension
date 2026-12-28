@@ -65,7 +65,9 @@ Expand **Worktrees** to inspect the checkouts registered in this repository on t
 1. Save your edits. Select **Working Tree Changes**.
 2. Under **Unstaged Changes**, use **Stage** to stage a whole file. For a partial change, select the file and choose **Stage Hunks or Lines…** above the diff. Check the hunks or lines in the picker and confirm.
 3. Review **Staged Changes**. Use **Unstage** or **Unstage Hunks or Lines…** to take changes out of the next commit while keeping your edits.
-4. Enter a message and choose **Commit Staged** or press `Ctrl+Enter` in the message box.
+4. Enter a message and choose **Commit**, or press `Ctrl+Enter` in the message box. The button is disabled when there is nothing to commit. Without staged files, the VS Code **Git: Enable Smart Commit**, **Git: Suggest Smart Commit** and **Git: Smart Commit Changes** settings control whether to stage changes automatically or ask first.
+
+The **Commit** dropdown offers **Commit (Amend)**, **Commit & Push**, and **Commit & Sync**. Amend can update the last commit on a clean working tree. Push and sync use the selected repository's existing remote and authorization flow.
 
 New text files support line selection. Stage renames, binary files, and file mode changes as a whole. **Discard** removes edits from the working tree. Check the selected lines carefully before confirming.
 

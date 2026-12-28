@@ -47,6 +47,11 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+.gpublish .gpublishTarget {
+  margin-top: -6px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .gpublish label:not(.row) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

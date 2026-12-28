@@ -176,7 +176,12 @@ test('selective stash saves only picked layers and lines and validates stale fil
     { side: 'modified', start: 16, end: 16 },
   ])
   const untracked = find('select me.txt', 'changes')
-  const picks = [find(file, 'index'), { ...selected, part: stashPart(patch, lines) }, untracked]
+  const part = stashPart(patch, lines)
+  assert.deepEqual(
+    part.preview.map(({ line, side, text }) => [line, side, text]),
+    [[16, 'original', 'original line 15'], [16, 'modified', 'selected unstaged']],
+  )
+  const picks = [find(file, 'index'), { ...selected, part }, untracked]
   const stash = await createStash(repo, storage, inventory, picks, 'Mixed selection', () => {})
   assert.equal(git('rev-parse', 'stash@{0}'), stash)
   assert.match(git('stash', 'list'), /Mixed selection/)

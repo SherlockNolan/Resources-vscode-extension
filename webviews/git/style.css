@@ -649,6 +649,53 @@ body.vscode-dark .gtimeline .gcommitRow.gsel {
   font: inherit;
   padding: 7px;
 }
+.gcommitActions {
+  display: flex;
+}
+.gcommitActions > button:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.gcommitActions > .gcommitOptions {
+  position: relative;
+  flex: 0 0 26px;
+  padding: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.gcommitOptions::before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 0;
+  border-inline-start: 1px solid currentColor;
+  opacity: 0.4;
+}
+.gcommitActions[data-unavailable='false'] > button:hover:not(:disabled),
+.gcommitActions[data-unavailable='false'] > .gcommitOptions[aria-expanded='true'] {
+  background: var(--vscode-button-hoverBackground, var(--vscode-button-background));
+}
+.gcommitActions[data-unavailable='true'] > button {
+  background: color-mix(in srgb, var(--vscode-editor-background, Canvas) 87%, var(--vscode-foreground, CanvasText));
+}
+.gcommitActions[data-unavailable='true'] > button.gcommitOptions:hover:not(:disabled),
+.gcommitActions[data-unavailable='true'] > button.gcommitOptions[aria-expanded='true'] {
+  background: var(--vscode-toolbar-hoverBackground, var(--hover));
+}
+.gcommitActions[data-unavailable='true'] > .gcommitOptions:not(:disabled) {
+  color: var(--vscode-foreground, CanvasText);
+}
+.gcommitActions > button:disabled {
+  color: var(--vscode-disabledForeground, GrayText);
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gcommitActions .codicon-modifier-spin {
+    animation: none;
+  }
+}
+.vscode-reduce-motion .gcommitActions .codicon-modifier-spin {
+  animation: none;
+}
 .gcomparison {
   container-type: inline-size;
 }

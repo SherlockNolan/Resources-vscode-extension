@@ -26,6 +26,7 @@ export type PushRequest = {
   url: string
   verify: () => Promise<void>
   switchAccount: boolean
+  source?: string
   github?: { name: string; accountId: string }
 }
 export const ask = async (prompt: string, value = '', password = false) => {
@@ -224,6 +225,17 @@ export class Accounts {
     }
   }
 
+  async pushSources(repo: Repository, remote: string) {
+    const url = await this.url(repo, remote, true)
+    const accounts =
+      checkedURL(url) === 'file'
+        ? []
+        : this.sources.flatMap((source) =>
+            source.id && compatible(source, url) ? [{ id: source.id, label: sourceName(source) }] : [],
+          )
+    return { url, accounts }
+  }
+
   private async addFor(url: string) {
     if (checkedURL(url) === 'ssh') {
       if ((await discoverAccounts()).agent) return this.add('agent')
@@ -320,6 +332,11 @@ export class Accounts {
   ): Promise<Binding | undefined> {
     const { select, push, pushing, signal } = options
     const request = options.request
+    const sourceId = request?.source
+    const selected = sourceId
+      ? this.sources.find((source) => source.id === sourceId && compatible(source, url))
+      : undefined
+    if (sourceId && !selected) throw Error(tr('Account unavailable. Refresh and try again.'))
     const github: Source | undefined =
       request?.github && checkedURL(url) === 'https' && new URL(url).origin === 'https://github.com'
         ? (this.sources.find((s) => s.type === 'github' && s.accountId === request.github!.accountId) ?? {
@@ -327,9 +344,16 @@ export class Accounts {
             ...request.github,
           })
         : undefined
-    if (!select && !github && this.grant(scope)) return
+    if (!select && !github && !selected && this.grant(scope)) return
     const policy = this.policy(loc)
-    if (!loc.host && pushing && !select && !this.askPush.includes(scope) && (github || policy === 'auto')) {
+    if (
+      !loc.host &&
+      pushing &&
+      !select &&
+      !selected &&
+      !this.askPush.includes(scope) &&
+      (github || policy === 'auto')
+    ) {
       return {
         ...loc,
         remote,
@@ -341,9 +365,10 @@ export class Accounts {
         inherited: policy,
       }
     }
-    const preferred = select ? undefined : this.preferred(loc, url)
+    const preferred = select || selected ? undefined : this.preferred(loc, url)
     const choose = checkedURL(url) !== 'file' && (select || (push && preferred?.type !== 'server'))
     const source =
+      selected ??
       github ??
       (choose ? await this.chooseSource(url, remote, push, !loc.host, signal) : (preferred ?? server()))
     signal?.throwIfAborted()
@@ -371,7 +396,7 @@ export class Accounts {
       source,
       approved: true,
       push,
-      inherited: select ? undefined : policy,
+      inherited: select || selected ? undefined : policy,
     }
     const remember = tr('Allow and Remember')
     const ask = tr('Ask every time')

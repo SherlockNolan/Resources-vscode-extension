@@ -5,7 +5,7 @@ import { checkedURL, command, type CommandFeedback } from './runner'
 import { oid, valid, type Repository } from './repository'
 import { checkedRef, collaboration, fork, publish, type PushPlan } from './publish'
 import { githubSlug } from './github'
-import { tracking, type Publication, type PushAction } from './pushModel'
+import { tracking, type Publication, type PushAction, type PushDestination } from './pushModel'
 
 export function rejection(text: string) {
   if (/non-fast-forward|fetch first|tip of your current branch is behind/i.test(text)) return 'behind'
@@ -39,7 +39,7 @@ type Hooks = {
   clean: () => void
   failed?: () => void
 }
-type Message = { id: PushAction; remote?: string; form?: Publication }
+type Message = { id: PushAction; remote?: string; form?: Publication; destination?: PushDestination }
 
 export async function pushAction(
   r: Repository,
@@ -90,6 +90,22 @@ export async function pushAction(
     if (m.id === 'publishGithub') {
       await check(head)
       return publish(r, m.form!, signal)
+    }
+    if ((m.id === 'pushTo' || m.id === 'publishBranch') && m.destination) {
+      const destination = m.destination
+      if (destination.head !== head || destination.local !== branch)
+        throw Error(tr('Branch or commit changed. Select the operation again.'))
+      if (!remotes.includes(destination.remote)) throw Error(tr('Select Remote'))
+      await check(destination.head)
+      const url = await a.url(r, destination.remote, true, false, tr('Push'), signal)
+      if (url !== destination.url)
+        throw Error(tr('The authorization or remote changed. Select it again.'))
+      return {
+        remote: destination.remote,
+        url,
+        branch: await checkedRef(r, destination.branch),
+        track: m.id === 'publishBranch',
+      }
     }
     const name = await remote()
     signal?.throwIfAborted()
@@ -163,6 +179,7 @@ export async function pushAction(
     )
     await pull('--ff-only')
   }
+  let source = m.id === 'pushTo' || m.id === 'publishBranch' ? m.destination?.source : undefined
   let switchAccount = false
   for (;;) {
     signal?.throwIfAborted()
@@ -176,6 +193,7 @@ export async function pushAction(
         url: plan.url,
         verify: () => check(expected),
         switchAccount,
+        source,
         github: plan.github,
       })
       if (m.id === 'publishGithub' || m.id === 'fork')
@@ -235,13 +253,16 @@ export async function pushAction(
       }
       if (result === change) {
         switchAccount = true
+        source = undefined
         plan.github = undefined
       } else if (result === signIn) {
         const session = await v.authentication.getSession('github', ['repo'], { forceNewSession: true })
         plan.github = { name: session.account.label, accountId: session.account.id }
+        source = undefined
         switchAccount = false
       } else if (result === toFork) {
         plan = await fork(r, a, plan, signal)
+        source = undefined
         switchAccount = false
       } else if (result === compare) {
         if ((await a.url(r, plan.remote)) !== plan.url)

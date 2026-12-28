@@ -2,7 +2,8 @@ import { tr } from '../../src/i18n'
 import React, { useState, useRef, useEffect } from 'react'
 import { Split, clippedTitle } from './parts'
 import { icon, Button, send, useMessages } from '../common'
-import type { FileChange, State } from '../../src/git/model'
+import { commitScope, type AfterCommit, type FileChange, type State } from '../../src/git/model'
+import { canPostCommit } from '../../src/git/pushModel'
 import { stashable, type StashSelection } from '../../src/git/stashModel'
 import { atPointer, Menu, MenuItem, type MenuTarget } from '../menu'
 let sequence = 0
@@ -352,16 +353,30 @@ export function Workspace({
 }: { state: State; drafted: (s: string) => void; onStash?: AddStash }) {
   const [f, choose] = useState<FileChange | undefined>(state.files[0]),
     [draft, update] = useState(state.draft)
+  const [pending, setPending] = useState<number>()
+  const [commitMenu, showCommitMenu] = useState<MenuTarget>()
+  const canCommit = !!commitScope(state)
+  const canAmend = !!commitScope(state, true)
+  const busy = pending !== undefined
   const chosen =
     state.files.find((x) => x.file === f?.file && x.area === f.area) || (f ? state.files[0] : undefined)
   useMessages((m) => {
     if (m.type === 'draft') update(m.draft)
+    if (m.type === 'error' || (m.type === 'commandProgress' && m.phase === 'Finished'))
+      setPending((request) => (request === m.request ? undefined : request))
   }, false)
   const change = (draft: string) => {
     update(draft)
     drafted(draft)
     send('draft', { draft })
   }
+  const commit = (amend = false, after?: AfterCommit) => {
+    if (busy || !(amend ? canAmend : canCommit) || (after && !canPostCommit(state, after))) return
+    const token = request()
+    setPending(token)
+    act(amend ? 'amend' : 'commit', { request: token, ...(after ? { after } : {}) })
+  }
+  const options = tr('Commit Options')
   return (
     <Split id="working" start={0.25} min={180}>
       <Split id="form" start={0.69} vertical>
@@ -387,15 +402,55 @@ export function Workspace({
             placeholder={tr('Commit message (Ctrl+Enter)')}
             onChange={(e) => change(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && e.ctrlKey) act('commit')
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                e.stopPropagation()
+                if (!e.repeat) commit()
+              }
             }}
           />
-          <div className="row">
-            <button className="primary grow" onClick={() => act('commit')}>
-              {icon('check')}
-              {tr('Commit Staged')}
+          <div className="gcommitActions" aria-busy={busy} data-unavailable={!canCommit || busy}>
+            <button type="button" className="primary grow" disabled={!canCommit || busy} onClick={() => commit()}>
+              {icon(busy ? 'sync codicon-modifier-spin' : 'check')}
+              {tr('Commit')}
             </button>
-            <button onClick={() => act('amend')}>{tr('Amend')}</button>
+            <button
+              type="button"
+              className="primary gcommitOptions"
+              aria-label={options}
+              aria-haspopup="menu"
+              aria-expanded={!!commitMenu}
+              title={options}
+              disabled={busy || (!canCommit && !canAmend)}
+              onClick={(e) =>
+                showCommitMenu(commitMenu ? undefined : { anchor: e.currentTarget, keyboard: !e.detail })
+              }
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowDown') return
+                e.preventDefault()
+                e.stopPropagation()
+                showCommitMenu({ anchor: e.currentTarget, keyboard: true })
+              }}
+            >
+              {icon('chevron-down')}
+            </button>
+            {commitMenu && (
+              <Menu target={commitMenu} close={() => showCommitMenu(undefined)} className="gmenu">
+                <MenuItem label={tr('Commit')} disabled={!canCommit || busy} run={() => commit()} />
+                <MenuItem label={tr('Commit (Amend)')} disabled={!canAmend || busy} run={() => commit(true)} />
+                <hr />
+                <MenuItem
+                  label={tr('Commit & Push')}
+                  disabled={!canCommit || busy || !canPostCommit(state, 'push')}
+                  run={() => commit(false, 'push')}
+                />
+                <MenuItem
+                  label={tr('Commit & Sync')}
+                  disabled={!canCommit || busy || !canPostCommit(state, 'sync')}
+                  run={() => commit(false, 'sync')}
+                />
+              </Menu>
+            )}
           </div>
         </div>
       </Split>

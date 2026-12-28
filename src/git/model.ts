@@ -89,7 +89,31 @@ export interface State extends Location {
   account: string
   draft: string
   identity: string
+  smartCommit?: SmartCommit
 }
+
+export interface SmartCommit {
+  enabled: boolean
+  suggest: boolean
+  trackedOnly: boolean
+}
+
+export type AfterCommit = 'push' | 'sync'
+
+export function commitScope(state: State, amend = false) {
+  if (state.files.some((file) => file.area === 'conflicts')) return
+  if (amend && (!state.head || (state.operation && state.operation !== 'rebase'))) return
+  if (!amend && state.operation) return 'continue'
+  if (state.files.some((file) => file.area === 'index')) return 'index'
+  const options = state.smartCommit
+  if (
+    (options?.enabled || (!amend && options?.suggest)) &&
+    state.files.some((file) => file.area === 'changes' && (!options.trackedOnly || file.kind !== '?'))
+  )
+    return options.trackedOnly ? 'tracked' : 'all'
+  if (amend) return 'index'
+}
+
 export type ActivitySource = 'user' | 'background' | 'browse'
 
 export interface Activity extends Location {

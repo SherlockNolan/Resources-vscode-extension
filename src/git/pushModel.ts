@@ -1,4 +1,4 @@
-import type { State } from './model'
+import type { AfterCommit, State } from './model'
 
 export type Publication = {
   account: string
@@ -9,6 +9,15 @@ export type Publication = {
   branch: string
   remote: string
   track: boolean
+  head: string
+  local: string
+}
+
+export type PushDestination = {
+  remote: string
+  url: string
+  branch: string
+  source: string
   head: string
   local: string
 }
@@ -40,4 +49,8 @@ export function tracking(s: State) {
     .sort((a, b) => b.length - a.length)
     .find((r) => s.upstream.startsWith(r + '/'))
   return remote ? { remote, branch: s.upstream.slice(remote.length + 1) } : undefined
+}
+export function canPostCommit(s: State, after: AfterCommit) {
+  return !s.operation && s.branch !== '(detached)' && !!s.branch &&
+    (after === 'push' ? s.remotes.length > 0 : !!tracking(s))
 }
