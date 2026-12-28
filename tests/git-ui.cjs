@@ -1365,6 +1365,54 @@ async function checkPush(page, send, ui, snap) {
   await page.setViewportSize({ width: 1290, height: 790 })
   await send({ type: 'state', state })
 }
+async function checkRefOverflow(page, send, snap) {
+  const extras = Array.from({ length: 10 }, (_, index) => ({
+    name: 'integration/remote-git-workspace-' + index,
+    type: index % 2 ? 'tag' : 'branch',
+    oid: sha(0),
+  }))
+  await send({ type: 'state', state: { ...state, refs: [...refs, ...extras] } })
+  const row = page.locator('.gcommitRow').filter({ hasText: names[0] }).first()
+  const subject = row.locator('.gsummaryText')
+  const more = row.locator('.ghistoryBadgeCount:not([data-hidden])')
+  await more.waitFor()
+  const hidden = row.locator('.ghistoryBadge[data-hidden]')
+  const hiddenNames = (await hidden.allTextContents()).map((name) => name.trim())
+  assert.equal(await more.textContent(), '+' + hiddenNames.length)
+  assert.ok(await more.evaluate((element) => element.clientWidth >= element.scrollWidth))
+  assert.ok(hiddenNames.length > 2)
+  await more.hover()
+  assert.deepEqual((await more.getAttribute('title')).split('\n'), hiddenNames)
+  assert.equal(await subject.textContent(), names[0])
+  assert.ok(
+    await subject.evaluate((element) => {
+      const text = element.firstElementChild
+      return text.clientWidth >= text.scrollWidth
+    }),
+    'The full commit title fits before another badge is shown',
+  )
+  await snap('git-ref-overflow')
+  await page.setViewportSize({ width: 780, height: 790 })
+  await page.waitForFunction(
+    (previous) => {
+      const head = document.querySelector('.gcommitRow')
+      return head?.querySelectorAll('.ghistoryBadge[data-hidden]').length > previous
+    },
+    hiddenNames.length,
+  )
+  assert.ok(await more.evaluate((element) => element.clientWidth >= element.scrollWidth))
+  await page.setViewportSize({ width: 1290, height: 790 })
+  await send({ type: 'commitDetailsPosition', position: 'right' })
+  const compact = row.locator('.ghistoryMeta')
+  await compact.waitFor()
+  assert.equal(await compact.evaluate((element) => getComputedStyle(element).display), 'flex')
+  await compact.locator('.ghistoryBadgeCount:not([data-hidden])').waitFor()
+  await send({ type: 'commitDetailsPosition', position: 'bottom' })
+  await subject.waitFor()
+  await send({ type: 'state', state })
+  await more.waitFor({ state: 'detached' })
+}
+
 async function checkHistoryLayout(page, width) {
   await page.setViewportSize({ width, height: 790 })
   const layout = await page.evaluate(() => {
@@ -1724,6 +1772,7 @@ async function main() {
             ),
           )
           await snap('git-history')
+          await checkRefOverflow(page, send, snap)
           await checkScrollbars(page, '.gscroll, .growHead', '.gtimeline > .gscroll')
           await checkNavigation(page, send, ui)
           const light = await page.addStyleTag({

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { displayLanguage, tr } from '../../src/i18n'
 import type { Ref } from '../../src/git/model'
 import { defaultColumns, type HistoryColumns } from '../../src/git/navigation'
@@ -114,6 +114,75 @@ export function rowAt(offsets: number[], top: number) {
   return lo
 }
 
+type HistoryBadge = { key: string; label: string; content: React.ReactNode }
+
+function HistoryBadges({ badges }: { badges: HistoryBadge[] }) {
+  const strip = useRef<HTMLSpanElement>(null)
+  const overflow = useRef<HTMLElement>(null)
+  const [visible, setVisible] = useState(0)
+  const keys = badges.map((badge) => badge.key).join('\n')
+
+  useLayoutEffect(() => {
+    const group = strip.current!
+    const line = group.parentElement!
+    const text = line.querySelector<HTMLElement>('.ghistoryText')!
+    const counter = overflow.current!
+    const items = [...group.querySelectorAll<HTMLElement>('.ghistoryBadge')]
+    const fit = () => {
+      const css = getComputedStyle(line)
+      const available =
+        line.clientWidth -
+        parseFloat(css.paddingLeft) -
+        parseFloat(css.paddingRight) -
+        (parseFloat(css.columnGap) || 0) -
+        text.scrollWidth
+      const widths = items.map((item) => item.getBoundingClientRect().width)
+      if (widths.reduce((total, width) => total + width, 0) <= available) {
+        setVisible(items.length)
+        return
+      }
+      const counterWidth =
+        counter.getBoundingClientRect().width + parseFloat(getComputedStyle(counter).marginInlineEnd)
+      let remaining = available - counterWidth
+      let count = 0
+      // Keep the existing order. A badge fits in full or goes into the tooltip.
+      for (const width of widths) {
+        if (width > remaining) break
+        remaining -= width
+        count++
+      }
+      setVisible(count)
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    for (const element of [line, text, counter, ...items]) observer.observe(element)
+    return () => observer.disconnect()
+  }, [keys])
+
+  const hidden = badges.slice(visible)
+  const hiddenNames = hidden.map((badge) => badge.label).join('\n')
+  return (
+    <span className="ghistoryBadges" ref={strip}>
+      {badges.map((badge, index) => (
+        <span key={badge.key} className="ghistoryBadge" data-hidden={index >= visible || undefined}>
+          {badge.content}
+        </span>
+      ))}
+      <em
+        ref={overflow}
+        className="ghistoryBadgeCount"
+        data-hidden={!hidden.length || undefined}
+        data-capacity={'+' + badges.length}
+        title={hiddenNames || undefined}
+        role="img"
+        aria-label={hiddenNames || undefined}
+      >
+        <span>+{hidden.length}</span>
+      </em>
+    </span>
+  )
+}
+
 export function HistoryCells({
   row,
   labels,
@@ -175,6 +244,16 @@ export function HistoryCells({
       </span>
     )
   }
+  const badges: HistoryBadge[] = []
+  if (!tree) {
+    if (!compact && base) badges.push({ key: 'base', label: tr('BASE'), content: base })
+    if (!compact && headLabel) badges.push({ key: 'head', label: 'HEAD', content: headLabel })
+    for (const ref of refs) {
+      if (!split || ref.type !== 'branch')
+        badges.push({ key: refKey(ref), label: ref.name, content: badge(ref) })
+    }
+  }
+  const refBadges = badges.length ? <HistoryBadges badges={badges} /> : null
   const details = tree ? (
     <>
       <span className="gworkingTitle">
@@ -195,20 +274,24 @@ export function HistoryCells({
   ) : compact ? (
     <>
       <span className={muted}>{subject}</span>
-      <small>
-        {base}
-        <span className={muted}>
-          {oid.slice(0, 8)} · {stamp.toTimeString().slice(0, 5)} · {refs.length ? null : row.author}
+      <small className="ghistoryMeta">
+        <span className="ghistoryMetaText">
+          <span className="ghistoryText">
+            {base}
+            <span className={muted}>
+              {oid.slice(0, 8)} · {stamp.toTimeString().slice(0, 5)} · {refs.length ? null : row.author}
+            </span>
+          </span>
         </span>
-        {refs.map(badge)}
+        {refBadges}
       </small>
     </>
   ) : (
     <>
-      {base}
-      {headLabel}
-      {refs.map((x) => (split && x.type === 'branch' ? null : badge(x)))}
-      <span className={'gsummaryText' + muted}>{subject}</span>
+      {refBadges}
+      <span className={'gsummaryText' + muted}>
+        <span className="ghistoryText">{subject}</span>
+      </span>
     </>
   )
   return (
@@ -243,7 +326,7 @@ export function HistoryCells({
         className={'gsubject gmessage' + (tree ? muted : '')}
         style={style}
         onMouseEnter={(e) => {
-          const text = e.currentTarget.querySelector<HTMLElement>('.gsummaryText')
+          const text = e.currentTarget.querySelector<HTMLElement>('.gsummaryText .ghistoryText')
           if (text && text.scrollWidth > text.clientWidth) e.currentTarget.title = subject
           else clippedTitle(e.currentTarget, subject, tree?.name)
         }}
