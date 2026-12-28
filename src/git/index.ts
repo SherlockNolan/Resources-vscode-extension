@@ -19,6 +19,10 @@ import { Runner, checkedURL, clean } from './runner'
 import { discoverAccounts, setupLocal } from './accountSources'
 import { repoKey, Repository, oid } from './repository'
 import { operate, chooseAction, remoteOf, noDirty } from './actions'
+import { isPushAction } from './pushModel'
+import { pushAction } from './push'
+import { GitHubWriteUnknown } from './github'
+type InitialView = string | { type: 'pushCompare'; base: string; head: string }
 import { patchChoices, type FileChange, type AccountData } from './model'
 const prefix = 'personalResources.git.'
 const config = () => v.workspace.getConfiguration('personalResources.git')
@@ -810,13 +814,13 @@ export class Git {
   private post(r: Repository, m: any) {
     for (const t of this.tabs) if (t.ready && t.repo === r) void t.p.webview.postMessage(m)
   }
-  async open(loc: Location, initial = '') {
+  async open(loc: Location, initial: InitialView = '') {
     if (!this.valid(loc)) throw Error(tr('Select a valid directory'))
     const r = this.online(loc.host) ? await this.load(loc) : undefined
     const tab = [...this.tabs].find((x) => repoKey(x.loc) === (r?.key || repoKey(loc)))
     if (tab) {
       tab.p.reveal()
-      if (initial) await tab.p.webview.postMessage({ type: initial })
+      if (initial) await tab.p.webview.postMessage(typeof initial === 'string' ? { type: initial } : initial)
       return
     }
     const p = v.window.createWebviewPanel(
@@ -892,8 +896,9 @@ export class Git {
     })
     return web.postMessage({ type: 'state', state: r.state })
   }
-  private bindTab(p: v.WebviewPanel, loc: Location, initial = '') {
+  private bindTab(p: v.WebviewPanel, loc: Location, initial: InitialView = '') {
     const tab: Tab = { p, loc }
+    const pushes = new Map<number, AbortController>()
     this.tabs.add(tab)
     p.iconPath = v.Uri.joinPath(this.ctx.extensionUri, 'resources', 'git.svg')
     p.onDidDispose(() => {
@@ -906,12 +911,16 @@ export class Git {
         tab.ready = true
         await this.attach(tab)
         if (initial) {
-          await web.postMessage({ type: initial })
+          await web.postMessage(typeof initial === 'string' ? { type: initial } : initial)
           initial = ''
         }
         return
       }
       if (!tab.ready) return
+      if (m.type === 'cancelPush') {
+        pushes.get(m.request)?.abort(new v.CancellationError())
+        return
+      }
       if (m.type === 'stopWorktrees') {
         if (m.request === tab.scanRequest) tab.scan?.abort()
         return
@@ -927,6 +936,10 @@ export class Git {
         tab.repo === r && web.postMessage({ type: m.type, request: m.request, ...data })
       const f = m.change as FileChange
       switch (m.type) {
+        case 'publishAccounts': {
+          const accounts = await v.authentication.getAccounts('github')
+          return reply({ accounts: accounts.map(({ id, label }) => ({ id, label })) })
+        }
         case positionSetting: {
           if (m.position !== 'bottom' && m.position !== 'right') return
           const target =
@@ -1024,8 +1037,23 @@ export class Git {
           })
         case 'patch':
           return this.pickPatch(r, f, m.id)
-        case 'action':
-          return this.action(r, m)
+        case 'action': {
+          if (!isPushAction(m.id) || !Number.isSafeInteger(m.request)) return this.action(r, m)
+          const push = new AbortController()
+          pushes.set(m.request, push)
+          let failed = false
+          try {
+            return await this.action(r, m, { signal: push.signal }, () => {
+              failed = true
+            })
+          } catch (e) {
+            failed = !push.signal.aborted && !(e instanceof v.CancellationError)
+            if (!push.signal.aborted || e instanceof GitHubWriteUnknown) throw e
+          } finally {
+            pushes.delete(m.request)
+            if (tab.repo === r) void web.postMessage({ type: 'pushDone', request: m.request, failed })
+          }
+        }
       }
     })
   }
@@ -1087,7 +1115,17 @@ export class Git {
     const box = this.scm.input(r)
     if (box && box.value !== text) box.value = text
   }
-  async action(r: Repository, m: any): Promise<unknown> {
+  async action(
+    r: Repository,
+    m: any,
+    feedback?: { signal?: AbortSignal },
+    failed?: () => void,
+  ): Promise<unknown> {
+    if ((m.id === 'push' && !r.state.remotes.length) || (m.id === 'publishGithub' && !m.form)) {
+      if (!r.state.head || r.state.branch === '(detached)')
+        throw Error(tr('Create or switch to a branch with a commit first.'))
+      return this.open(r.loc, 'publishForm')
+    }
     if (m.id === 'menu') {
       const id = await chooseAction()
       if (id) return this.action(r, { ...m, id })
@@ -1147,7 +1185,24 @@ export class Git {
             throw Error(tr('Branch or commit changed. Select the operation again.'))
           return this.action(r, m)
         },
-        () => operate(r, this.accounts, m.id, m, (loc) => this.open(loc)),
+        async () => {
+          if (isPushAction(m.id)) {
+            await pushAction(
+              r,
+              this.accounts,
+              m,
+              {
+                compare: (base, head) => this.open(r.loc, { type: 'pushCompare', base, head }),
+                activity: () => this.command('activities', []),
+                clean: () => noDirty(r),
+                failed,
+              },
+              feedback,
+            )
+            return
+          }
+          await operate(r, this.accounts, m.id, m, (loc) => this.open(loc))
+        },
       )
       if (m.id === 'commit' || m.id === 'amend') {
         this.draft(r, '')

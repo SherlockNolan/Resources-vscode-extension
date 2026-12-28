@@ -1,0 +1,153 @@
+.gtop .gpush {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+}
+.git .gtop .gpush .tool:first-child {
+  padding-right: 4px;
+}
+.git .gtop .gpush .tool:last-child {
+  min-width: 17px;
+  padding: 0 1px;
+}
+.gpush .codicon-warning {
+  color: var(--vscode-editorWarning-foreground);
+}
+.gpush .tool[aria-busy='true'] {
+  color: var(--vscode-textLink-foreground, var(--accent));
+}
+.gpush .tool[aria-busy='true']:hover i::before {
+  content: '\\ead7';
+  animation: none;
+}
+.gpush .tool[aria-busy='true']:hover i {
+  animation: none;
+}
+.gpush .tool:focus-visible {
+  z-index: 1;
+}
+.git dialog.gpublish {
+  padding: 0;
+  width: min(434px, calc(100vw - 24px));
+  margin: auto;
+  max-height: calc(100vh - 24px);
+  background: var(--vscode-quickInput-background, var(--surface));
+  color: var(--vscode-quickInput-foreground, inherit);
+  border: 1px solid var(--vscode-contrastBorder, var(--pane-border));
+  border-radius: 6px;
+  box-shadow: 0 6px 24px var(--vscode-widget-shadow, transparent);
+}
+.gpublish::backdrop {
+  background: color-mix(in srgb, var(--vscode-editor-background) 48%, transparent);
+}
+.gpublish form {
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.gpublish h2 {
+  font: inherit;
+  font-weight: 600;
+  margin: 0;
+}
+.gpublish .gpublishLocation {
+  margin-top: -10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.gpublish label:not(.row) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.git .gpublish :is(input:not([type='checkbox']), select) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 27px;
+}
+.gpublish .gpublishPair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+}
+.gpublish label.row {
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.git .gpublish input[type='checkbox'] {
+  margin: 0;
+  height: 14px;
+  width: 14px;
+  accent-color: var(--accent);
+}
+.gpublish [role='alert'] {
+  color: var(--vscode-editorWarning-foreground);
+}
+.gpublish footer {
+  border-top: 1px solid var(--pane-border);
+  padding-top: 12px;
+}
+.gpublish footer .grow {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gpublish footer .codicon {
+  vertical-align: middle;
+  margin-right: 4px;
+}
+@media (max-width: 400px) {
+  .gpublish .gpublishPair {
+    grid-template-columns: 1fr;
+  }
+}
+@media (min-width: 901px) and (max-width: 1090px) {
+  .git .gtop {
+    column-gap: 2px;
+  }
+  .gtop .toolSeparator {
+    margin-inline: 2px;
+  }
+  .gtop .gpush .tool span {
+    max-width: 112px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (min-width: 561px) and (max-width: 625px) {
+  .git .gtop {
+    column-gap: 1px;
+  }
+  .gtop .gbranch {
+    min-width: 72px;
+  }
+}
+@media (max-width: 470px) {
+  .git .gtop {
+    column-gap: 0;
+  }
+}
+@media (max-width: 360px) {
+  .git .gtop .gpush .tool:last-child {
+    min-width: 16px;
+    padding: 0;
+  }
+  .git .gtop .gpush .tool:first-child {
+    padding-right: 0;
+  }
+  .git .gtop .gproject .codicon {
+    display: none;
+  }
+  .git .gtop .gproject {
+    min-width: 36px;
+    max-width: none;
+  }
+  .git .gtop .tool {
+    min-width: 20px;
+    padding-inline: 1px;
+  }
+}

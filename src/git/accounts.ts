@@ -22,6 +22,12 @@ const gcm: Source = { type: 'gcm', name: 'Git Credential Manager' }
 const agent = (): Source => ({ type: 'agent', name: tr('Local SSH Agent') })
 const server = (): Source => ({ type: 'server', name: tr('Use Git configuration on the target') })
 const tokenKey = (id: string) => 'git.token.' + id
+export type PushRequest = {
+  url: string
+  verify: () => Promise<void>
+  switchAccount: boolean
+  github?: { name: string; accountId: string }
+}
 export const ask = async (prompt: string, value = '', password = false) => {
   const raw = await v.window.showInputBox({ prompt, value, password, ignoreFocusOut: true })
   if (!raw?.trim()) throw new v.CancellationError()
@@ -187,6 +193,7 @@ export class Accounts {
       const saved = this.grant(scope)
       if (saved) return sourceName(saved.source)
       if (push && this.askPush.includes(scope)) return tr('Ask every time')
+      if (push && !repo.loc.host && this.policy(repo.loc) === 'auto') return tr('Local Git credentials')
       return sourceName(this.preferred(repo.loc, url)) + ' · ' + tr('Not authorized')
     } catch {
       return tr('Select Account')
@@ -229,10 +236,11 @@ export class Accounts {
     return this.add(choice.type, choice.account)
   }
 
-  private async chooseSource(url: string, remote: string, push: boolean) {
+  private async chooseSource(url: string, remote: string, push: boolean, local = false) {
     const items: (v.QuickPickItem & { source?: Source })[] = this.sources
       .filter((s) => compatible(s, url))
       .map((source) => ({ label: source.name, description: sourceLabel(source), source }))
+    if (local && push) items.push({ label: tr('Local Git credentials'), source: server() })
     items.push({ label: '$(add) ' + tr('Add Account') })
     const choice = await v.window.showQuickPick(items, {
       title: (push ? tr('Push Access') : tr('Read Access')) + ' · ' + remote,
@@ -262,14 +270,42 @@ export class Accounts {
     remote: string,
     url: string,
     scope: string,
-    options: { select?: boolean; push: boolean; pushing?: boolean; signal?: AbortSignal },
+    options: {
+      select?: boolean
+      push: boolean
+      pushing?: boolean
+      signal?: AbortSignal
+      request?: PushRequest
+      remember?: (binding: Binding) => void
+    },
   ): Promise<Binding | undefined> {
     const { select, push, pushing, signal } = options
-    if (!select && this.grant(scope)) return
+    const request = options.request
+    const github: Source | undefined =
+      request?.github && checkedURL(url) === 'https' && new URL(url).origin === 'https://github.com'
+        ? (this.sources.find((s) => s.type === 'github' && s.accountId === request.github!.accountId) ?? {
+            type: 'github',
+            ...request.github,
+          })
+        : undefined
+    if (!select && !github && this.grant(scope)) return
     const policy = this.policy(loc)
+    if (!loc.host && pushing && !select && !this.askPush.includes(scope) && (github || policy === 'auto')) {
+      return {
+        ...loc,
+        remote,
+        url,
+        scope,
+        push,
+        source: github ?? server(),
+        approved: true,
+        inherited: policy,
+      }
+    }
     const preferred = select ? undefined : this.preferred(loc, url)
     const choose = checkedURL(url) !== 'file' && (select || (push && preferred?.type !== 'server'))
-    const source = choose ? await this.chooseSource(url, remote, push) : (preferred ?? server())
+    const source =
+      github ?? (choose ? await this.chooseSource(url, remote, push, !loc.host) : (preferred ?? server()))
     signal?.throwIfAborted()
     const title = tr('Allow this repository to use {0}?', sourceName(source))
     const detail = [
@@ -300,18 +336,32 @@ export class Accounts {
     const remember = tr('Allow and Remember')
     const ask = tr('Ask every time')
     const once = tr('Only this time')
-    const buttons = pushing ? (this.askPush.includes(scope) ? [once] : [once, remember, ask]) : [remember]
+    const buttons = pushing
+      ? this.askPush.includes(scope)
+        ? [once]
+        : [once, remember, ask]
+      : push && select
+        ? [remember, ask]
+        : [remember]
     const decision = await v.window.showWarningMessage(title, { modal: true, detail }, ...buttons)
     if (!decision) throw new v.CancellationError()
     signal?.throwIfAborted()
     if (push && decision !== once) {
       const others = this.askPush.filter((s) => s !== scope)
       await this.ctx.globalState.update('git.askPush', decision === ask ? [...others, scope] : others)
+      if (decision === ask) await this.revoke(scope)
     }
     if (decision !== remember) return binding
+    if (options.remember) {
+      options.remember(binding)
+      return binding
+    }
+    await this.remember(binding)
+  }
+  private async remember(binding: Binding) {
     await this.ctx.globalState.update('git.bindings', [
       binding,
-      ...this.bindings.filter((b) => b.scope !== scope),
+      ...this.bindings.filter((b) => b.scope !== binding.scope),
     ])
   }
   async login(scope: string, background: boolean, signal?: AbortSignal, once?: Binding): Promise<Login> {
@@ -358,9 +408,13 @@ export class Accounts {
     remote: string,
     extra: string[] = [],
     background = false,
+    feedback: { signal?: AbortSignal } = {},
+    request?: PushRequest,
   ): Promise<string | undefined> {
     const label = tr({ fetch: 'Fetch', pull: 'Pull', push: 'Push', test: 'Test Access' }[op]) + ' ' + remote
     const url = await this.url(repo, remote, op === 'push', background, tr('{0} · Check URL', label))
+    if (request && request.url !== url)
+      throw Error(tr('The authorization or remote changed. Select it again.'))
     const push = op === 'push' && checkedURL(url) !== 'file'
     const target = await this.scope(repo.loc, remote, url, push)
     if (op === 'push' && repo.state.branch === '(detached)')
@@ -376,18 +430,33 @@ export class Accounts {
             remote,
             ...extra.filter((x) => x.startsWith('HEAD:')),
           ]
-    if (op === 'push' && !repo.state.upstream) args.push('HEAD:refs/heads/' + valid(repo.state.branch))
+    if (op === 'push' && !repo.state.upstream && !extra.some((x) => x.startsWith('HEAD:')))
+      args.push('HEAD:refs/heads/' + valid(repo.state.branch))
     if (op === 'pull' && repo.state.upstream.startsWith(remote + '/'))
       args.push(repo.state.upstream.slice(remote.length + 1))
-    return repo.run(args, {
+    let pending: Binding | undefined
+    const result = await repo.run(args, {
       label,
       write: op !== 'test',
       background,
+      ...feedback,
       login: async (signal) => {
         const once = background
           ? undefined
-          : await this.approve(repo.loc, remote, url, target, { push, pushing: push, signal })
+          : await this.approve(repo.loc, remote, url, target, {
+              push,
+              pushing: push,
+              signal,
+              request,
+              select: request?.switchAccount,
+              remember: push
+                ? (b) => {
+                    pending = b
+                  }
+                : undefined,
+            })
         const login = await this.login(target, background, signal, once)
+        await request?.verify()
         if (checkedURL(url) !== 'file') {
           const current = await repo.run(
             ['remote', 'get-url', ...(op === 'push' ? ['--push'] : []), '--all', remote],
@@ -401,7 +470,9 @@ export class Accounts {
           )
           if (
             current.trim() !== url ||
-            (once ? once.inherited !== this.policy(repo.loc) : !this.grant(target))
+            (once
+              ? once.inherited !== undefined && once.inherited !== this.policy(repo.loc)
+              : !this.grant(target))
           )
             throw Error(tr('The authorization or remote changed. Select it again.'))
         }
@@ -409,5 +480,8 @@ export class Accounts {
       },
       retry: op === 'fetch' || op === 'test' ? () => this.network(repo, op, remote, extra) : undefined,
     })
+    if (pending && (!pending.source.id || this.sources.some((s) => s.id === pending?.source.id)))
+      await this.remember(pending)
+    return result
   }
 }

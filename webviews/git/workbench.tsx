@@ -38,6 +38,8 @@ import {
   type TreeFilter,
 } from './refs'
 import { useWorktrees, WorktreeChanges } from './worktrees'
+import { PushButton } from './push'
+import './push.css'
 import { atPointer, Menu, MenuItem, MoreMenu, type MenuTarget } from '../menu'
 const actions: Record<string, string[][]> = {
   branch: [
@@ -594,6 +596,7 @@ function RepositoryView() {
   const [nav, setNav] = useState(() => navigationLayout())
   const labels = useMemo(() => historyLabels(state?.refs || []), [state?.refs])
   const [columnMenu, showColumns] = useState<MenuTarget>()
+  const [publish, setPublish] = useState(false)
   const hoverRef = useRef<((ref?: Ref) => void) | null>(null)
   function updateNav(layout: NavigationLayout) {
     setNav(layout)
@@ -638,6 +641,12 @@ function RepositoryView() {
       remember({ host: m.state.host, path: m.state.path })
     }
     if (m.type === 'menu') act('menu')
+    if (m.type === 'publishForm') setPublish(true)
+    if (m.type === 'pushCompare') {
+      go({ ...empty, query: m.head })
+      select(m.head)
+      setCompare(m.base)
+    }
     if (m.type === 'filterFile') go({ ...empty, file: m.file })
     if (m.type === 'commitDetailsPosition') setPosition(m.position === 'right' ? 'right' : 'bottom')
     if (m.type === 'gitNavigation') setNav(navigationLayout(m.layout))
@@ -705,15 +714,10 @@ function RepositoryView() {
           {icon('chevron-down')}
         </button>
         <span className="toolSeparator" aria-hidden="true" />
-        {['Fetch', 'Pull', 'Push', 'Stash'].map((s, i) => (
-          <Button
-            name={['cloud-download', 'arrow-down', 'arrow-up', 'archive'][i]}
-            key={s}
-            title={tr(s)}
-            label={tr(s)}
-            click={() => act(s.toLowerCase())}
-          />
-        ))}
+        <Button name="cloud-download" title={tr('Fetch')} label={tr('Fetch')} click={() => act('fetch')} />
+        <Button name="arrow-down" title={tr('Pull')} label={tr('Pull')} click={() => act('pull')} />
+        <PushButton state={state} openPublish={publish} clearPublish={() => setPublish(false)} />
+        <Button name="archive" title={tr('Stash')} label={tr('Stash')} click={() => act('stash')} />
         <span className="grow" />
         <Button
           name="account"

@@ -75,6 +75,26 @@ Open a conflicted file under **Merge Conflicts** to compare the current and inco
 
 Right-click a branch, commit, tag, stash, worktree, or submodule for actions specific to it. **More Git Actions** also lists operations such as cherry-pick, revert, and reset. For **Interactive Rebase…**, select the base immediately before the linear sequence to edit. Review the order and actions before starting. Rebase rewrites the affected commits.
 
+## Push and publish
+
+In the Git toolbar, the main button follows the checked-out branch. Choose the adjacent arrow for other destinations and account options.
+
+| Current state | Main action |
+| --- | --- |
+| No remote | **Publish to GitHub** opens a form. Check the GitHub account, personal or organization owner, repository name, visibility, remote name and branch. Review the target before creating it. New repositories default to private. |
+| No upstream | **Publish Branch** pushes the current branch to an existing remote and sets tracking. To choose a different branch name, open **Publish Branch…** from the menu. |
+| Tracking a remote branch | **Push** shows the number of outgoing commits when available. An explicit push remote takes priority over the tracked remote. |
+
+**Push to…** lets you choose a one-time destination without changing tracking. **Sync Changes…** pulls fast-forward changes from the upstream before pushing. It stops if the histories diverge. **Force Push with Lease** asks you to review the exact branch and expected remote commit. Fetch and review the changes if the lease is stale.
+
+For GitHub.com, Resources uses the GitHub session in VS Code to create repositories, manage forks and open pull requests. These actions are available for repositories on connected SSH hosts as well as local checkouts. Publishing adds a named remote and pushes commits only. If creation succeeds but push fails, use the existing remote to finish.
+
+- **Push to Fork…** finds a fork under your account or lets you enter an existing fork as `owner/name`. Review any proposed rename of `origin` to `upstream` before accepting. Resources keeps other remotes intact.
+- **Fetch Upstream** reads from the configured upstream remote or helps add the parent of a GitHub fork. **Sync Fork…** updates a branch on GitHub and fetches it. Your local working files stay unchanged.
+- **Create Pull Request…** uses the published branch on the chosen remote. Review the source and base, enter a title and optional description, then confirm. The pull request opens in your browser.
+
+If authentication fails, use **Switch Account** or sign in again. A write denial on GitHub can lead to **Push to Fork…**. For a non-fast-forward rejection, compare the commits or pull changes before pushing again. Check **Git Activity** before repeating a push whose result is unknown.
+
 ## Accounts and access
 
 The SSH login to a computer and the Git credentials for a repository's remote are separate. For example, connecting to `lab-gpu` lets you open a checkout there. Fetching from its `origin` can still require authorization.
@@ -86,7 +106,7 @@ The SSH login to a computer and the Git credentials for a repository's remote ar
 
 Drag accounts to change priority. With the keyboard, focus the grip and press Up or Down. New authorizations prefer the first compatible account. Saved permissions keep their previous selection. Under **Repositories**, use **All Servers** to filter by host or **Open Repository** to add a checkout. The filter also applies to **Saved Permissions**.
 
-On your first push with local credentials, choose a compatible account or **Add Account**. **Only this time** applies to that task. **Allow and Remember** saves permission for the selected target. **Ask every time** keeps future pushes interactive until you save a choice with **Push Access**. To change a remembered choice, use **Push Access** or revoke it under **Saved Permissions**.
+On a local checkout, **Auto** uses the system Git credential helpers or SSH configuration for an ordinary push. A saved push grant or an explicit choice to ask every time takes priority. **Push Account…** lets you select a different account. When forwarding credentials to a server, choose a compatible account or **Add Account** and review the target. **Only this time** applies to that task. **Allow and Remember** saves a grant after that push succeeds. **Ask every time** keeps future pushes interactive until you save a choice with **Push Access**. To change a remembered choice, use **Push Access** or revoke it under **Saved Permissions**.
 
 | Credential source | How it works |
 | --- | --- |
