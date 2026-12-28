@@ -27,7 +27,7 @@ The three Resources views appear in Explorer by default.
 A profile can group folders from several machines without changing your VS Code `.code-workspace` file.
 
 1. Run **Resources: New Workspace Profile…** and give the profile a name such as `Training`.
-2. Click **Add Folder to Resources Workspace** in the view header. Choose the local computer or an SSH server, browse to a directory, then select **Add This Folder**. For a disconnected server, confirm the connection to continue. Use **Folder Locations** to jump to a drive, root, pinned or recent folder, or **Go to Folder Path** to enter a path. To add a specific folder directly, use its context menu. In a Files tab, use **Add Current Folder to Resources Workspace**.
+2. Click **Add Folder to Resources Workspace** in the view header. Type a path such as `F:\Projects` or clear the field to see drives, recent locations, and SSH servers. Once connected to a server, type its path such as `/data/`. Use arrow keys to focus a candidate, `Space` to toggle its checkbox, and `Enter` to enter it. `Tab` completes a folder path and shows that folder’s contents. Choose **OK** or press `Ctrl+Enter` to save all selections. The selection carries across drives and servers. Use a folder’s context menu to add it directly, or choose **Add Current Folder to Resources Workspace** in a Files tab.
 3. Run **Resources: Group and Sort…** to group roots by host or show a flat list. Drag one project root onto another to reorder the shortcuts. Removing a project from the profile keeps the folder on disk.
 4. Use **Resources: Switch Workspace Profile…** to change sets. Resources saves your folders and the Git repositories you open in each profile. After restarting VS Code, choose a profile from **Resources Workspace** or **Resources Repositories**. The picker lists the last selection first. Offline shortcuts stay available until you choose to connect.
 
@@ -58,7 +58,7 @@ In `~/training`, press `Ctrl+L` and type `/home/demo/training/co`. With **config
 
 Use `↑` and `↓` to choose a suggestion. Press `Tab` to complete it and continue into a directory. Press `Enter` to open the folder or file, or `Esc` to cancel. Type a leading dot to suggest hidden names. The list shows up to 120 matches.
 
-The location selector changes the host for the current tab. Selecting a disconnected alias requests a connection to that server.
+Use the location selector to switch hosts or open a local drive, including when the navigation pane is hidden. Selecting a disconnected alias requests a connection to that server. Press `F5` to refresh the current folder and detect drives that have been added or removed. On Windows, a network share such as `\\nas\share\` appears as a single breadcrumb root.
 
 ## Large directories
 

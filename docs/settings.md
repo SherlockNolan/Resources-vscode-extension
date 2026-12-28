@@ -13,6 +13,7 @@ Resources follows VS Code's display language. Run **Configure Display Language**
 | `personalResources.sshConfig` | `""` | Empty uses `~/.ssh/config`. To use another file, supply its local path. |
 | `personalResources.interval` | `1` | Seconds between samples when the target is visible in the focused window. Range 1–60. |
 | `personalResources.backgroundInterval` | `5` | Seconds between background samples. Range 1–120. |
+| `personalResources.monitor.historyMinutes` | `5` | Minutes of chart history kept in memory per host. Range 1–120. Reloading VS Code clears the samples. |
 | `personalResources.remote.autoMonitor` | `true` | Start sampling the current trusted Remote-SSH host through the installed helper. |
 
 Changing the SSH configuration path can disconnect existing sessions. After editing aliases in the current file, run **Resources: Refresh**. Removing an alias from the list can close its session.
@@ -24,7 +25,7 @@ Changing the SSH configuration path can disconnect existing sessions. After edit
 | `personalResources.files.integrateInExplorer` | `true` | Show Workspace, Locations, and Transfers in Explorer. Set to `false` for a separate Files icon. |
 | `personalResources.files.autoReveal` | `true` | Follow the active file or folder in the [Files tab's tree](files.md#navigate-with-the-folder-tree) when visible. Otherwise use the sidebar. This never opens an SSH connection. |
 | `personalResources.files.directoryPageSize` | `10000` | Entries per directory batch. Set to `0` for the complete listing. |
-| `personalResources.files.useSystemFolderPicker` | `false` | Use the system folder dialog after selecting the local computer in Add Folder. |
+| `personalResources.files.useSystemFolderPicker` | `false` | Show an option to select local folders using the system dialog in Add Folder. |
 
 ## Git
 

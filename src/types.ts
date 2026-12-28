@@ -90,7 +90,7 @@ export interface FilePage {
   directory?: { more: boolean; loading: boolean; error?: string }
   tasks: TransferInfo[]
 }
-export type Point = { t: number; values: Record<string, number | null> }
+export type Point = { t: number; interval?: number; values: Record<string, number | null> }
 export interface Device {
   idx: number
   shared?: boolean
@@ -204,6 +204,7 @@ export interface MonitorPage {
   points?: Point[]
   details?: Details
   warnings?: string[]
-  interval?: number
+  refreshSeconds?: number
+  historyMinutes?: number
   helper?: { state: 'required' | 'installing' | 'reload' | 'untrusted'; error?: string }
 }

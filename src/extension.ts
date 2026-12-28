@@ -35,6 +35,7 @@ import type {
 import { Git } from './git'
 import { TunnelPanel } from './tunnels'
 import { registerQuickStart } from './quickStart'
+import { monitorSettings, validMonitorValue, type MonitorSetting } from './monitorSettings'
 const id = 'personalResources.'
 const localHome = { host: '', path: homedir() }
 type View = v.WebviewPanel | v.WebviewView
@@ -247,6 +248,14 @@ export async function activate(ctx: v.ExtensionContext) {
     if (query || (tab.directory && locationId(tab.directory.listing.location) !== locationId(loc)))
       releaseDirectory(tab)
     void web.postMessage({ type: 'busy' })
+    const scan = (drives ??= storage.roots())
+    void scan.then(
+      (roots) => {
+        if (serial === tab.serial && tab.roots !== roots)
+          void web.postMessage({ type: 'fileRoots', roots })
+      },
+      () => {},
+    )
     try {
       if (loc.host && !sessions.all.get(loc.host)?.online) {
         releaseDirectory(tab)
@@ -266,7 +275,7 @@ export async function activate(ctx: v.ExtensionContext) {
       const results = query
         ? await storage.search(loc, query.text, query.content, request.signal, query.options)
         : undefined
-      const roots = await (drives ??= storage.roots())
+      const roots = await scan
       if (serial !== tab.serial) return
       tab.folder = loc
       tab.roots = roots
@@ -407,8 +416,11 @@ export async function activate(ctx: v.ExtensionContext) {
               await loadTab(tab, 'push', localHome)
               break
             case 'go':
-              if (m.reason === 'refresh' && !tab.search && !tab.directory?.listing.loading)
-                directories.invalidate(validate(m.folder))
+              if (m.reason === 'refresh') {
+                drives = undefined
+                if (!tab.search && !tab.directory?.listing.loading)
+                  directories.invalidate(validate(m.folder))
+              }
               await loadTab(
                 tab,
                 ['back', 'forward', 'refresh'].includes(m.reason) ? m.reason : 'push',
@@ -496,14 +508,26 @@ export async function activate(ctx: v.ExtensionContext) {
     )
     render(web, ctx.extensionUri, 'files')
   }
+  function monitorSetting(key: MonitorSetting) {
+    const value = settings().get(key)
+    return validMonitorValue(key, value) ? value : monitorSettings[key].default
+  }
   function interval(session: Session) {
     const fg =
       v.window.state.focused &&
       Array.from(boards).some((board) => board.target.visible && board.host === session.host)
-    return fg ? settings().get<number>('interval', 1) : settings().get<number>('backgroundInterval', 5)
+    return monitorSetting(fg ? 'interval' : 'backgroundInterval')
+  }
+  function startMonitor(session: Session) {
+    if (needsHelper(session.host)) return
+    session.setHistoryMinutes(monitorSetting('monitor.historyMinutes'))
+    session.startMonitor(interval(session))
   }
   function cadence() {
-    for (const s of sessions.monitored()) s.setInterval(interval(s))
+    for (const s of sessions.monitored()) {
+      s.setHistoryMinutes(monitorSetting('monitor.historyMinutes'))
+      s.setInterval(interval(s))
+    }
   }
   function needsHelper(host?: string) {
     return !!native && host === native.host && !native.info
@@ -511,6 +535,8 @@ export async function activate(ctx: v.ExtensionContext) {
   function send(board: Board) {
     if (!board.ready || !board.target.visible) return
     const s = sessions.monitor(board.host)
+    const historyMinutes = monitorSetting('monitor.historyMinutes')
+    s?.setHistoryMinutes(historyMinutes)
     const history = s?.points || []
     const offset = board.lastSent ? history.findIndex((point) => point.t === board.lastSent) : -1
     const points = offset === -1 ? history : history.slice(offset + 1)
@@ -523,7 +549,8 @@ export async function activate(ctx: v.ExtensionContext) {
       points,
       details: s?.details,
       warnings: s?.warnings,
-      interval: s?.interval,
+      refreshSeconds: monitorSetting('interval'),
+      historyMinutes,
       helper: needsHelper(board.host)
         ? {
             state: !v.workspace.isTrusted
@@ -608,7 +635,7 @@ export async function activate(ctx: v.ExtensionContext) {
               board.host = s.host
               if ('title' in target && 'onDidChangeViewState' in target)
                 target.title = 'Monitor · ' + (s.host || tr('Local'))
-              if (!needsHelper(s.host)) s.startMonitor(interval(s))
+              startMonitor(s)
               cadence()
               send(board)
             }
@@ -627,6 +654,23 @@ export async function activate(ctx: v.ExtensionContext) {
           }
           if (m.type === 'batch') return ops.batch()
           if (m.type === 'config') return v.commands.executeCommand(id + 'config')
+          if (m.type === 'monitorSettings')
+            return v.commands.executeCommand(
+              'workbench.action.openSettings',
+              Object.keys(monitorSettings)
+                .map((key) => '@id:' + id + key)
+                .join(' '),
+            )
+          if (m.type === 'refreshInterval') {
+            if (!validMonitorValue('interval', m.seconds)) return
+            const config = settings()
+            const scope =
+              config.inspect('interval')?.workspaceValue === undefined
+                ? v.ConfigurationTarget.Global
+                : v.ConfigurationTarget.Workspace
+            await config.update('interval', m.seconds, scope)
+            return
+          }
           if (m.type === 'full') return showMonitor(board.host)
           if (m.type === 'disconnect') {
             sessions.closeMonitor(m.host)
@@ -689,7 +733,7 @@ export async function activate(ctx: v.ExtensionContext) {
     const target = panel('metrics', host === undefined ? 'Monitor' : 'Monitor · ' + (host || tr('Local')))
     bindBoard(target, host)
     const s = sessions.monitor(host ?? native?.host)
-    if (explicit && s?.online && !s.monitoring && !needsHelper(s.host)) s.startMonitor(interval(s))
+    if (explicit && s?.online && !s.monitoring) startMonitor(s)
     cadence()
   }
   ctx.subscriptions.push(
@@ -710,11 +754,17 @@ export async function activate(ctx: v.ExtensionContext) {
       if (e.affectsConfiguration('personalResources.sshConfig')) safely(sessions.load())
       if (native?.info && e.affectsConfiguration('personalResources.remote.autoMonitor')) {
         const s = sessions.get(native.host)
-        if (settings().get('remote.autoMonitor', true)) s.startMonitor(interval(s))
+        if (settings().get('remote.autoMonitor', true)) startMonitor(s)
         else s.stopWorkspaceMonitor()
       }
       if (e.affectsConfiguration(directoryPageSetting)) refresh()
       cadence()
+      if (Object.keys(monitorSettings).some((key) => e.affectsConfiguration(id + key))) {
+        for (const board of boards) {
+          if (e.affectsConfiguration(id + 'monitor.historyMinutes')) board.lastSent = undefined
+          send(board)
+        }
+      }
     }),
     sessions.onChange((host) => {
       tree.refresh()
@@ -872,7 +922,7 @@ export async function activate(ctx: v.ExtensionContext) {
     const available = await native.connect()
     const s = sessions.attach()
     if (s && available) {
-      if (settings().get('remote.autoMonitor', true) && !s.monitoring) s.startMonitor(interval(s))
+      if (settings().get('remote.autoMonitor', true) && !s.monitoring) startMonitor(s)
       await git.syncWorkspace()
     }
     refresh()

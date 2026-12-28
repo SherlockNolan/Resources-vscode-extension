@@ -1,7 +1,8 @@
 import { tr } from '../src/i18n'
 import React, { useState, useMemo, useEffect } from 'react'
-import { Button, icon, persist, saved, send, size, useMessages } from './common'
+import { Button, icon, persist, send, size, useMessages } from './common'
 import { processEntries, type ProcessView, type ProcessSort as Sort } from '../src/core/processViews'
+import { monitorSettings } from '../src/monitorSettings'
 import { Overview } from './cards'
 import type { MonitorPage, ProcessRow } from '../src/types'
 
@@ -221,14 +222,14 @@ export function Monitor() {
   const [filter, setFilter] = useState('')
   const [picking, setPicking] = useState(false)
   const [section, setSection] = useState<'all' | 'process'>('all')
-  const [minutes, setMinutes] = useState<number>(saved.minutes || 5)
   const [gpu, setGpu] = useState<number>()
   useMessages((m) => {
     if (m.type === 'monitor')
       setPage((prev) => {
         if (!m.append || prev.host !== m.page.host) return m.page
-        const points = [...(prev.points || []), ...m.page.points]
-        const cutoff = (points.at(-1)?.t || 0) - 1800000
+        const points = [...(prev.points || []), ...(m.page.points || [])]
+        const minutes = m.page.historyMinutes ?? monitorSettings['monitor.historyMinutes'].default
+        const cutoff = (points.at(-1)?.t || 0) - minutes * 60000
         return { ...m.page, points: points.filter((p) => p.t >= cutoff) }
       })
   })
@@ -239,8 +240,8 @@ export function Monitor() {
   const online = current?.status === 'Connected'
   const p = model?.performance
   useEffect(() => {
-    persist({ host, minutes })
-  }, [host, minutes])
+    persist({ host })
+  }, [host])
   useEffect(() => {
     setGpu(undefined)
     setPicking(false)
@@ -249,12 +250,12 @@ export function Monitor() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [section])
-  const span = minutes * 60000
-  const data = useMemo(() => {
-    const points = page.points || []
-    return points.filter((item) => item.t >= (points.at(-1)?.t || 0) - span)
-  }, [page.points, span])
-  const history = { points: data, span }
+  const refreshSeconds = page.refreshSeconds ?? monitorSettings.interval.default
+  const intervals = [...new Set([1, 2, 3, 5, 10, 15, 30, 60, refreshSeconds])].sort((a, b) => a - b)
+  const history = {
+    points: page.points || [],
+    span: (page.historyMinutes ?? monitorSettings['monitor.historyMinutes'].default) * 60000,
+  }
   const tool = (type: string, name: string, title: string, label?: string) => (
     <Button name={name} title={title} click={() => send(type, { host })} label={label} />
   )
@@ -403,20 +404,19 @@ export function Monitor() {
         {!helper && (
           <>
             <span className="grow" />
-            <small className={current.paused ? '' : 'live'}>
-              {current.paused ? tr('Paused') : page.interval + ' s'}
-            </small>
+            {current.paused && <small>{tr('Paused')}</small>}
             <select
-              value={minutes}
-              aria-label={tr('History range')}
-              onChange={(e) => setMinutes(+e.target.value)}
+              value={refreshSeconds}
+              aria-label={tr('Refresh Interval')}
+              onChange={(e) => send('refreshInterval', { seconds: Number(e.target.value) })}
             >
-              {[1, 5, 10, 30].map((n) => (
+              {intervals.map((n) => (
                 <option key={n} value={n}>
-                  {tr('{0} min', n)}
+                  {tr('{0} s', n)}
                 </option>
               ))}
             </select>
+            {tool('monitorSettings', 'gear', tr('Monitor Settings'))}
           </>
         )}
       </div>

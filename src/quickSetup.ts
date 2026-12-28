@@ -1,3 +1,5 @@
+import { validMonitorValue } from './monitorSettings'
+
 export const setupKeys = [
   'files.integrateInExplorer',
   'interval',
@@ -15,11 +17,6 @@ export function validChoice(key: SetupKey, value: unknown) {
       return value === 'manual' || value === 'periodic' || value === 'open'
     case 'interval':
     case 'backgroundInterval':
-      return (
-        typeof value === 'number' &&
-        Number.isInteger(value) &&
-        value >= 1 &&
-        value <= (key === 'interval' ? 60 : 120)
-      )
+      return validMonitorValue(key, value)
   }
 }

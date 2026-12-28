@@ -58,7 +58,7 @@ export class AddressBar {
     return addressTarget(folder, raw, home)
   }
 
-  async suggest(folder: Location, text: string, hidden: boolean) {
+  async suggest(folder: Location, text: string, hidden: boolean, foldersOnly = false) {
     const system = paths(folder)
     const input = system.sep === '/' ? text : text.replaceAll('/', '\\')
     if (!folder.host && input.startsWith('\\\\') && !folder.path.startsWith('\\\\'))
@@ -76,7 +76,8 @@ export class AddressBar {
     const { entries, partial } = await this.read(base)
     const matches = entries
       .filter(
-        ({ name }) =>
+        ({ name, directory }) =>
+          (!foldersOnly || directory) &&
           (hidden || prefix.startsWith('.') || !name.startsWith('.')) &&
           name.toLocaleLowerCase().includes(query),
       )

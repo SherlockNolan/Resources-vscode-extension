@@ -1454,6 +1454,37 @@
     },
     "keybindings": [
       {
+        "command": "personalResources.completeFolderPath",
+        "key": "tab",
+        "when": "inQuickOpen && personalResources.addFolderPicker"
+      },
+      {
+        "command": "personalResources.nextFolderCandidate",
+        "key": "down",
+        "when": "inQuickOpen && personalResources.addFolderPicker"
+      },
+      {
+        "command": "personalResources.previousFolderCandidate",
+        "key": "up",
+        "when": "inQuickOpen && personalResources.addFolderPicker"
+      },
+      {
+        "command": "personalResources.toggleFolderSelection",
+        "key": "space",
+        "when": "inQuickOpen && personalResources.addFolderPicker && personalResources.addFolderCandidateFocused"
+      },
+      {
+        "command": "personalResources.enterFolderCandidate",
+        "key": "enter",
+        "when": "inQuickOpen && personalResources.addFolderPicker"
+      },
+      {
+        "command": "personalResources.finishFolderSelection",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "inQuickOpen && personalResources.addFolderPicker"
+      },
+      {
         "command": "personalResources.copyPath",
         "key": "ctrl+alt+c",
         "win": "shift+alt+c",
@@ -1617,6 +1648,13 @@
           "minimum": 1,
           "maximum": 120,
           "description": "%backgroundInterval.description%"
+        },
+        "personalResources.monitor.historyMinutes": {
+          "type": "integer",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 120,
+          "description": "%monitor.historyMinutes.description%"
         },
         "personalResources.git.commitDetailsPosition": {
           "type": "string",

@@ -34,6 +34,7 @@ function Background({
       {series.map((key, i) => {
         let path = '',
           lastTime = 0,
+          lastInterval = 1,
           lastX = ''
         const close = () => {
           if (lastX) path += 'L' + lastX + ' 100Z'
@@ -41,7 +42,9 @@ function Background({
         }
         for (const point of points) {
           const value = point.values[key]
-          if (value == null || point.t - lastTime > 20000) close()
+          const interval = point.interval ?? 1
+          if (value == null || point.t - lastTime > Math.max(20000, 2000 * Math.max(interval, lastInterval)))
+            close()
           if (value == null) continue
           const x = (300 - (300 * (end - point.t)) / span).toFixed(2)
           const y = (100 - Math.min(100, Math.max(0, (100 * value) / scale))).toFixed(1)
@@ -49,6 +52,7 @@ function Background({
           path += 'L' + x + ' ' + y
           lastX = x
           lastTime = point.t
+          lastInterval = interval
         }
         close()
         return <path key={key} d={path} fill={rate ? (i ? 'var(--bar)' : 'var(--warn)') : tone(usage)} />

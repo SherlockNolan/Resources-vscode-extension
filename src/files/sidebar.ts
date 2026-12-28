@@ -27,6 +27,7 @@ export class FilesSidebar {
   private revealing = 0
   private timer?: NodeJS.Timeout
   private serial = 0
+  private pickingProject = false
   private get profiles() {
     return this.tree.profiles
   }
@@ -295,6 +296,7 @@ export class FilesSidebar {
     return this.add(folders)
   }
   private async pickProject() {
+    if (this.pickingProject) return
     const active = this.active()
     const here = active && (active.file ? parent(active.loc) : active.loc)
     const shortcuts = [
@@ -307,14 +309,20 @@ export class FilesSidebar {
       ...this.profiles.recent,
       ...this.tree.projectRoots(),
     ]
-    const folders = await pickWorkspaceFolders(
-      this.sessions,
-      this.storage,
-      tr('Add Folder to {0}', this.profiles.title()),
-      shortcuts,
-      config().get<boolean>('useSystemFolderPicker', false),
-    )
-    return this.add(folders)
+    this.pickingProject = true
+    try {
+      const folders = await pickWorkspaceFolders(
+        this.sessions,
+        this.storage,
+        tr('Add Folder to {0}', this.profiles.title()),
+        shortcuts,
+        config().get<boolean>('useSystemFolderPicker', false),
+        here,
+      )
+      await this.add(folders)
+    } finally {
+      this.pickingProject = false
+    }
   }
   private async chooseProfile() {
     const active = this.profiles.opened

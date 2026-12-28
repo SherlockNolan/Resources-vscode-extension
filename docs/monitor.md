@@ -28,7 +28,7 @@ Click the machine name at the top to switch targets. Each active target keeps up
 | **Stop Monitoring** on the local machine | End local collection |
 | **Disconnect** on a server connected through Resources | Close the remote session, including any shared Linux Files connection |
 
-To stop sampling while keeping remote files open, use **Pause Refreshing**. Reloading VS Code clears the session history.
+Set the foreground refresh interval from the Monitor toolbar. Use **Monitor Settings** beside the dropdown to enter a custom interval, set the background refresh interval, or change how many minutes of history are kept and shown. To stop sampling while keeping remote files open, use **Pause Refreshing**. Reloading VS Code clears the session history.
 
 ## Read the overview
 

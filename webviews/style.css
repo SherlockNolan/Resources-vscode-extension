@@ -235,6 +235,7 @@ footer {
   border-radius: 3px;
 }
 .address {
+  --path-text-inset: 7px;
   flex: 1 1 130px;
   overflow-x: auto;
   gap: 0;
@@ -245,16 +246,32 @@ footer {
   overflow: visible;
   z-index: 10;
 }
+.address.editing:focus-within {
+  border-color: var(--vscode-focusBorder, var(--accent));
+}
+.address.editing:has(.suggestions) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.address > input {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  padding: 0 var(--path-text-inset);
+  background: transparent;
+}
 .address .suggestions {
   position: absolute;
-  top: calc(100% + 3px);
-  left: -1px;
-  right: -1px;
+  inset: calc(100% + 1px) -1px auto;
   padding: 3px;
   color: var(--vscode-quickInput-foreground, var(--vscode-foreground));
   background: var(--vscode-quickInput-background, var(--vscode-editorWidget-background, var(--surface)));
   border: 1px solid var(--vscode-editorWidget-border, var(--border));
-  border-radius: 4px;
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
   box-shadow: 0 4px 14px var(--vscode-widget-shadow, #0005);
 }
 .suggestions [role='listbox'] {
@@ -275,9 +292,12 @@ footer {
   background: var(--vscode-quickInputList-focusBackground, var(--vscode-list-activeSelectionBackground));
   color: var(--vscode-quickInputList-focusForeground, var(--vscode-list-activeSelectionForeground));
 }
-.address .suggestions .codicon {
+.suggestions [role='option'] > .codicon {
+  flex: 0 0 16px;
   font-size: 16px;
+  line-height: 1;
   color: inherit;
+  text-align: center;
 }
 .suggestions small {
   opacity: 0.86;
@@ -287,12 +307,21 @@ footer {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.address .codicon {
+.address > .codicon {
+  flex: 0 0 16px;
   color: var(--muted);
   font-size: 13px;
+  line-height: 1;
+  text-align: center;
 }
-.address button {
+.address > button {
+  flex-shrink: 0;
+  align-self: stretch;
+  min-height: 0;
   padding: 0 4px;
+}
+.address > button:first-child {
+  padding-inline-start: calc(var(--path-text-inset) - 1px);
 }
 .address .rootSlash {
   transform: translateY(-0.08em);
@@ -335,8 +364,7 @@ footer {
 .query:not(:focus-within) #search-error {
   display: none;
 }
-.query input,
-.address input {
+.query input {
   flex: 1;
   height: 25px;
 }
