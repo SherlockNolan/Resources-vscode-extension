@@ -8,10 +8,16 @@ import { locationId } from './profiles'
 type DirectoryItem = Pick<PathChoice, 'name' | 'directory'>
 type Candidates = { entries: DirectoryItem[]; partial: boolean }
 
-export function addressTarget(folder: Location, text: string, home: string): Location {
+function addressInput(folder: Location, text: string) {
   if (typeof text !== 'string' || text.includes('\0')) throw new Error(tr('Invalid path'))
+  if (folder.host && /^\/[a-z]:(?:\/|$)/i.test(folder.path))
+    return text.replaceAll('\\', '/').replace(/^([a-z]:)(?=\/|$)/i, '/$1')
+  return paths(folder).sep === '/' ? text : text.replaceAll('/', '\\')
+}
+
+export function addressTarget(folder: Location, text: string, home: string): Location {
   const system = paths(folder)
-  const raw = system.sep === '/' ? text : text.replaceAll('/', '\\')
+  const raw = addressInput(folder, text)
   const expanded = raw === '~' || raw.startsWith('~' + system.sep) ? system.join(home, raw.slice(1)) : raw
   const value = !folder.host && /^[a-z]:$/i.test(expanded) ? expanded + '\\' : expanded
   if (!folder.host && /^[a-z]:[^\\]/i.test(value))
@@ -60,7 +66,7 @@ export class AddressBar {
 
   async suggest(folder: Location, text: string, hidden: boolean, foldersOnly = false) {
     const system = paths(folder)
-    const input = system.sep === '/' ? text : text.replaceAll('/', '\\')
+    const input = addressInput(folder, text)
     if (!folder.host && input.startsWith('\\\\') && !folder.path.startsWith('\\\\'))
       throw new Error(tr('Press Enter to open the network share'))
     const target = this.resolve(folder, input)

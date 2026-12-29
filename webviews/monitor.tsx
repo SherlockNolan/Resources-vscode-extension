@@ -192,8 +192,8 @@ function HelperSetup({ host, helper }: { host: string; helper: NonNullable<Monit
   const explanation = untrusted
     ? tr('Trust this workspace first')
     : reload
-      ? tr('Reload this SSH window to activate Resources Remote Helper.')
-      : tr('Install Resources Remote Helper to monitor this SSH workspace.')
+      ? tr('Reload this remote window to activate Resources Remote Helper.')
+      : tr('Install Resources Remote Helper to monitor this remote workspace.')
   const label = reload
     ? tr('Reload Window')
     : installing
@@ -379,8 +379,7 @@ export function Monitor() {
             : tool('disconnect', 'debug-disconnect', tr('Disconnect')))}
       </header>
       <div className="row monitorTools">
-        {(current.local || current.workspace || current.platform !== 'windows') &&
-          tool('files', 'files', tr('Browse Files'))}
+        {tool('files', 'files', tr('Browse Files'))}
         {tool('terminal', 'terminal', current.local ? tr('Open Terminal') : tr('SSH Terminal'))}
         {!current.local &&
           tool('forward', 'radio-tower', tr('SSH Tunnels'), page.tunnels ? String(page.tunnels) : undefined)}

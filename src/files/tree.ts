@@ -11,6 +11,9 @@ import { explorerExclusions } from './exclusions'
 export type NodeKind =
   | 'local'
   | 'ssh'
+  | 'wsl'
+  | 'docker'
+  | 'discover'
   | 'stars'
   | 'connected'
   | 'host'
@@ -56,10 +59,12 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   readonly onDidChangeTreeData = this.changed.event
   readonly dragMimeTypes = [fileMime, 'text/uri-list', 'application/vnd.resources.project']
   readonly dropMimeTypes = this.dragMimeTypes
-  readonly groups: Record<'favorites' | 'recent' | 'local' | 'ssh', Item> = {
+  readonly groups: Record<'favorites' | 'recent' | 'local' | 'ssh' | 'docker' | 'wsl', Item> = {
     favorites: { label: tr('Favorites'), kind: 'stars' },
     recent: { label: tr('Recent'), kind: 'recent' },
     local: { label: tr('Local'), kind: 'local' },
+    wsl: { label: 'WSL', kind: 'wsl' },
+    docker: { label: 'Docker / Dev Containers', kind: 'docker' },
     ssh: { label: tr('SSH Servers'), kind: 'ssh' },
   }
   private localRoots?: Promise<Entry[]>
@@ -214,7 +219,9 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       if (pin) node = { label: basename(pin), loc: pin, kind: 'pin', parent: this.groups.favorites }
       else {
         const parent = loc.host
-          ? (await this.getChildren(this.groups.ssh)).find((i) => i.host === loc.host)
+          ? (await this.getChildren(this.groups[this.sessions.group(loc.host)])).find(
+              (i) => i.host === loc.host,
+            )
           : this.groups.local
         if (!parent) return
         // A changing last-folder shortcut must not become the anchor of a reveal.
@@ -291,7 +298,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     const type =
       group && !this.integrated && (item.kind === 'local' || item.kind === 'ssh')
         ? v.TreeItemCollapsibleState.Expanded
-        : ['file', 'connectHost', 'loadDirectory', 'cancelDirectory'].includes(item.kind)
+        : ['file', 'discover', 'connectHost', 'loadDirectory', 'cancelDirectory'].includes(item.kind)
           ? v.TreeItemCollapsibleState.None
           : v.TreeItemCollapsibleState.Collapsed
     const row = new v.TreeItem(item.label, type)
@@ -307,7 +314,16 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       if (item.kind === 'local') row.iconPath = new v.ThemeIcon('device-desktop')
       if (item.kind === 'stars') row.iconPath = new v.ThemeIcon('star-empty')
       if (item.kind === 'recent') row.iconPath = new v.ThemeIcon('history')
+      if (item.kind === 'wsl' || item.kind === 'docker')
+        row.iconPath = new v.ThemeIcon(item.kind === 'wsl' ? 'terminal-linux' : 'server-environment')
       row.id = item.kind
+    } else if (item.kind === 'discover') {
+      row.iconPath = new v.ThemeIcon('plug')
+      row.command = {
+        command: command('connectEnvironment'),
+        title: item.label,
+        arguments: [item.parent?.kind],
+      }
     } else if (item.kind === 'serverGroup') {
       row.iconPath = new v.ThemeIcon(item.host ? 'server' : 'device-desktop')
       if (item.host && !this.sessions.all.get(item.host)?.online) row.description = tr('Disconnected')
@@ -334,7 +350,11 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
         active?.online ? 'vm-connect' : active ? 'sync~spin' : 'vm',
         active?.online ? new v.ThemeColor('testing.iconPassed') : undefined,
       )
-      row.description = active?.workspace ? 'VS Code · Remote-SSH' : active ? tr(active.state) : undefined
+      row.description = active?.workspace
+        ? 'VS Code · ' + active.workspace.label
+        : active
+          ? tr(active.state)
+          : undefined
       row.id = 'ssh/' + item.host
       if (!active?.online)
         row.command = { command: command('connect'), title: tr('Connect'), arguments: [item] }
@@ -370,20 +390,32 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     return row
   }
   async getChildren(parent?: Item): Promise<Item[]> {
-    if (!parent) return Object.values(this.groups)
+    if (!parent)
+      return Object.values(this.groups).filter((g) => g.kind !== 'wsl' || process.platform === 'win32')
     if (parent.kind === 'recent')
       return this.profiles.recent.map((loc) => ({ label: basename(loc), kind: 'visit', loc, parent }))
-    if (parent.kind === 'ssh')
-      return this.sessions.list().map((h) => {
-        const connected = this.sessions.all.get(h.host)?.online
-        return {
-          label: h.host,
-          host: h.host,
-          kind: connected ? 'connected' : 'host',
+    if (parent.kind === 'ssh' || parent.kind === 'wsl' || parent.kind === 'docker') {
+      const rows = this.sessions
+        .list()
+        .filter((h) => this.sessions.group(h.host) === parent.kind)
+        .map((h): Item => {
+          const connected = this.sessions.all.get(h.host)?.online
+          return {
+            label: parent.kind === 'wsl' ? (this.sessions.targets.get(h.host)?.name ?? h.host) : h.host,
+            host: h.host,
+            kind: connected ? 'connected' : 'host',
+            parent,
+            loc: connected ? { host: h.host, path: h.home || '/' } : undefined,
+          }
+        })
+      if (parent.kind !== 'ssh')
+        rows.unshift({
+          kind: 'discover',
+          label: parent.kind === 'wsl' ? tr('Select a WSL distribution') : tr('Select a running container'),
           parent,
-          loc: connected ? { host: h.host, path: h.home || '/' } : undefined,
-        }
-      })
+        })
+      return rows
+    }
     if (parent.kind === 'stars')
       return this.pins.map((loc) => ({ label: basename(loc), kind: 'pin', loc, parent }))
     if (parent.kind === 'local')

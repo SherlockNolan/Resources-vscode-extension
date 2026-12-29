@@ -7,6 +7,7 @@ import { Session } from '../core/ssh'
 import { launch } from '../git/runner'
 import { agentFingerprints } from './agent'
 import {
+  remoteKinds,
   notify,
   openNativeGit,
   protocol,
@@ -290,7 +291,7 @@ export class WorkspaceService {
 }
 export async function activate(ctx: v.ExtensionContext) {
   if (
-    v.env.remoteName !== 'ssh-remote' ||
+    !remoteKinds.includes(v.env.remoteName || '') ||
     ctx.extension.extensionKind !== v.ExtensionKind.Workspace ||
     !v.workspace.isTrusted
   )

@@ -3,6 +3,7 @@ import * as v from 'vscode'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { chooseEnvironment } from './core/environments'
 import { Connections, report, safely, settings } from './core/connections'
 import { configPath, message, Session } from './core/ssh'
 import { detectWorkspace } from './remote/client'
@@ -114,7 +115,7 @@ export async function activate(ctx: v.ExtensionContext) {
   let helperInstall: Promise<void> | undefined
   let helperNeedsReload = false
   let helperInstallError: string | undefined
-  const sessions = new Connections((host) => transfers.disconnect(host), native)
+  const sessions = new Connections((host) => transfers.disconnect(host), native, ctx.globalState)
   const storage = new Storage((host) => sessions.get(host))
   const directories = new DirectoryListings(storage, () =>
     v.workspace.getConfiguration().get(directoryPageSetting, directoryPageSize),
@@ -695,8 +696,10 @@ export async function activate(ctx: v.ExtensionContext) {
           if (!session?.online) return
           switch (m.type) {
             case 'files':
-              if (session.mode !== 'windows')
-                browse(session.workspace?.roots[0] ?? { host: session.host, path: session.home })
+              {
+                const files = session.mode === 'windows' ? await sessions.connect(session.host) : session
+                if (files) browse(files.workspace?.roots[0] ?? { host: files.host, path: files.home })
+              }
               break
             case 'pause':
               session.toggle()
@@ -706,7 +709,7 @@ export async function activate(ctx: v.ExtensionContext) {
               break
             case 'services':
             case 'cron':
-              if (session.mode === 'ssh' || (session.workspace && !session.windows))
+              if ((session.mode === 'ssh' || session.workspace) && !session.windows)
                 await ops[m.type as 'services' | 'cron'](session)
               break
             case 'terminal':
@@ -790,6 +793,15 @@ export async function activate(ctx: v.ExtensionContext) {
       if (tab.panel.visible)
         void tab.panel.webview.postMessage({ type: 'tasks', tasks: transfers.items.slice(0, 30) })
   })
+  register('connectEnvironment', (kind?: unknown) =>
+    chooseEnvironment(sessions, kind === 'wsl' || kind === 'docker' ? kind : undefined),
+  )
+  register('forgetEnvironment', async () => {
+    const host = await v.window.showQuickPick([...sessions.targets.keys()], {
+      title: tr('Forget Environment…'),
+    })
+    if (host) await sessions.forget(host)
+  })
   register('connect', (arg?: Item | string) => sessions.connect(selectHost(arg)).then(() => undefined))
   register('disconnect', async (arg?: Item) => {
     const host = selectHost(arg) || (await sessions.choose())
@@ -798,7 +810,10 @@ export async function activate(ctx: v.ExtensionContext) {
   register('config', () => v.commands.executeCommand('vscode.open', v.Uri.file(configPath(sessions.config))))
   register('interactive', async (arg?: Item | string) => {
     const host = selectHost(arg) || (await sessions.choose(false))
-    if (host) ops.terminal({ host, path: '/' }, true)
+    if (host && sessions.targets.has(host)) {
+      const s = await sessions.connect(host)
+      if (s) ops.terminal({ host, path: s.home })
+    } else if (host) ops.terminal({ host, path: '/' }, true)
   })
   register('refresh', async () => {
     drives = undefined
@@ -930,7 +945,7 @@ export async function activate(ctx: v.ExtensionContext) {
     return available
   }
   async function install(inMonitor = false) {
-    if (!native) throw Error(tr('Open a folder with Remote-SSH first.'))
+    if (!native) throw Error(tr('Open a Remote-SSH, WSL or Dev Container folder first.'))
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
     const updateBoards = () => {
       for (const board of boards) if (board.host === native.host) send(board)
@@ -961,7 +976,9 @@ export async function activate(ctx: v.ExtensionContext) {
       return
     }
     if (helperNeedsReload && !inMonitor)
-      void v.window.showInformationMessage(tr('Reload this SSH window to activate Resources Remote Helper.'))
+      void v.window.showInformationMessage(
+        tr('Reload this remote window to activate Resources Remote Helper.'),
+      )
   }
   register('installHelper', () => install())
   const offer = async () => {

@@ -2,6 +2,7 @@ import type { WorkspaceClient } from '../remote/client'
 import { tr } from '../i18n'
 import * as v from 'vscode'
 import { hosts, Session, message, monitorSsh } from './ssh'
+import { aliasOf, runtimeFor, validTarget, type Target } from './platform'
 import { probeWindows } from './windows'
 import type { HostInfo } from '../types'
 export const settings = () => v.workspace.getConfiguration('personalResources')
@@ -16,7 +17,30 @@ export class Connections {
   // Local and Windows collectors do not provide a POSIX Files or Git connection.
   private readonly standalone = new Map<string, Session>()
   private readonly probes = new Map<string, AbortController>()
+  readonly targets = new Map<string, Target>()
   aliases: string[] = []
+  group(host: string) {
+    if (this.workspace?.host === host && this.workspace.kind !== 'ssh-remote')
+      return this.workspace.kind === 'wsl' ? 'wsl' : 'docker'
+    return this.targets.get(host)?.kind ?? 'ssh'
+  }
+  async remember(target: Target) {
+    if (!validTarget(target)) throw Error(tr('Invalid environment'))
+    const host = aliasOf(target)
+    if (this.aliases.includes(host) && !this.targets.has(host)) throw Error(tr('Invalid environment'))
+    this.targets.set(host, target)
+    if (!this.aliases.includes(host)) this.aliases.push(host)
+    await this.store?.update('platform.targets', [...this.targets.values()])
+    this.events.fire('')
+  }
+  async forget(host: string) {
+    if (!this.targets.has(host)) return
+    this.close(host)
+    this.targets.delete(host)
+    this.aliases = this.aliases.filter((x) => x !== host)
+    await this.store?.update('platform.targets', [...this.targets.values()])
+    this.events.fire('')
+  }
   config = settings().get<string>('sshConfig', '')
   private events = new v.EventEmitter<string>()
   readonly onChange = this.events.event
@@ -26,6 +50,7 @@ export class Connections {
   constructor(
     private stopped: (alias: string) => void,
     readonly workspace?: WorkspaceClient,
+    private store?: v.Memento,
   ) {}
   attach() {
     const peer = this.workspace
@@ -49,6 +74,14 @@ export class Connections {
     const config = settings().get<string>('sshConfig', '')
     const list = await hosts(config)
     if (generation !== this.generation) return
+    this.targets.clear()
+    for (const target of this.store?.get<Target[]>('platform.targets', []) ?? []) {
+      if (!validTarget(target)) continue
+      const name = aliasOf(target)
+      if (list.includes(name) || this.workspace?.host === name) continue
+      this.targets.set(name, target)
+      list.push(name)
+    }
     for (const [host] of this.all)
       if (host !== this.workspace?.host && (config !== this.config || !list.includes(host))) this.close(host)
     for (const host of [...this.standalone.keys(), ...this.probes.keys()])
@@ -93,6 +126,7 @@ export class Connections {
     if (previous?.online) return previous
     if (previous?.state === 'Connecting' || this.probes.has(host)) return
     if (previous) this.closeMonitor(host)
+    if (this.targets.has(host)) return this.connect(host)
     if (host) {
       const token = new AbortController()
       this.probes.set(host, token)
@@ -100,7 +134,7 @@ export class Connections {
       try {
         const windows = await probeWindows(monitorSsh(host, this.config), token.signal)
         if (token.signal.aborted) return
-        if (!windows) return this.connect(host)
+        if (!windows) return this.connect(host, true)
       } catch (e) {
         if (token.signal.aborted) return
         throw e
@@ -109,22 +143,26 @@ export class Connections {
         this.events.fire(host)
       }
     }
-    const session = new Session(host, this.config, host ? 'windows' : 'local', async () => {
-      const accept = tr('Upload and Run')
-      return (
-        (await v.window.showWarningMessage(
-          tr('Install the Windows monitor on {0}?', host),
-          {
-            modal: true,
-            detail: tr(
-              'Resources will upload its Argus-based collector to %LOCALAPPDATA%\\Resources\\Monitor on {0} and run it as your SSH user. The verified executable stays cached. No service or driver is installed.\n\nAGPL-3.0-or-later. Get the source free in dist/resources-monitor-source.tar.gz in the extension or run the collector with --source collector.tar.gz.',
-              host,
-            ),
-          },
-          accept,
-        )) === accept
-      )
-    })
+    const session = new Session(host, this.config, host ? 'windows' : 'local', () => this.approve(host))
+    return this.startStandalone(host, session)
+  }
+  private async approve(host: string) {
+    const accept = tr('Upload and Run')
+    return (
+      (await v.window.showWarningMessage(
+        tr('Install the Windows monitor on {0}?', host),
+        {
+          modal: true,
+          detail: tr(
+            'Resources will upload its Argus-based collector to %LOCALAPPDATA%\\Resources\\Monitor on {0} and run it as your SSH user. The verified executable stays cached. No service or driver is installed.\n\nAGPL-3.0-or-later. Get the source free in dist/resources-monitor-source.tar.gz in the extension or run the collector with --source collector.tar.gz.',
+            host,
+          ),
+        },
+        accept,
+      )) === accept
+    )
+  }
+  private async startStandalone(host: string, session: Session) {
     this.standalone.set(host, session)
     session.on('state', () => this.events.fire(host))
     session.on('sample', () => this.frames.fire(host))
@@ -173,7 +211,7 @@ export class Connections {
       })
     )?.label
   }
-  async connect(alias?: string) {
+  async connect(alias?: string, knownLinux = false) {
     const host = alias || (await this.choose(false))
     if (!host) return
     if (!this.aliases.includes(host)) throw new Error(tr('Refresh the SSH configuration'))
@@ -182,7 +220,22 @@ export class Connections {
     if (old?.online) return old
     if (old?.state === 'Connecting') return
     if (old) this.close(host)
-    const session = new Session(host, this.config)
+    const target = this.targets.get(host)
+    let parent
+    if (target?.kind === 'docker' && target.owner) {
+      const server = this.get(target.owner)
+      if (server.runtime || server.windows || server.workspace) throw Error(tr('Invalid environment'))
+      const ssh = monitorSsh(target.owner, this.config)
+      parent = { exe: ssh.exe, args: ssh.args.slice(0, -2).filter((x) => x !== '-T') }
+    }
+    const session = new Session(
+      host,
+      this.config,
+      'ssh',
+      () => this.approve(host),
+      undefined,
+      target && runtimeFor(target, parent),
+    )
     this.all.set(host, session)
     session.on('state', () => this.events.fire(host))
     session.on('sample', () => this.frames.fire(host))
@@ -198,13 +251,14 @@ export class Connections {
           cancel.onCancellationRequested(() => {
             if (this.all.get(host) === session) this.close(host)
           })
-          await session.connect()
+          await session.connect(!knownLinux)
         },
       )
       return session
     } catch (error) {
       if (session.disposed) return
       this.close(host)
+      if (target) throw error
       const result = await v.window.showErrorMessage(host + ' · ' + message(error), tr('Sign In in Terminal'))
       if (result) await v.commands.executeCommand('personalResources.interactive', host)
     }
@@ -214,6 +268,7 @@ export class Connections {
     const previous = this.all.get(host)
     if (!previous) return
     this.all.delete(host)
+    for (const [id, t] of this.targets) if (t.kind === 'docker' && t.owner === host) this.close(id)
     this.stopped(host)
     previous.dispose()
     this.events.fire(host)

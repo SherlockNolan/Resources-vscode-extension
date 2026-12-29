@@ -14,7 +14,7 @@ Right-click a folder in either Resources tree to create files, open an integrate
 
 ## Workspace profiles
 
-An open Remote-SSH folder also appears as a temporary root. Opening and revealing files uses the original VS Code remote path. Changing windows leaves saved profiles intact. Use **Add Current Folder to Resources Workspace** to keep the folder in a profile.
+An open Remote-SSH, WSL or Dev Container folder also appears as a temporary root. Opening and revealing files uses the original VS Code remote path. Changing windows leaves saved profiles intact. Use **Add Current Folder to Resources Workspace** to keep the folder in a profile.
 
 The three Resources views appear in Explorer by default.
 

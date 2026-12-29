@@ -55,7 +55,7 @@ function policyHelp(value: string) {
   if (value === 'local')
     return tr('Prefer compatible accounts in the order above, including in Remote-SSH windows.')
   if (value.startsWith('token:')) return tr('Use the selected token for HTTPS remotes.')
-  return tr('Auto uses Git on the current Remote-SSH server and local credentials elsewhere.')
+  return tr('Auto uses Git credentials in WSL, containers and the current Remote-SSH workspace. Other targets prefer local credentials.')
 }
 
 const accountIcons = { github: 'github', gcm: 'account', agent: 'key', token: 'lock', server: 'server' }

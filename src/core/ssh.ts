@@ -4,7 +4,9 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { WindowsCollector, type Approve } from './windows'
+import { LinuxFiles } from './linuxFiles'
+import type { Runtime } from './platform'
+import { WindowsCollector, probeWindows, type Approve } from './windows'
 import { windowsModel } from './windowsModel'
 import { monitorSettings } from '../monitorSettings'
 const { CommandRunner } = require('../monitor/core/command-runner')
@@ -178,6 +180,8 @@ export class Session extends EventEmitter {
   private capabilities?: Promise<void>
   private fetching = false
   private sftp?: Sftp
+  private sftpProgram?: string
+  private probe = new AbortController()
   private monitor: any
   private transport: any
   readonly children = new Set<{ dispose(): unknown }>()
@@ -187,6 +191,7 @@ export class Session extends EventEmitter {
     readonly mode: 'ssh' | 'local' | 'windows' | 'workspace' = 'ssh',
     private readonly approve: Approve = async () => false,
     readonly workspace?: WorkspaceClient,
+    readonly runtime?: Runtime,
   ) {
     super()
     if (workspace) {
@@ -221,9 +226,14 @@ export class Session extends EventEmitter {
     this.transport = new SshTransport({
       host,
       configFile: config ? configPath(config) : null,
-      requireLinux: false,
-      spawnProcess: (_: string, args: string[], options: object) =>
-        spawn(sshExe, ['-o', 'ClearAllForwardings=yes', '-o', 'RemoteCommand=none', ...args], options),
+      requireLinux: !!runtime,
+      spawnProcess: (_: string, args: string[], options: object) => {
+        if (runtime) {
+          const cmd = runtime.launch(['sh', '-s'])
+          return spawn(cmd.exe, cmd.args, options)
+        }
+        return spawn(sshExe, ['-o', 'ClearAllForwardings=yes', '-o', 'RemoteCommand=none', ...args], options)
+      },
       shouldReconnect: () => this.everConnected && !this.disposed,
     })
     this.transport.onDidChangeState((state: string, err?: Error) => {
@@ -305,13 +315,28 @@ export class Session extends EventEmitter {
   get windows() {
     return this.details.platform === 'windows'
   }
-  async connect() {
+  async connect(detectWindows = false) {
     if (this.disposed) throw new Error(tr('The session is closed'))
     if (this.mode !== 'ssh') {
       this.state = 'Connected'
       if (!this.windows) await this.detectCapabilities()
       return
     }
+    if (
+      detectWindows &&
+      !this.runtime &&
+      (await probeWindows(monitorSsh(this.host, this.config), this.probe.signal))
+    ) {
+      this.details.platform = 'windows'
+      const home = await this.sftpChannel().call<string>('realpath', '.')
+      this.home = home.replaceAll('\\', '/').replace(/^([A-Za-z]:)/, '/$1')
+      if (!this.home.startsWith('/')) throw Error(tr('Invalid path'))
+      this.state = 'Connected'
+      this.everConnected = true
+      this.emit('state')
+      return
+    }
+    if (this.disposed) throw Error(tr('The session is closed'))
     await this.transport.connect()
     await this.capabilities
   }
@@ -322,8 +347,15 @@ export class Session extends EventEmitter {
     return this.transport.execFile(command, args, options)
   }
   async detectCapabilities() {
-    const { stdout } = await this.exec('sh', ['-c', detect])
-    const [home, services, cron, isolated, ss] = stdout.trimEnd().split('\n')
+    const { stdout } = await this.exec('sh', [
+      '-c',
+      this.runtime
+        ? detect +
+          '\nfor f in /usr/lib/openssh/sftp-server /usr/libexec/openssh/sftp-server /usr/lib/ssh/sftp-server; do if [ -x "$f" ]; then echo "$f"; break; fi; done'
+        : detect,
+    ])
+    const [home, services, cron, isolated, ss, program] = stdout.trimEnd().split('\n')
+    this.sftpProgram = program
     if (this.mode !== 'local') this.home = home.startsWith('/') ? home : '/'
     Object.assign(this.details, {
       systemd: services === 'yes',
@@ -336,12 +368,21 @@ export class Session extends EventEmitter {
   files() {
     if (this.workspace) return this.workspace
     if (!this.online || this.mode !== 'ssh') throw new Error(tr('Connect to {0} first', this.host))
+    if (this.runtime && !this.sftpProgram) return new LinuxFiles(this)
+    return this.sftpChannel()
+  }
+  private sftpChannel() {
     if (!this.sftp) {
+      const launch = this.runtime?.launch([this.sftpProgram!])
       const channel = new Sftp(
-        [...this.args('-T', '-o', 'ClearAllForwardings=yes', '-o', 'BatchMode=yes', '-s'), 'sftp'],
+        launch?.args ?? [
+          ...this.args('-T', '-o', 'ClearAllForwardings=yes', '-o', 'BatchMode=yes', '-s'),
+          'sftp',
+        ],
         () => {
           if (this.sftp === channel) this.sftp = undefined
         },
+        launch ? (args) => spawn(launch.exe, args, { windowsHide: true }) : undefined,
       )
       this.sftp = channel
     }
@@ -434,7 +475,8 @@ export class Session extends EventEmitter {
     }
     this.interval = interval
     if (this.workspace) {
-      if (!this.workspace.info) throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
+      if (!this.workspace.info)
+        throw Error(tr('Install Resources Remote Helper in this remote window first.'))
       this.monitor = {
         pause: () => this.syncWorkspace(),
         resume: () => this.syncWorkspace(),
@@ -450,13 +492,15 @@ export class Session extends EventEmitter {
       return
     }
     if (this.windows) {
-      this.state = 'Connecting'
+      if (this.mode !== 'ssh') this.state = 'Connecting'
       this.monitor = new WindowsCollector(
         this.host ? monitorSsh(this.host, this.config) : undefined,
         this.approve,
         interval,
         (frame) => {
           const view = windowsModel(frame, this.details)
+          this.error = ''
+          this.warnings = []
           if (this.state !== 'Connected') {
             this.state = 'Connected'
             this.everConnected = true
@@ -468,6 +512,12 @@ export class Session extends EventEmitter {
         (event, error) => {
           if (this.disposed) return
           this.error = error?.message || ''
+          if (this.mode === 'ssh') {
+            this.warnings = this.error ? [this.error] : []
+            if (event !== 'lost') this.monitor = undefined
+            this.emit('state')
+            return
+          }
           this.state = 'Disconnected'
           if (event === 'lost') this.emit('state')
           else this.emit('finished', error)
@@ -516,10 +566,11 @@ export class Session extends EventEmitter {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.probe.abort()
     this.removeAllListeners()
     for (const child of this.children) child.dispose()
     this.sftp?.dispose()
     if (this.monitor) this.monitor.dispose()
-    else this.transport?.dispose()
+    if (!this.monitor || this.windows) this.transport?.dispose()
   }
 }

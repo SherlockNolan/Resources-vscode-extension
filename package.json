@@ -150,7 +150,18 @@
         "command": "personalResources.installHelper",
         "category": "Resources",
         "title": "%remote.install.title%",
-        "enablement": "remoteName == ssh-remote && isWorkspaceTrusted"
+        "enablement": "(remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container) && isWorkspaceTrusted"
+      },
+      {
+        "command": "personalResources.connectEnvironment",
+        "title": "%connectEnvironment.title%",
+        "category": "Resources",
+        "icon": "$(server-environment)"
+      },
+      {
+        "command": "personalResources.forgetEnvironment",
+        "title": "%forgetEnvironment.title%",
+        "category": "Resources"
       },
       {
         "command": "personalResources.connect",
@@ -620,6 +631,11 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "personalResources.connectEnvironment",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "group": "1_environment@1"
+        },
         {
           "command": "personalResources.explore",
           "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
@@ -1237,17 +1253,17 @@
       "explorer/context": [
         {
           "command": "personalResources.explore",
-          "when": "explorerResourceIsFolder && resourceScheme == vscode-remote && remoteName == ssh-remote",
+          "when": "explorerResourceIsFolder && resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)",
           "group": "1_repo@0"
         },
         {
           "command": "personalResources.git.open",
-          "when": "explorerResourceIsFolder && (resourceScheme == file || (resourceScheme == vscode-remote && remoteName == ssh-remote))",
+          "when": "explorerResourceIsFolder && (resourceScheme == file || (resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)))",
           "group": "1_repo@1"
         },
         {
           "command": "personalResources.addProject",
-          "when": "explorerResourceIsFolder && (resourceScheme == file || resourceScheme == resources-ssh || (resourceScheme == vscode-remote && remoteName == ssh-remote))",
+          "when": "explorerResourceIsFolder && (resourceScheme == file || resourceScheme == resources-ssh || (resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)))",
           "group": "1_repo@2"
         }
       ],
@@ -1459,7 +1475,7 @@
       "editor/title/context": [
         {
           "command": "personalResources.locateFile",
-          "when": "resourceScheme == file || resourceScheme == resources-ssh || (resourceScheme == vscode-remote && remoteName == ssh-remote)",
+          "when": "resourceScheme == file || resourceScheme == resources-ssh || (resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container))",
           "group": "navigation@8"
         }
       ]

@@ -40,6 +40,27 @@ exports.run = async () => {
     await v.window.tabGroups.close(tours()[0])
     await waitFor(() => tours().length === 0, 'close Quick Start')
     await report('Quick Start shares one tab and leaves hosts offline')
+    const groups = await tree.getChildren()
+    const docker = groups.find((item) => item.kind === 'docker')
+    assert.ok(docker)
+    const wsl = groups.find((item) => item.kind === 'wsl')
+    assert.equal(!!wsl, process.platform === 'win32')
+    for (const group of [wsl, docker].filter(Boolean)) {
+      const action = tree.getTreeItem((await tree.getChildren(group))[0]).command
+      assert.equal(action.command, 'personalResources.connectEnvironment')
+      assert.deepEqual(action.arguments, [group.kind])
+    }
+    const sample = { kind: 'docker', name: 'test-dev', id: 'a'.repeat(64), context: 'default', owner: '' }
+    await sessions.remember(sample)
+    await sessions.load()
+    const saved = (await tree.getChildren(docker)).find((item) => item.host === 'Docker:local:test-dev:aaaaaaaaaaaa')
+    assert.equal(saved.kind, 'host')
+    assert.equal((await tree.getChildren(saved))[0].kind, 'connectHost')
+    assert.equal((await tree.getChildren(tree.groups.ssh)).some((item) => item.host === saved.host), false)
+    assert.equal(sessions.all.size, 0)
+    await sessions.forget(saved.host)
+    assert.ok(!sessions.aliases.includes(saved.host))
+    await report('Environment groups, offline reload and forgetting a target never start a session.')
     const profiles = tree.profiles
     const managers = () =>
       v.window.tabGroups.all

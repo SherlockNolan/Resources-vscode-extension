@@ -4,6 +4,7 @@ import * as v from 'vscode'
 import path from 'node:path'
 import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
+import { powershell, windowsPath } from './core/platform'
 import { Session, sshExe, message, configPath } from './core/ssh'
 import { Connections, safely } from './core/connections'
 import type { Location, ProcessRow } from './types'
@@ -41,7 +42,8 @@ export class Operations {
     const session = loc.host && !login ? this.connections.get(loc.host) : undefined
     if (login && !this.connections.aliases.includes(loc.host)) throw new Error(tr('Invalid host alias'))
     const sshConfig = this.connections.config
-    const args = login
+    let exe = sshExe
+    let args = login
       ? [...(sshConfig ? ['-F', configPath(sshConfig)] : []), '--', loc.host]
       : session?.args('-tt', '-o', 'BatchMode=yes', '-o', 'ClearAllForwardings=yes') || []
     if (session) {
@@ -50,12 +52,27 @@ export class Operations {
             ? 'tmux attach-session -t ' + quote('=' + attach.id)
             : 'screen -x ' + quote(attach.id)) + '; '
         : ''
-      args.push('cd ' + quote(loc.path || session.home) + ' || exit 1; ' + start + 'exec "$SHELL" -l')
+      const cwd = loc.path || session.home
+      if (session.runtime) {
+        const cmd = session.runtime.launch(
+          ['sh', '-c', 'cd ' + quote(cwd) + ' || exit 1; ' + start + 'exec "${SHELL:-/bin/sh}" -l'],
+          true,
+        )
+        args = cmd.args
+        exe = cmd.exe
+      } else if (session.windows) {
+        args.push(
+          powershell(
+            "Set-Location -LiteralPath '" + windowsPath(cwd).replaceAll("'", "''") + "' -ErrorAction Stop",
+          ).replace('-EncodedCommand', '-NoExit -EncodedCommand'),
+        )
+      } else args.push('cd ' + quote(cwd) + ' || exit 1; ' + start + 'exec "$SHELL" -l')
     }
+    const title = session?.runtime ? loc.host : 'SSH · ' + loc.host
     if (process.platform !== 'win32') {
       const term = v.window.createTerminal(
         loc.host
-          ? { name: 'SSH · ' + loc.host, shellPath: sshExe, shellArgs: args, cwd: homedir() }
+          ? { name: title, shellPath: exe, shellArgs: args, cwd: homedir() }
           : {
               name: tr('Local · ') + path.basename(loc.path),
               cwd: loc.path,
@@ -81,14 +98,14 @@ export class Operations {
       exit = new v.EventEmitter<number>()
     let shell: import('node-pty').IPty | undefined
     const terminal = v.window.createTerminal({
-      name: loc.host ? 'SSH · ' + loc.host : tr('Local · ') + path.basename(loc.path),
+      name: loc.host ? title : tr('Local · ') + path.basename(loc.path),
       iconPath: new v.ThemeIcon('terminal'),
       pty: {
         onDidWrite: write.event,
         onDidClose: exit.event,
         open: (size: v.TerminalDimensions | undefined) => {
           try {
-            shell = pty.spawn(loc.host ? sshExe : 'powershell.exe', args, {
+            shell = pty.spawn(loc.host ? exe : 'powershell.exe', args, {
               name: 'xterm-256color',
               cwd: loc.host ? homedir() : loc.path,
               cols: size?.columns || 100,
@@ -120,7 +137,10 @@ export class Operations {
     terminal.show()
   }
   async batch() {
-    const options = this.connections.online().map((s) => s.host)
+    const options = this.connections
+      .online()
+      .filter((s) => !s.windows)
+      .map((s) => s.host)
     if (!options.length) throw new Error(tr('No connected servers'))
     const selected = await v.window.showQuickPick(options, {
       canPickMany: true,

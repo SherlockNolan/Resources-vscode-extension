@@ -1,4 +1,4 @@
-// Runs only in the test profile. Supply a synthetic Remote-SSH authority to the
+// Runs only in the test profile. Supply a synthetic remote authority to the
 // packaged UI, with a local scratch Git workspace backing the other host.
 const v = require('vscode')
 const fs = require('node:fs')
@@ -44,10 +44,16 @@ exports.activate = async (ctx) => {
     '-qm',
     'initial',
   )
+  const remoteName = process.env.RESOURCES_TEST_REMOTE_KIND || 'ssh-remote'
   const folder = v.Uri.file(root)
   const uri = folder.with({
     scheme: 'vscode-remote',
-    authority: 'ssh-remote+' + Buffer.from('{"hostName":"Current-Test"}').toString('hex'),
+    authority:
+      remoteName === 'wsl'
+        ? 'wsl+Ubuntu-Test'
+        : remoteName === 'dev-container' || remoteName === 'attached-container'
+          ? remoteName + '+1234'
+          : 'ssh-remote+' + Buffer.from('{"hostName":"Current-Test"}').toString('hex'),
   })
   const toFile = (u) => (u?.scheme === uri.scheme ? u.with({ scheme: 'file', authority: '' }) : u)
   const fileSystem = new Proxy(
@@ -70,7 +76,7 @@ exports.activate = async (ctx) => {
       return wire(await v.commands.executeCommand(id, ...wire(args)))
     },
   })
-  const env = shadow(v.env, { remoteName: 'ssh-remote' })
+  const env = shadow(v.env, { remoteName })
   const base = shadow(v, { env, commands })
   const prompts = []
   const installed = new v.EventEmitter()
@@ -84,6 +90,8 @@ exports.activate = async (ctx) => {
     window: shadow(v.window, {
       showWarningMessage: async (title, options, button) => {
         prompts.push({ title, detail: options?.detail })
+        // A real modal yields to the host before the next Memento update.
+        await new Promise((resolve) => setTimeout(resolve, 150))
         return button
       },
       showQuickPick: async (options) => options.find((o) => o.item?.type === 'server'),

@@ -8,7 +8,8 @@ Resources runs in the local extension host. You can browse a local folder, open 
 | --- | --- |
 | A new installation | [Open a local folder](#install-and-try-a-local-folder) or [try the offline tour](#take-the-quick-start-tour) |
 | A local window with SSH aliases | [Verify a Linux connection](#connect-a-linux-server) and add the folders you use to a [Resources profile](files.md#workspace-profiles) |
-| A folder already open through Remote-SSH | [Use the existing connection](#work-in-an-existing-remote-ssh-window) |
+| WSL or a running Linux container | [Connect to an environment](#wsl-and-containers) |
+| A folder already open through Remote-SSH, WSL or Dev Containers | [Use the existing connection](#work-in-an-existing-remote-ssh-window) |
 | A Windows SSH server | [Start Monitor and approve the collector](monitor.md#windows-collector-and-sensors) |
 
 ## Take the Quick Start tour
@@ -21,13 +22,29 @@ Try the Files location, foreground refresh interval or automatic fetch options a
 
 The links below the examples open real VS Code views or your SSH configuration. **All extension settings** opens VS Code Settings, where changes take effect independently of the tour.
 
+## WSL and containers
+
+In **Explorer → Resources Locations**, expand **WSL** or **Docker / Dev Containers** and choose the first row. You can also run **Resources: Connect to Environment…**. Opening the tree only shows saved targets. The selector lists environments on demand and selecting one connects it.
+
+- **WSL** uses the distribution's default user. Choosing a stopped distribution starts it. Disconnecting closes Resources sessions and leaves the distribution running.
+- **Docker** lists running containers in the active Docker context. Choose Local or a Linux SSH server you already connected in Resources. The Docker CLI and permission to use the daemon are required on that host. The command does not build or start containers. A rebuilt container gets a new ID. Select it again and use **Resources: Forget Environment…** to remove the old entry.
+- Open the connected environment in Files, Monitor, Git or SSH Tunnels. Files needs a Linux shell, base64, and either OpenSSH sftp-server at a standard location or GNU coreutils and findutils. Git uses the environment's Git installation and credentials by default. HTTPS accounts can be authorized separately. A local SSH agent is not forwarded into WSL or containers.
+- For port forwarding, install python3 or nc in the target. The listener binds only to 127.0.0.1. The target connection is made when a client connects. This does not publish a Docker port.
+- Linux metrics depend on the tools and procfs visible to the user. GPU data requires access to the device and nvidia-smi. Some container metrics reflect the Docker host. Check cgroup limits for the container's own budget.
+
+If VS Code already opened a WSL or Dev Container folder, use the current VS Code connection and the helper workflow below. Use VS Code's Ports view in that window.
+
+## Windows SSH
+
+Select an SSH alias in Resources Locations. Windows OpenSSH needs non-interactive login and the SFTP subsystem. Use a drive path such as `/C:/Users/me/project`. Git requires Windows PowerShell and Git for Windows on the SSH user's PATH, including its bundled Bash. Selecting Monitor requests [separate collector approval](monitor.md#windows-collector-and-sensors).
+
 ## Work in an existing Remote-SSH window
 
-Open a folder with VS Code Remote-SSH. The current host appears in Resources with a **VS Code** label. The folder is available in Files immediately. Other SSH hosts stay disconnected until you choose them.
+Open a folder with VS Code Remote-SSH, WSL or Dev Containers. The current host appears in Resources with a **VS Code** label. The folder is available in Files immediately. Other SSH hosts stay disconnected until you choose them.
 
-In a trusted window, choose **Install Remote Helper** when prompted or run **Resources: Install Remote Helper in Current SSH Window**. The UI ships with the matching helper VSIX. Install it on each host where you want Monitor and full-page Git. Reload that window if prompted. The helper runs commands as the current remote user over the VS Code connection. It does not need a separate SSH login.
+In a trusted window, choose **Install Remote Helper** when prompted or run **Resources: Install Remote Helper in Current Remote Window**. The UI ships with the matching helper VSIX. Install it on each host where you want Monitor and full-page Git. Reload that window if prompted. The helper runs commands as the current remote user over the VS Code connection. It does not need a separate SSH login.
 
-To keep only Files, dismiss the prompt. Without the helper you can browse folders and open files with VS Code. Streaming transfers, remote search and process commands require the helper. Port forwarding rules you explicitly start in Resources still use their own OpenSSH processes.
+To keep only Files, dismiss the prompt. Without the helper you can browse folders and open files with VS Code. Streaming transfers, remote search and process commands require the helper. In a Remote-SSH window, port forwarding rules you start in Resources still use their own OpenSSH processes.
 
 ## Requirements
 
@@ -92,7 +109,7 @@ For a separate SSH config, set [`personalResources.sshConfig`](settings.md#conne
 
 ## Connect a Windows server
 
-Open **Monitor**, select the alias, and review the **Upload and Run** prompt if it appears. See [Windows collector and sensors](monitor.md#windows-collector-and-sensors) for the cache location and optional sensor requirements. For a shell, use **Resources: Connect Interactively in Local Terminal**. Remote Files and Git target Linux.
+Open **Monitor**, select the alias, and review the **Upload and Run** prompt if it appears. See [Windows collector and sensors](monitor.md#windows-collector-and-sensors) for the cache location and optional sensor requirements. For a shell, use **Resources: Connect Interactively in Local Terminal**. For Files, connect to the Windows host with the OpenSSH SFTP subsystem enabled. For Git, install Git for Windows with its bundled Bash and make git.exe available on PATH.
 
 ## Session behavior
 

@@ -1,3 +1,4 @@
+import { windowsGit, windowsPath, type Runtime } from '../core/platform'
 import { tr } from '../i18n'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
@@ -30,6 +31,8 @@ export interface Options {
   sensitive?: boolean
 }
 export interface Remote {
+  runtime?: Runtime
+  windows?: boolean
   exe: string
   args: (...a: string[]) => string[]
 }
@@ -142,7 +145,7 @@ export function launch(loc: Location, argv: string[], opt: Options, login: Login
   // Keep stdin open as a cancellation pipe. The remote supervisor owns only this task's process group.
   const script = [
     'set +x',
-    'cd ' + quote(loc.path) + ' || exit 1',
+    'cd ' + quote(remote.windows ? windowsPath(loc.path) : loc.path) + ' || exit 1',
     'IFS= read -r RES_SECRET || exit 1',
     'export RES_SECRET',
     'IFS= read -r payload || exit 1',
@@ -157,6 +160,11 @@ export function launch(loc: Location, argv: string[], opt: Options, login: Login
     'wait "$job"; rc=$?',
     'kill "$guard" 2>/dev/null; exit "$rc"',
   ].join('\n')
+  const input = (login.token || '') + '\n' + Buffer.from(opt.input || '').toString('base64') + '\n'
+  if (remote.runtime) {
+    if (login.agent) throw Error(tr('Use the environment’s Git configuration for SSH keys.'))
+    return { ...remote.runtime.launch(['sh', '-c', script]), options: {}, input }
+  }
   return {
     exe: remote.exe,
     args: [
@@ -170,10 +178,10 @@ export function launch(loc: Location, argv: string[], opt: Options, login: Login
         '-o',
         'ClearAllForwardings=yes',
       ),
-      'sh -c ' + quote(script),
+      remote.windows ? windowsGit : 'sh -c ' + quote(script),
     ],
     options: {},
-    input: (login.token || '') + '\n' + Buffer.from(opt.input || '').toString('base64') + '\n',
+    input: remote.windows ? Buffer.from(script).toString('base64') + '\n' + input : input,
   }
 }
 interface Task {

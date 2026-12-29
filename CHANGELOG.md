@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Resources Locations 支持按需选择 WSL 发行版、本机或已连接 Linux SSH 主机上的运行中 Docker 容器。文件、Git、监控、终端和端口转发共用所选环境。
+- 已打开的 WSL 和 Dev Container 工作区可通过 VS Code 访问文件，并使用 Remote Helper 运行 Git 和监控。
+- Windows SSH 新增 SFTP 文件管理、Git for Windows 和目录终端支持。
+
 ## 0.22.1
 
 - 工作区组合管理页可分别收起文件夹和已保存的 Git 仓库，按组合记住折叠状态，收起时仍可查看数量和添加条目。
