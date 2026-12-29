@@ -235,7 +235,24 @@ exports.run = async () => {
       { host: 'a', path: '/home/lab/train' },
       { host: 'b', path: '/home/lab/train' },
     ]
-    await sidebar.add(offline)
+    const show = sidebar.show
+    let stale
+    try {
+      sidebar.show = async function (view, node, expand) {
+        if (!stale) {
+          stale = node
+          throw Error('Stale tree handle after profile switch')
+        }
+        assert.notEqual(node, stale)
+        assert.equal(node.profile, profiles.opened.id)
+        return show.call(this, view, node, expand)
+      }
+      await sidebar.add(offline)
+      await waitFor(() => selection()?.loc?.host === 'a', 'retry reveal after profile switch')
+    } finally {
+      sidebar.show = show
+    }
+    await report('Refresh resolves a fresh tree item after a stale reveal')
     const rows = await tree.projects.getChildren()
     assert.equal(rows.length, 2)
     for (const row of rows) {
