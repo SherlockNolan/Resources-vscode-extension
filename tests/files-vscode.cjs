@@ -40,6 +40,45 @@ exports.run = async () => {
     await v.window.tabGroups.close(tours()[0])
     await waitFor(() => tours().length === 0, 'close Quick Start')
     await report('Quick Start shares one tab and leaves hosts offline')
+    await command('searchSidebar')
+    await command('searchAll')
+    const findPanel = () =>
+      v.window.tabGroups.all
+        .flatMap((g) => g.tabs)
+        .find(
+          (t) =>
+            t.input instanceof v.TabInputWebview && t.input.viewType.endsWith('personalResources.searchPage'),
+        )
+    await waitFor(findPanel, 'open advanced search')
+    await v.window.tabGroups.close(findPanel())
+    assert.equal(sessions.all.size, 0)
+    await report('Search sidebar and full search open without connecting to servers')
+    const groups = await tree.getChildren()
+    const docker = groups.find((item) => item.kind === 'docker')
+    assert.ok(docker)
+    const wsl = groups.find((item) => item.kind === 'wsl')
+    assert.equal(!!wsl, process.platform === 'win32')
+    for (const group of [wsl, docker].filter(Boolean)) {
+      const action = tree.getTreeItem((await tree.getChildren(group))[0]).command
+      assert.equal(action.command, 'personalResources.connectEnvironment')
+      assert.deepEqual(action.arguments, [group.kind])
+    }
+    const sample = { kind: 'docker', name: 'test-dev', id: 'a'.repeat(64), context: 'default', owner: '' }
+    await sessions.remember(sample)
+    await sessions.load()
+    const saved = (await tree.getChildren(docker)).find(
+      (item) => item.host === 'Docker:local:test-dev:aaaaaaaaaaaa',
+    )
+    assert.equal(saved.kind, 'host')
+    assert.equal((await tree.getChildren(saved))[0].kind, 'connectHost')
+    assert.equal(
+      (await tree.getChildren(tree.groups.ssh)).some((item) => item.host === saved.host),
+      false,
+    )
+    assert.equal(sessions.all.size, 0)
+    await sessions.forget(saved.host)
+    assert.ok(!sessions.aliases.includes(saved.host))
+    await report('Environment groups, offline reload and forgetting a target never start a session.')
     const profiles = tree.profiles
     const managers = () =>
       v.window.tabGroups.all
@@ -94,7 +133,9 @@ exports.run = async () => {
     await command('addProject', v.Uri.file(root))
     await waitFor(() => sidebar.workspace.selection[0]?.loc?.path === root, 'reveal duplicate root')
     assert.equal(profiles.active.roots.length, 2)
-    await report('Header ignores focus and selection, context adds directly, duplicates reveal the saved root')
+    await report(
+      'Header ignores focus and selection, context adds directly, duplicates reveal the saved root',
+    )
     const initial = await tree.projects.getChildren()
     for (const name of ['.gitignore', '.gitattributes', 'temp.log', 'main.js', 'main.ts'])
       await fs.writeFile(path.join(root, name), '')
@@ -145,7 +186,10 @@ exports.run = async () => {
     assert.equal(top.loc.path, nested)
     assert.equal(tree.getTreeItem(top).contextValue, 'project')
     assert.equal(tree.pathText([selection()], true), path.relative(nested, file))
-    assert.equal(tree.pathText([top, selection()], false), [nested, file].join(process.platform === 'win32' ? '\r\n' : '\n'))
+    assert.equal(
+      tree.pathText([top, selection()], false),
+      [nested, file].join(process.platform === 'win32' ? '\r\n' : '\n'),
+    )
     assert.equal(tree.pathText([top], true), '.')
     const nestedAsChild = { ...top, kind: 'folder', parent: project }
     assert.equal(tree.pathText([nestedAsChild], true), path.basename(nested))
@@ -191,7 +235,24 @@ exports.run = async () => {
       { host: 'a', path: '/home/lab/train' },
       { host: 'b', path: '/home/lab/train' },
     ]
-    await sidebar.add(offline)
+    const show = sidebar.show
+    let stale
+    try {
+      sidebar.show = async function (view, node, expand) {
+        if (!stale) {
+          stale = node
+          throw Error('Stale tree handle after profile switch')
+        }
+        assert.notEqual(node, stale)
+        assert.equal(node.profile, profiles.opened.id)
+        return show.call(this, view, node, expand)
+      }
+      await sidebar.add(offline)
+      await waitFor(() => selection()?.loc?.host === 'a', 'retry reveal after profile switch')
+    } finally {
+      sidebar.show = show
+    }
+    await report('Refresh resolves a fresh tree item after a stale reveal')
     const rows = await tree.projects.getChildren()
     assert.equal(rows.length, 2)
     for (const row of rows) {

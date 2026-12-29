@@ -125,7 +125,7 @@ export async function pickWorkspaceFolders(
     const hosts = sessions.list()
     if (hosts.length)
       options.push(
-        group('SSH Servers'),
+        group(sessions.targets?.size ? 'Servers and Environments' : 'SSH Servers'),
         ...hosts.map(({ host, status }): Choice => ({
           label: (sessions.all.get(host)?.online ? '$(vm-connect) ' : '$(vm) ') + host,
           description: tr(status),

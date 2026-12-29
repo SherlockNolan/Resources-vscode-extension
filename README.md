@@ -33,7 +33,7 @@ Review a local Git commit, edit `train.py` on `lab-gpu`, check which GPUs are fr
 
 **Try it offline.** Run **Resources: Quick Start** from the Command Palette for six interactive examples. The tour uses sample data and leaves your hosts disconnected. Choose **Read the user guide** in the tour to open the illustrated guide bundled with the extension. The interface follows the VS Code display language and supports English and Simplified Chinese.
 
-Already in a Remote-SSH window? Files uses the current connection. Install the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) there for Monitor and Git. For a Windows SSH target, [start in Monitor](docs/monitor.md#windows-collector-and-sensors).
+Already in a Remote-SSH, WSL or Dev Container window? Files uses the current connection. Install the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) there for Monitor and Git. For Windows SSH, select the host in Files. For WSL and running Docker containers, use [Connect to Environment](docs/getting-started.md#wsl-and-containers).
 
 ## Files and Explorer
 
@@ -44,6 +44,12 @@ Already in a Remote-SSH window? Files uses the current connection. Install the b
 Add `lab-gpu:~/training`, `lab-cpu:~/results`, and a local reports folder to one [Resources Workspace profile](docs/files.md#workspace-profiles). Your VS Code workspace stays unchanged. Open each folder in its own tab, split the editor, and copy `metrics.json` between servers with `Ctrl+C` and `Ctrl+V`.
 
 The full-page folder tree follows the active editor. Hide the browser and Explorer takes over. Use [path completion](docs/files.md#navigate-by-path) to jump deeper into a project and [Resources Transfers](docs/files.md#transfer-files) to check the copy.
+
+## Search across workspaces
+
+Use **Resources Search** to search text in the folders of your VS Code workspace and active Resources profile. Pick servers and roots, then open the full search page to combine a content query with file name, size, extension and date filters. **Resources: Go to File** locates a file by name or path. Inside a Files tab, search stays under the current folder.
+
+[Search, indexing and transfer controls](docs/files.md#search-by-name-or-content) · [Cache and relay settings](docs/settings.md#search-and-transfers)
 
 ## Remote Monitor
 
@@ -83,7 +89,10 @@ The [illustrated workflow](docs/README.md#example-workflow) uses sample data and
 | --- | --- | --- | --- |
 | Local Windows x64 or Linux | Yes | On demand | Local shell |
 | Linux over SSH | Yes | On demand | SSH in the selected folder |
-| Windows x64 over SSH | Unavailable | On demand, with collector approval | Interactive SSH |
+| Windows x64 over SSH | OpenSSH SFTP and Git for Windows | On demand, with collector approval | PowerShell |
+| WSL on Windows | Linux tools in the distribution | On demand | Distribution shell |
+| Running Linux containers | Docker CLI on this computer or a connected Linux SSH host | On demand | Container shell |
+| Current VS Code WSL or Dev Container folder | VS Code Files and Remote Helper for Git | With Remote Helper | VS Code remote terminal |
 
 Files uses SFTP on Linux SSH hosts. Git runs on the machine that holds the repository. The [getting started guide](docs/getting-started.md#requirements) covers shell, authentication, and GPU dependencies.
 

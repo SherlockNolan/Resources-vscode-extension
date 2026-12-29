@@ -51,6 +51,11 @@ export interface HostInfo {
   monitoring?: boolean
 }
 export interface TransferInfo {
+  kind?: 'search' | 'index'
+  host?: string
+  hosts?: string[]
+  phase?: string
+  updated?: number
   id: number
   name: string
   bytes: number

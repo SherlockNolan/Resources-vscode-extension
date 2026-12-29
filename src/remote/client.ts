@@ -1,5 +1,5 @@
 import * as v from 'vscode'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { tr } from '../i18n'
 import { agentFingerprints } from './agent'
 import type { Location } from '../types'
@@ -7,6 +7,7 @@ import {
   notify,
   protocol,
   rpc,
+  remoteKinds,
   sshAlias,
   take,
   type WorkspaceInfo,
@@ -18,10 +19,17 @@ import {
 
 export let workspace: WorkspaceClient | undefined
 export function detectWorkspace(ctx: v.ExtensionContext) {
-  if (v.env.remoteName !== 'ssh-remote') return
+  const kind = v.env.remoteName
+  if (!kind || !remoteKinds.includes(kind)) return
   const first = v.workspace.workspaceFolders?.find((w) => w.uri.scheme === 'vscode-remote')?.uri
   if (!first) return
-  const host = sshAlias(first.authority)
+  if (!first.authority.startsWith(kind + '+')) return
+  const host =
+    kind === 'ssh-remote'
+      ? sshAlias(first.authority)
+      : kind === 'wsl'
+        ? 'VSCode-WSL:' + encodeURIComponent(first.authority.slice(4))
+        : 'VSCode-Container:' + createHash('sha256').update(first.authority).digest('hex').slice(0, 12)
   if (!host) return
   const client = (workspace = new WorkspaceClient(host, first))
   ctx.subscriptions.push(client, {
@@ -63,6 +71,12 @@ export class WorkspaceClient {
       }),
     )
   }
+  get kind() {
+    return this.base.authority.split('+')[0]
+  }
+  get label() {
+    return this.kind === 'ssh-remote' ? 'Remote-SSH' : this.kind === 'wsl' ? 'WSL' : 'Dev Container'
+  }
   matches(u: v.Uri) {
     return u.scheme === this.base.scheme && u.authority === this.base.authority
   }
@@ -99,7 +113,7 @@ export class WorkspaceClient {
     signal?.throwIfAborted()
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
     if (req.type !== 'hello' && !this.info)
-      throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
+      throw Error(tr('Install Resources Remote Helper in this remote window first.'))
     const id = randomUUID()
     const cancel = () => {
       this.pending.delete(id)
@@ -110,7 +124,7 @@ export class WorkspaceClient {
     signal?.addEventListener('abort', cancel, { once: true })
     try {
       const reply = await v.commands.executeCommand<Response>(rpc, id)
-      if (!reply) throw Error(tr('Remote Helper is unavailable. Reload the SSH window.'))
+      if (!reply) throw Error(tr('Remote Helper is unavailable. Reload the remote window.'))
       if (reply.error) throw Object.assign(Error(reply.error), { code: reply.code, exitCode: reply.exitCode })
       return reply.value
     } finally {
@@ -128,7 +142,7 @@ export class WorkspaceClient {
     if (!local.length || local.join() !== remote.join())
       throw Error(
         tr(
-          'The current Remote-SSH connection does not expose the same SSH agent identities as this computer. Choose another account.',
+          'The current VS Code connection does not expose the same SSH agent identities as this computer. Choose another account.',
         ),
       )
   }

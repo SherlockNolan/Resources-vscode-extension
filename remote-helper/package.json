@@ -11,8 +11,8 @@
     "url": "https://github.com/SherlockNolan/Resources-vscode-extension/issues"
   },
   "displayName": "Resources Remote Helper",
-  "description": "Monitor and Git for the active Resources Remote-SSH workspace.",
-  "version": "0.22.1",
+  "description": "Monitor and Git for the active Remote-SSH, WSL or Dev Container workspace.",
+  "version": "0.23.0",
   "private": true,
   "files": ["dist", "package.nls*.json"],
   "license": "SEE LICENSE IN dist/LICENSE",
@@ -33,14 +33,14 @@
       "scm/repository": [
         {
           "command": "personalResources.git.fullRemote",
-          "when": "scmProvider == git && remoteName == ssh-remote",
+          "when": "scmProvider == git && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)",
           "group": "1_resources"
         }
       ],
       "scm/sourceControl": [
         {
           "command": "personalResources.git.fullRemote",
-          "when": "scmProvider == git && remoteName == ssh-remote",
+          "when": "scmProvider == git && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)",
           "group": "1_resources"
         }
       ]

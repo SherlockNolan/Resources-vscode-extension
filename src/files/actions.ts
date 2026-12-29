@@ -10,7 +10,6 @@ import { FileClipboard } from './clipboard'
 import { Transfers } from './transfers'
 
 export class FileActions {
-  private clipboard = new FileClipboard()
   constructor(
     private fs: Storage,
     private provider: RemoteFiles,
@@ -19,6 +18,7 @@ export class FileActions {
     private ops: Operations,
     private browse: (folder: Location, search?: boolean) => void,
     private refresh: () => void,
+    private clipboard = new FileClipboard(),
   ) {}
   async run(action: Action, folder: Location, items: Location[]): Promise<unknown> {
     const selected = items[0],
@@ -38,7 +38,7 @@ export class FileActions {
         return
       case 'paste': {
         const held = await this.clipboard.paste()
-        this.transfers.add(held.items, folder, held.move)
+        this.transfers.add(held.items, folder, held.move, held.complete)
         return
       }
       case 'copyPath':

@@ -17,7 +17,7 @@ Suppose Jupyter listens on `127.0.0.1:8888` on each of two servers. You can open
 Read each row from **Remote Port** to **Forwarded Address**. The server heading identifies the machine running the application. The forwarded address is the one to use on your computer.
 
 1. Run **Resources: Manage SSH Tunnels** or open the **SSH Tunnels** panel. Choose **Forward a Port**.
-2. Select `lab-gpu`. If it is offline, choose **Connect**. For a Windows target, first establish its session from [Monitor](monitor.md#windows-collector-and-sensors).
+2. Select `lab-gpu`. If it is offline, choose **Connect**. Windows SSH also supports connecting through Files. For WSL or a running container, first [select the environment](getting-started.md#wsl-and-containers).
 3. Set **Remote Port** to `8888`. Leave **Local Port** on **Auto** and optionally name the rule `Jupyter`. For a destination reachable from the SSH host at a different address, use **Advanced → Remote Host**.
 4. Choose **Forward Port**. Read **Forwarded Address** in the panel. Click the address to open it over HTTP or choose **Copy Address** for another client.
 5. Repeat for `lab-cpu` with the same remote port. Select **All Servers** and filter by `Jupyter` to see both paths together.
@@ -55,9 +55,15 @@ If systemd is unavailable, as it often is in a container, use the terminal to in
 
 Saving an empty crontab clears that user's scheduled entries. Closing the draft without applying it leaves the remote schedule unchanged.
 
+## Shell environment and snippets
+
+Right-click a connected host and select **View Shell Environment**. The names and values come from a new shell on that host. A running training process can have different values. Type a name to narrow the list. Select a masked value to inspect just that variable.
+
+**Command Snippets…** stores named shell commands and working directories in the current Resources profile on this computer. Keep credentials out of snippets. Select a snippet to edit, remove or run it. You can change the command and working directory before confirming the list of hosts.
+
 ## Run a batch command
 
-Run **Resources: Run Batch Command**. Select one or more connected Linux hosts. Try a read-only check such as
+Run **Resources: Run Batch Command**. Choose **New Batch Command** and select one or more connected Linux hosts. Try a read-only check such as
 
 ```sh
 hostname && df -h /

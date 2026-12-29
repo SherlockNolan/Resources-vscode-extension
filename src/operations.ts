@@ -4,6 +4,7 @@ import * as v from 'vscode'
 import path from 'node:path'
 import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
+import { powershell, windowsPath } from './core/platform'
 import { Session, sshExe, message, configPath } from './core/ssh'
 import { Connections, safely } from './core/connections'
 import type { Location, ProcessRow } from './types'
@@ -41,7 +42,8 @@ export class Operations {
     const session = loc.host && !login ? this.connections.get(loc.host) : undefined
     if (login && !this.connections.aliases.includes(loc.host)) throw new Error(tr('Invalid host alias'))
     const sshConfig = this.connections.config
-    const args = login
+    let exe = sshExe
+    let args = login
       ? [...(sshConfig ? ['-F', configPath(sshConfig)] : []), '--', loc.host]
       : session?.args('-tt', '-o', 'BatchMode=yes', '-o', 'ClearAllForwardings=yes') || []
     if (session) {
@@ -50,12 +52,27 @@ export class Operations {
             ? 'tmux attach-session -t ' + quote('=' + attach.id)
             : 'screen -x ' + quote(attach.id)) + '; '
         : ''
-      args.push('cd ' + quote(loc.path || session.home) + ' || exit 1; ' + start + 'exec "$SHELL" -l')
+      const cwd = loc.path || session.home
+      if (session.runtime) {
+        const cmd = session.runtime.launch(
+          ['sh', '-c', 'cd ' + quote(cwd) + ' || exit 1; ' + start + 'exec "${SHELL:-/bin/sh}" -l'],
+          true,
+        )
+        args = cmd.args
+        exe = cmd.exe
+      } else if (session.windows) {
+        args.push(
+          powershell(
+            "Set-Location -LiteralPath '" + windowsPath(cwd).replaceAll("'", "''") + "' -ErrorAction Stop",
+          ).replace('-EncodedCommand', '-NoExit -EncodedCommand'),
+        )
+      } else args.push('cd ' + quote(cwd) + ' || exit 1; ' + start + 'exec "$SHELL" -l')
     }
+    const title = session?.runtime ? loc.host : 'SSH · ' + loc.host
     if (process.platform !== 'win32') {
       const term = v.window.createTerminal(
         loc.host
-          ? { name: 'SSH · ' + loc.host, shellPath: sshExe, shellArgs: args, cwd: homedir() }
+          ? { name: title, shellPath: exe, shellArgs: args, cwd: homedir() }
           : {
               name: tr('Local · ') + path.basename(loc.path),
               cwd: loc.path,
@@ -81,14 +98,14 @@ export class Operations {
       exit = new v.EventEmitter<number>()
     let shell: import('node-pty').IPty | undefined
     const terminal = v.window.createTerminal({
-      name: loc.host ? 'SSH · ' + loc.host : tr('Local · ') + path.basename(loc.path),
+      name: loc.host ? title : tr('Local · ') + path.basename(loc.path),
       iconPath: new v.ThemeIcon('terminal'),
       pty: {
         onDidWrite: write.event,
         onDidClose: exit.event,
         open: (size: v.TerminalDimensions | undefined) => {
           try {
-            shell = pty.spawn(loc.host ? sshExe : 'powershell.exe', args, {
+            shell = pty.spawn(loc.host ? exe : 'powershell.exe', args, {
               name: 'xterm-256color',
               cwd: loc.host ? homedir() : loc.path,
               cols: size?.columns || 100,
@@ -119,8 +136,11 @@ export class Operations {
     session?.children.add(terminal)
     terminal.show()
   }
-  async batch() {
-    const options = this.connections.online().map((s) => s.host)
+  async batch(preset?: { command: string; cwd: string }) {
+    const options = this.connections
+      .online()
+      .filter((s) => !s.windows)
+      .map((s) => s.host)
     if (!options.length) throw new Error(tr('No connected servers'))
     const selected = await v.window.showQuickPick(options, {
       canPickMany: true,
@@ -129,13 +149,22 @@ export class Operations {
     if (!selected?.length) return
     const command = await v.window.showInputBox({
       title: tr('Run a Shell Command on Multiple Servers'),
+      value: preset?.command,
       ignoreFocusOut: true,
     })
+    if (!command?.trim()) return
+    const cwd = await v.window.showInputBox({
+      title: tr('Working directory · leave empty for each login folder'),
+      value: preset?.cwd,
+      ignoreFocusOut: true,
+      validateInput: (s) => (s && !s.startsWith('/') ? tr('Enter a valid absolute path') : undefined),
+    })
+    if (cwd === undefined) return
+    const payload = cwd ? 'cd ' + quote(cwd) + ' && (\n' + command + '\n)' : command
     if (
-      !command?.trim() ||
       !(await confirm(
         tr('Run on {0} servers?', selected.length),
-        selected.join(', ') + '\n\n' + command,
+        selected.map((h) => h + ' · ' + (cwd || this.connections.get(h).home)).join('\n') + '\n\n' + payload,
         tr('Run'),
       ))
     )
@@ -151,7 +180,7 @@ export class Operations {
             try {
               const { stdout, stderr } = await this.connections
                 .get(host)
-                .exec('sh', ['-c', command], { signal: stop.signal, timeoutMilliseconds: 300000 })
+                .exec('sh', ['-c', payload], { signal: stop.signal, timeoutMilliseconds: 300000 })
               this.output.appendLine('[' + host + '] exit 0\n' + stdout + stderr)
             } catch (e: any) {
               this.output.appendLine(

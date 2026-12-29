@@ -14,7 +14,7 @@ Right-click a folder in either Resources tree to create files, launch a shell wi
 
 ## Workspace profiles
 
-An open Remote-SSH folder also appears as a temporary root. Opening and revealing files uses the original VS Code remote path. Changing windows leaves saved profiles intact. Use **Add Current Folder to Resources Workspace** to keep the folder in a profile.
+An open Remote-SSH, WSL or Dev Container folder also appears as a temporary root. Opening and revealing files uses the original VS Code remote path. Changing windows leaves saved profiles intact. Use **Add Current Folder to Resources Workspace** to keep the folder in a profile.
 
 The three Resources views appear in Explorer by default.
 
@@ -90,9 +90,26 @@ Press `Ctrl+F`. The default search matches file and folder names. Toggle **Searc
 | Match whole word | `Alt+W` | Find `port` without matching `report` |
 | Regular expression | `Alt+R` | Match names such as `train12.py` with `^train[0-9]+\.py$` |
 
-Options can be combined. Local regular expressions use JavaScript syntax. Remote regex searches use `grep -P` when available and fall back to `grep -E`. Use expressions supported by both machines for consistent results.
+The filter button narrows the names already loaded. It sends no directory request. Press Enter to search the current folder and its descendants. A Files tab returns up to 300 hits. Select a match to open its line or use **Show in Files** from the full search results to open its folder.
 
-Search returns up to 300 results. Local content search skips binary files and files larger than 4 MiB. Opening a content result takes you to its matching line.
+| Entry point | Scope and operation |
+| --- | --- |
+| **Resources Search** in the Activity Bar | Search code and text. Expand **Locations** to choose hosts and roots. Open the full page to carry over the current query and selections. |
+| **Resources: Go to File** | Type part of a name or path. Recent files appear first, then indexed paths. Select a result to open it. |
+| **Resources: Open Full Search** | Choose **Files** or **Contents**. Combine file name, comma-separated include and exclude globs, extensions, sizes in KB and modification dates. Each root returns up to 2,500 hits. |
+| **Advanced Search Here** | Open the full search UI with only the current directory checked. |
+
+Workspace searches include VS Code folders and the current Resources profile. The search tree groups matches by host and root. Offline hosts stay disconnected. Open a matching line, copy its file with Ctrl+C or cut it with Ctrl+X. The native shortcuts remain unchanged until you enable [shortcut overrides](settings.md#search-and-transfers).
+
+On Windows, unfiltered name searches can use a running Everything instance. Resources also enumerates paths to cover unindexed folders. Text search runs on the file host with ripgrep when available. Linux can use grep and Windows SSH can use PowerShell. Regex syntax can vary across engines. The index records paths, never file contents. Workspace indexes live on this computer. Temporary folders use memory only. **Manage Search Cache** shows usage by host and folder.
+
+Background indexing skips large folders. An explicit search asks whether to continue, skip once or exclude the folder from the current profile. Partial results remain visible. Reset exclusions in **Manage Search Cache**, then run the query again.
+
+## Compare, recover and follow logs
+
+- Use **Compare with Local File…** on a remote file to open a VS Code diff. If a connection drops, keep the dirty tab open. On reconnect, review conflicting changes before choosing a new save base. Only a subsequent save writes the file.
+- Remote backups are off by default. Set `personalResources.files.backupCount` or its per-server override to enable them. Overwriting through Resources keeps versions under a sibling `.resources-backups` directory on that server. Consider excluding that directory from Git. Choose **Compare and Restore Backups…** to inspect a version, then confirm the restore. Terminal commands and saves by other providers are outside this mechanism.
+- **Follow Log** starts with the last 256 KiB. Pause, resume, clear or return to the bottom. The viewer limits retained text to the configured number of lines and two million characters. Closing the tab or disconnecting stops polling.
 
 ## Edit a remote file
 
@@ -115,7 +132,9 @@ To send a finished run to the analysis machine, select `metrics.json` in the `la
 | Copy between servers | Connect both hosts. Select files in one tab, press `Ctrl+C`, focus the other tab, and press `Ctrl+V`. |
 | Move between folders | Use `Ctrl+X` and `Ctrl+V`. Check the transfer result before closing either session. |
 
-Cross-host transfers stream through your computer. A cross-host move checks both copies with SHA-256 before removing the source files. Remote verification requires `sha256sum`. An interrupted transfer may leave completed files at the destination. Recursive copies stop on symbolic links and special files.
+Copying and moving within the same server use that server's filesystem. A failed host-side operation stops without relaying data. Cross-server transfers stream through your computer. Resources asks for confirmation before relaying a batch larger than 100 MB or with an unknown size. If a smaller relay takes 30 seconds, it pauses and asks once. These thresholds are adjustable. A cross-host move verifies SHA-256 checksums before removing source files. Recursive copies reject symbolic links and special files.
+
+Windows File Explorer can paste local file lists and request remote file contents on demand. Keep the source window and connection open. The Windows shell receives a copy. Use Ctrl+X and Ctrl+V inside Resources to move files. A new clipboard selection invalidates the previous one. For unsupported names or very large selections, use **Download to Local**. Transfer tasks can be grouped by host or type, including active searches and indexing jobs.
 
 Open **Resources Transfers** or the browser's **Transfers** button to inspect progress. Check the destination before retrying a failed or canceled transfer. If a name is already taken, **Keep Both** creates a numbered copy.
 

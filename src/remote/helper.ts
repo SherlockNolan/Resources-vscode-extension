@@ -1,12 +1,15 @@
 import * as v from 'vscode'
 import * as fs from 'node:fs/promises'
 import { randomUUID, createHash } from 'node:crypto'
+import { promisify } from 'node:util'
+import { execFile } from 'node:child_process'
 import { spawn } from 'node:child_process'
 import { homedir, hostname, userInfo } from 'node:os'
 import { Session } from '../core/ssh'
 import { launch } from '../git/runner'
 import { agentFingerprints } from './agent'
 import {
+  remoteKinds,
   notify,
   openNativeGit,
   protocol,
@@ -271,6 +274,13 @@ export class WorkspaceService {
         const ctrl = new AbortController()
         this.jobs.set(id, ctrl)
         try {
+          if (req.type === 'exec' && this.local.windows && req.command === 'powershell.exe')
+            return await promisify(execFile)(req.command, req.args, {
+              signal: ctrl.signal,
+              windowsHide: true,
+              timeout: 300000,
+              maxBuffer: 8388608,
+            })
           return await (req.type === 'git'
             ? this.git(id, req, ctrl.signal)
             : this.local.exec(req.command, req.args, { ...req.options, signal: ctrl.signal }))
@@ -290,7 +300,7 @@ export class WorkspaceService {
 }
 export async function activate(ctx: v.ExtensionContext) {
   if (
-    v.env.remoteName !== 'ssh-remote' ||
+    !remoteKinds.includes(v.env.remoteName || '') ||
     ctx.extension.extensionKind !== v.ExtensionKind.Workspace ||
     !v.workspace.isTrusted
   )

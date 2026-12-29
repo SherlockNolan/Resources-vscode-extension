@@ -43,6 +43,7 @@ export type Response = { value?: any; error?: string; code?: string | number; ex
 
 // A remote authority is opaque to the file provider. Decode only for display
 // and matching an OpenSSH alias. Never reconstruct the URI from this label.
+export const remoteKinds = ['ssh-remote', 'wsl', 'dev-container', 'attached-container']
 export function sshAlias(authority: string) {
   if (!authority.startsWith('ssh-remote+')) return
   let name = authority.slice('ssh-remote+'.length)

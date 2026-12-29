@@ -27,6 +27,22 @@ Changing the SSH configuration path can disconnect existing sessions. After edit
 | `personalResources.files.directoryPageSize` | `10000` | Entries per directory batch. Set to `0` for the complete listing. |
 | `personalResources.files.useSystemFolderPicker` | `false` | Show an option to select local folders using the system dialog in Add Folder. |
 
+## Search and transfers
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| `personalResources.search.overrideNativeShortcuts` | `false` | Bind Ctrl+P to Resources Go to File and Ctrl+Shift+F to Resources Search. |
+| `personalResources.search.everything` | `true` | Use an already running Windows Everything index for eligible file name searches. |
+| `personalResources.search.memoryMB` | `128` | Maximum estimated path cache size per window. |
+| `personalResources.search.diskMB` | `512` | Shared workspace index budget. Zero clears disk indexes and disables persistence. |
+| `personalResources.search.retentionDays` | `30` | Days to keep unused indexes. |
+| `personalResources.search.largeFolderThreshold` | `50000` | Entry count at which to ask about a large folder. |
+| `personalResources.transfers.relayMB` | `100` | Ask before remote-to-remote relay above this total in decimal MB. |
+| `personalResources.transfers.relaySeconds` | `30` | Pause an unconfirmed relay after this many seconds of transfer. |
+| `personalResources.files.backupCount` | `0` | Retained versions per remote file. Zero disables backups. |
+| `personalResources.files.backupCountByServer` | `{}` | Server alias to version count, for example `{"gpu-01": 3}`. |
+| `personalResources.files.logLines` | `5000` | Line limit for a log viewer. |
+
 ## Git
 
 | Setting | Default | Behavior |

@@ -2,6 +2,8 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import '@vscode/codicons/dist/codicon.css'
 import './style.css'
+import { FollowLog } from './followLog'
+import { SearchPage } from './search'
 import { ProfileManager } from './profiles'
 import { Browser } from './browser'
 import { Monitor } from './monitor'
@@ -23,7 +25,11 @@ for (const type of ['scroll', 'scrollend']) {
   )
 }
 createRoot(document.getElementById('root')!).render(
-  kind === 'profiles' ? (
+  kind === 'followLog' ? (
+    <FollowLog />
+  ) : kind === 'searchPage' || kind === 'searchSidebar' ? (
+    <SearchPage sidebar={kind === 'searchSidebar'} />
+  ) : kind === 'profiles' ? (
     <ProfileManager />
   ) : kind === 'quickStart' ? (
     <QuickStart />

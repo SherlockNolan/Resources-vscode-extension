@@ -39,6 +39,12 @@ export class TunnelPanel implements v.WebviewViewProvider {
     )
   }
   async show(host = '', add = false) {
+    if (this.sessions.workspace?.host === host && this.sessions.workspace.kind !== 'ssh-remote') {
+      await v.commands.executeCommand(
+        add ? 'remote.tunnel.forwardCommandPalette' : '~remote.forwardedPorts.focus',
+      )
+      return
+    }
     this.focus = { host, add }
     await v.commands.executeCommand(viewId + '.focus')
     this.publish()
@@ -64,6 +70,8 @@ export class TunnelPanel implements v.WebviewViewProvider {
   private snapshot(): Snapshot {
     const tunnels = this.tunnels.list()
     const hosts = new Set([...this.sessions.aliases, ...tunnels.map((r) => r.host)])
+    const peer = this.sessions.workspace
+    if (peer && peer.kind !== 'ssh-remote') hosts.delete(peer.host)
     const servers = Array.from(hosts, (host) => {
       const session = this.sessions.monitor(host)
       return {

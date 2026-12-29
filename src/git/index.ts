@@ -113,7 +113,12 @@ export class Git {
     this.runner = new Runner(
       (host) => {
         const s = sessions.get(host)
-        return { exe: sshExe, args: (...options) => s.args(...options) }
+        return {
+          runtime: s.runtime,
+          windows: s.windows,
+          exe: sshExe,
+          args: (...options) => s.args(...options),
+        }
       },
       () => this.showActivity(),
       (host) => (host === workspace?.host ? workspace : undefined),
@@ -132,20 +137,26 @@ export class Git {
       async (host) => {
         const s = sessions.get(host)
         if (s.workspace) {
-          if (!s.workspace.info) throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
+          if (!s.workspace.info)
+            throw Error(tr('Install Resources Remote Helper in this remote window first.'))
           return JSON.stringify(['vscode-remote', s.workspace.base.authority, s.workspace.info.endpoint])
         }
-        const { stdout } = await promisify(execFile)(sshExe, s.args('-G'), {
+        const target = s.runtime?.target
+        if (target && (target.kind === 'wsl' || !target.owner)) return JSON.stringify(target)
+        const parent = target?.kind === 'docker' ? sessions.get(target.owner) : s
+        const { stdout } = await promisify(execFile)(sshExe, parent.args('-G'), {
           windowsHide: true,
           timeout: 10000,
         })
         const endpoint = stdout
           .split(/\r?\n/)
           .filter((x) => /^(hostname|port|user|proxyjump|proxycommand|hostkeyalias) /i.test(x))
-        return createHash('sha256').update(endpoint.join('\n')).digest('hex')
+        return createHash('sha256')
+          .update((target ? JSON.stringify(target) : '') + endpoint.join('\n'))
+          .digest('hex')
       },
       (loc) => option<string>(loc, 'authorization', 'auto'),
-      (loc) => workspace?.host === loc.host,
+      (loc) => workspace?.host === loc.host || sessions.targets.has(loc.host),
     )
     this.scm = new SCM(ctx, () => {
       for (const r of this.repos.values()) if (this.online(r.loc.host)) this.scm.sync(r)
@@ -206,12 +217,12 @@ export class Git {
       v.commands.registerCommand(openNativeGit, async (path?: string) => {
         try {
           const peer = workspace
-          if (!peer) throw Error(tr('Open a folder with Remote-SSH first.'))
+          if (!peer) throw Error(tr('Open a Remote-SSH, WSL or Dev Container folder first.'))
           if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
           if (typeof path !== 'string' || !this.valid({ host: peer.host, path }))
             throw Error(tr('Select a valid directory'))
           if (!(await peer.connect()))
-            throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
+            throw Error(tr('Install Resources Remote Helper in this remote window first.'))
           await this.open({ host: peer.host, path })
         } catch (e) {
           report(e)
@@ -669,7 +680,7 @@ export class Git {
   async load(loc: Location, profileVersion?: number) {
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
     if (workspace?.host === loc.host && !workspace.info)
-      throw Error(tr('Install Resources Remote Helper in this SSH window first.'))
+      throw Error(tr('Install Resources Remote Helper in this remote window first.'))
     if (!this.valid(loc) || !this.online(loc.host)) throw Error(tr('Connect to the server first'))
     const active = this.repos.get(repoKey(loc))
     if (active) return active

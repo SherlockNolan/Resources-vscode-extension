@@ -1,9 +1,12 @@
+import type { Runtime } from '../core/platform'
+import { forwardRuntime } from './runtime'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { tr } from '../i18n'
 import { localAddress, targetAddress, validPort, type Rule } from './types'
 
 export interface Endpoint {
+  runtime?: Runtime
   online: boolean
   args(...options: string[]): string[]
 }
@@ -40,6 +43,7 @@ export function forward(
   port: number,
   update: (event: 'listening' | 'error' | 'warning', detail?: string) => void,
 ) {
+  if (session.runtime) return forwardRuntime(session.runtime, rule, port, update)
   const args = session.args(
     '-NT',
     '-v',

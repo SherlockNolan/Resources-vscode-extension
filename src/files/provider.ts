@@ -90,6 +90,12 @@ export class RemoteFiles implements v.FileSystemProvider {
       (await this.fs.list(loc)).map((i): [string, v.FileType] => [i.name, fileType(i)]),
     )
   }
+  reviewed(resource: v.Uri, data: Buffer) {
+    this.versions.set(resource.toString(), digest(data))
+  }
+  diverged(resource: v.Uri, bytes: Buffer) {
+    return digest(bytes) !== this.versions.get(resource.toString())
+  }
   readFile(resource: v.Uri) {
     return this.io(resource, async (loc) => {
       const data = await this.fs.read(loc)
@@ -106,6 +112,12 @@ export class RemoteFiles implements v.FileSystemProvider {
       .catch(() => {})
       .then(() =>
         this.io(resource, async (loc) => {
+          if (
+            !this.versions.has(key) &&
+            v.workspace.textDocuments.some((d) => d.uri.toString() === key && d.isDirty) &&
+            (await this.fs.existing(loc))
+          )
+            throw Error(tr('Review the remote version before saving'))
           await this.fs.save(loc, data, options.create, options.overwrite, this.versions.get(key))
           this.versions.set(key, digest(data))
           this.notify(loc)

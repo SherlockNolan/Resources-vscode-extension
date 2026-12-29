@@ -12,10 +12,10 @@ The **Changes** count at the top of the left sidebar refers to the current worki
 
 ## Open a repository
 
-In a Remote-SSH window with the [helper](getting-started.md#work-in-an-existing-remote-ssh-window), Resources discovers the current working trees and shares commit drafts with the built-in Git provider. If VS Code manages automatic fetch for the repository, Resources skips its own scheduled fetch. Commands started by the built-in Git extension use its own authorization and output.
+In a Remote-SSH, WSL or Dev Container window with the [helper](getting-started.md#work-in-an-existing-remote-ssh-window), Resources discovers the current working trees and shares commit drafts with the built-in Git provider. If VS Code manages automatic fetch for the repository, Resources skips its own scheduled fetch. Commands started by the built-in Git extension use its own authorization and output.
 
 - **From Files**, open the project folder and select **Open in Resources Git**.
-- **From Source Control → Repositories**, open the repository row's **…** menu or right-click it, then choose **Open in Resources Git**. In a Remote-SSH window, the Remote Helper adds this entry to VS Code's Git repositories. If the list is hidden, enable **Repositories** in the Source Control view menu.
+- **From Source Control → Repositories**, open the repository row's **…** menu or right-click it, then choose **Open in Resources Git**. In a Remote-SSH, WSL or Dev Container window, the Remote Helper adds this entry to VS Code's Git repositories. If the list is hidden, enable **Repositories** in the Source Control view menu.
 - **From the Command Palette**, run **Resources Git: Open Git Repository…**. Choose **Local** or a connected server. For a remote repository, enter a path such as `~/training`.
 
 Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Initialize Repository** for an existing folder, or **Resources Git: Scan Folders** to find repositories under a chosen directory. Scanning records entries in **Source Control → Resources Repositories**. Open one to load its status.
@@ -122,7 +122,7 @@ On a local checkout, **Auto** uses the system Git credential helpers or SSH conf
 | Local SSH Agent | Resources forwards the agent per task on its own SSH connections. In a VS Code SSH window, the existing connection must already expose matching agent identities. VS Code controls the lifetime of that forwarding. |
 | Host Git configuration | Uses the Git environment on the machine running the command. This also works for public repositories that require no credentials. |
 
-**Auto** uses the remote Git environment for the current Remote-SSH host. Elsewhere it uses local accounts in priority order. Without a matching account, read operations can still use Git Credential Manager or the local SSH agent. You can change the global default, filter the panel to one server to override it, or choose a policy on a repository. **Inherit** clears an override. A saved selection for a particular remote takes priority until revoked. Changing the effective inherited policy, server identity or remote URL requires fresh approval. Background fetch skips targets without a matching read grant.
+**Auto** uses the target's Git environment for WSL, Docker and current VS Code remote workspaces. Elsewhere it uses local accounts in priority order. Without a matching account, read operations can still use Git Credential Manager or the local SSH agent. You can change the global default, filter the panel to one server to override it, or choose a policy on a repository. **Inherit** clears an override. A saved selection for a particular remote takes priority until revoked. Changing the effective inherited policy, server identity or remote URL requires fresh approval. Background fetch skips targets without a matching read grant.
 
 During an authorized remote operation, processes on the server may have access to a token or be able to request signatures from the forwarded agent. Resources does not copy your private keys. **Saved Permissions → Revoke Access** removes the local approval. Revoke any exposed token at the Git hosting provider as well.
 

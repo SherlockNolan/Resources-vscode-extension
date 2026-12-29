@@ -22,8 +22,7 @@ export function child(loc: Location, name: string): Location {
     name === '.' ||
     name === '..' ||
     /[/\0]/.test(name) ||
-    (!loc.host &&
-      process.platform === 'win32' &&
+    (((!loc.host && process.platform === 'win32') || (loc.host && /^\/[a-z]:(\/|$)/i.test(loc.path))) &&
       (/[\\:*?"<>|\x00-\x1F]|[. ]$/.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)))
   )
     throw new Error(tr('Invalid file name: {0}', name))
@@ -60,6 +59,7 @@ export const digest = (data: Uint8Array) => createHash('sha256').update(data).di
 const batchSize = 32 * 1024
 const parallel = 24
 export class Storage {
+  beforeOverwrite?: (old: Entry, signal?: AbortSignal) => Promise<void>
   constructor(readonly get: (host: string) => Session) {}
   private remote(loc: Location) {
     return this.get(loc.host).files()
@@ -153,8 +153,12 @@ export class Storage {
   chmod(loc: Location, mode: number) {
     return loc.host ? this.remote(loc).call('chmod', loc.path, mode) : fs.chmod(loc.path, mode)
   }
+  private checkMutable(loc: Location) {
+    if (contains(loc, parent(loc)) || (loc.host && /^\/[a-z]:\/?$/i.test(path.posix.normalize(loc.path))))
+      throw new Error(tr('Cannot delete the root folder'))
+  }
   async remove(loc: Location) {
-    if (contains(loc, parent(loc))) throw new Error(tr('Cannot delete the root folder'))
+    this.checkMutable(loc)
     const info = await this.stat(loc)
     if (info.directory && !info.link) {
       for (const file of await this.list(loc)) await this.remove(file)
@@ -162,6 +166,7 @@ export class Storage {
     await this.removeOne(info)
   }
   async removeOne(loc: Entry) {
+    this.checkMutable(loc)
     if (loc.directory && !loc.link) {
       if (loc.host) await this.remote(loc).call('rmdir', loc.path)
       else await fs.rmdir(loc.path)
@@ -169,6 +174,8 @@ export class Storage {
     else await fs.unlink(loc.path)
   }
   async rename(from: Location, to: Location, replace = false) {
+    this.checkMutable(from)
+    this.checkMutable(to)
     if (from.host !== to.host) throw new Error(tr('Cannot rename across devices'))
     if (!replace && (await this.existing(to))) throw new Error(tr('Destination already exists'))
     if (from.host) await this.remote(from).call(replace ? 'ext_openssh_rename' : 'rename', from.path, to.path)
@@ -249,7 +256,17 @@ export class Storage {
     return Buffer.concat(pieces)
   }
   async hash(loc: Location, size: number) {
-    if (loc.host) {
+    if (loc.host && this.get(loc.host).windows) {
+      const { onWindows } = await import('./hostOps')
+      const out = await onWindows(
+        this.get(loc.host),
+        '[Console]::Write((Get-FileHash -LiteralPath $args[0]).Hash)',
+        [loc.path.slice(1)],
+      )
+      if (!/^[a-f0-9]{64}$/i.test(out)) throw Error(tr('Remote checksum failed'))
+      return out.toLowerCase()
+    }
+    if (loc.host && !this.get(loc.host).windows) {
       const { stdout } = await this.get(loc.host).exec('sha256sum', ['--', loc.path], {
         timeoutMilliseconds: 300000,
       })
@@ -305,7 +322,8 @@ export class Storage {
       signal?.throwIfAborted()
       if ((await this.stat(temp)).size !== written)
         throw new Error(tr('Written size did not match the expected size'))
-      if (loc.host) await this.chmod(temp, mode & 0o777)
+      if (loc.host && !this.get(loc.host).windows) await this.chmod(temp, mode & 0o777)
+      if (old && loc.host) await this.beforeOverwrite?.(old, signal)
       const now = await this.existing(loc)
       if (
         now?.mtime !== old?.mtime ||
@@ -333,7 +351,7 @@ export class Storage {
     signal.throwIfAborted()
     const pattern = compileSearch(query, options)
     const matches: Entry[] = []
-    if (loc.host) {
+    if (loc.host && !this.get(loc.host).windows) {
       const args = remoteSearchArgs(loc.path, query, content, options)
       const { stdout } = await this.get(loc.host)
         .exec('sh', args, {
@@ -379,7 +397,11 @@ export class Storage {
                 if (e.code !== 'EPERM' && e.code !== 'EACCES') throw e
               })
           } else if (content && item.size <= 4 * 1024 * 1024) {
-            const text = await fs.readFile(item.path, 'utf8').catch(() => '')
+            const text = await (
+              item.host
+                ? this.read(item, 4 * 1024 * 1024).then((b) => b.toString('utf8'))
+                : fs.readFile(item.path, 'utf8')
+            ).catch(() => '')
             if (text.includes('\0')) continue
             const lines = text.split(/\r?\n/)
             const idx = matcher.line(lines)

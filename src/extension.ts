@@ -3,6 +3,7 @@ import * as v from 'vscode'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { chooseEnvironment } from './core/environments'
 import { Connections, report, safely, settings } from './core/connections'
 import { configPath, message, Session } from './core/ssh'
 import { detectWorkspace } from './remote/client'
@@ -12,6 +13,9 @@ import { Tree, Item } from './files/tree'
 import { registerProfileManager } from './files/profileManager'
 import { FilesSidebar } from './files/sidebar'
 import { RemoteFiles, scheme, uri } from './files/provider'
+import { FileClipboard } from './files/clipboard'
+import { registerSearch } from './files/searchViews'
+import { registerFileTools, showTask, confirmRelay } from './files/fileTools'
 import { Transfers } from './files/transfers'
 import { FileActions } from './files/actions'
 import { AddressBar } from './files/address'
@@ -114,20 +118,36 @@ export async function activate(ctx: v.ExtensionContext) {
   let helperInstall: Promise<void> | undefined
   let helperNeedsReload = false
   let helperInstallError: string | undefined
-  const sessions = new Connections((host) => transfers.disconnect(host), native)
+  const sessions = new Connections((host) => transfers.disconnect(host), native, ctx.globalState)
   const storage = new Storage((host) => sessions.get(host))
   const directories = new DirectoryListings(storage, () =>
     v.workspace.getConfiguration().get(directoryPageSetting, directoryPageSize),
   )
-  const transfers = new Transfers(storage, async (loc, dir) => {
-    const choices = dir ? (['Keep Both', 'Skip'] as const) : (['Replace', 'Keep Both', 'Skip'] as const)
-    const pick = await v.window.showWarningMessage(
-      tr('Destination already exists'),
-      { modal: true, detail: loc.path },
-      ...choices.map((id) => ({ title: tr(id), id })),
-    )
-    return pick?.id ?? 'Cancel'
-  })
+  const transfers = new Transfers(
+    storage,
+    async (loc, dir) => {
+      const choices = dir ? (['Keep Both', 'Skip'] as const) : (['Replace', 'Keep Both', 'Skip'] as const)
+      const pick = await v.window.showQuickPick(
+        choices.flatMap((choice) =>
+          [false, true].map((all) => ({
+            id: choice,
+            all,
+            label: tr(choice),
+            description: all ? tr('Apply to all similar conflicts') : tr('This item only'),
+          })),
+        ),
+        { title: tr('Destination already exists'), placeHolder: loc.path, ignoreFocusOut: true },
+      )
+      return pick ?? 'Cancel'
+    },
+    {
+      limits: () => ({
+        mb: settings().get('transfers.relayMB', 100),
+        seconds: settings().get('transfers.relaySeconds', 30),
+      }),
+      confirm: confirmRelay,
+    },
+  )
   const tree = new Tree(sessions, storage, ctx, transfers, directories)
   const provider = new RemoteFiles(storage, () => sessions.online().map((s) => s.host), refresh)
   const ops = new Operations(sessions, ctx)
@@ -135,7 +155,9 @@ export async function activate(ctx: v.ExtensionContext) {
     for (const board of boards) send(board)
   })
   const git = new Git(ctx, sessions, storage, provider, ops, render, refresh, tree.profiles)
-  const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh)
+  const clipboard = new FileClipboard(storage, ctx.globalStorageUri.fsPath, report)
+  ctx.subscriptions.push(clipboard)
+  const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh, clipboard)
   const status = v.window.createStatusBarItem(v.StatusBarAlignment.Right, 40)
   status.command = id + 'monitor'
   ctx.subscriptions.push(
@@ -154,6 +176,19 @@ export async function activate(ctx: v.ExtensionContext) {
         }
       }),
     )
+  const discovery = registerSearch(
+    ctx,
+    sessions,
+    storage,
+    tree,
+    actions,
+    provider,
+    transfers,
+    render,
+    register,
+    browse,
+  )
+  const tools = registerFileTools(ctx, sessions, storage, tree, ops, provider, render, register)
   const sidebar = new FilesSidebar(
     ctx,
     tree,
@@ -252,8 +287,7 @@ export async function activate(ctx: v.ExtensionContext) {
     const scan = (drives ??= storage.roots())
     void scan.then(
       (roots) => {
-        if (serial === tab.serial && tab.roots !== roots)
-          void web.postMessage({ type: 'fileRoots', roots })
+        if (serial === tab.serial && tab.roots !== roots) void web.postMessage({ type: 'fileRoots', roots })
       },
       () => {},
     )
@@ -274,7 +308,10 @@ export async function activate(ctx: v.ExtensionContext) {
         await tab.directory.listing.ensure()
       }
       const results = query
-        ? await storage.search(loc, query.text, query.content, request.signal, query.options)
+        ? await discovery.browser(loc, query.text, query.content, request.signal, query.options, (items) => {
+            if (serial === tab.serial)
+              void web.postMessage({ type: 'searchProgress', text: query?.text, items })
+          })
         : undefined
       const roots = await scan
       if (serial !== tab.serial) return
@@ -419,14 +456,19 @@ export async function activate(ctx: v.ExtensionContext) {
             case 'go':
               if (m.reason === 'refresh') {
                 drives = undefined
-                if (!tab.search && !tab.directory?.listing.loading)
-                  directories.invalidate(validate(m.folder))
+                if (!tab.search && !tab.directory?.listing.loading) directories.invalidate(validate(m.folder))
               }
               await loadTab(
                 tab,
                 ['back', 'forward', 'refresh'].includes(m.reason) ? m.reason : 'push',
                 m.folder,
               )
+              break
+            case 'advancedSearch':
+              discovery.open(tab.folder, m)
+              break
+            case 'fileTool':
+              await tools(m.action, validate(m.item))
               break
             case 'search': {
               const options = {
@@ -695,8 +737,10 @@ export async function activate(ctx: v.ExtensionContext) {
           if (!session?.online) return
           switch (m.type) {
             case 'files':
-              if (session.mode !== 'windows')
-                browse(session.workspace?.roots[0] ?? { host: session.host, path: session.home })
+              {
+                const files = session.mode === 'windows' ? await sessions.connect(session.host) : session
+                if (files) browse(files.workspace?.roots[0] ?? { host: files.host, path: files.home })
+              }
               break
             case 'pause':
               session.toggle()
@@ -706,7 +750,7 @@ export async function activate(ctx: v.ExtensionContext) {
               break
             case 'services':
             case 'cron':
-              if (session.mode === 'ssh' || (session.workspace && !session.windows))
+              if ((session.mode === 'ssh' || session.workspace) && !session.windows)
                 await ops[m.type as 'services' | 'cron'](session)
               break
             case 'terminal':
@@ -790,6 +834,15 @@ export async function activate(ctx: v.ExtensionContext) {
       if (tab.panel.visible)
         void tab.panel.webview.postMessage({ type: 'tasks', tasks: transfers.items.slice(0, 30) })
   })
+  register('connectEnvironment', (kind?: unknown) =>
+    chooseEnvironment(sessions, kind === 'wsl' || kind === 'docker' ? kind : undefined),
+  )
+  register('forgetEnvironment', async () => {
+    const host = await v.window.showQuickPick([...sessions.targets.keys()], {
+      title: tr('Forget Environment…'),
+    })
+    if (host) await sessions.forget(host)
+  })
   register('connect', (arg?: Item | string) => sessions.connect(selectHost(arg)).then(() => undefined))
   register('disconnect', async (arg?: Item) => {
     const host = selectHost(arg) || (await sessions.choose())
@@ -798,7 +851,10 @@ export async function activate(ctx: v.ExtensionContext) {
   register('config', () => v.commands.executeCommand('vscode.open', v.Uri.file(configPath(sessions.config))))
   register('interactive', async (arg?: Item | string) => {
     const host = selectHost(arg) || (await sessions.choose(false))
-    if (host) ops.terminal({ host, path: '/' }, true)
+    if (host && sessions.targets.has(host)) {
+      const s = await sessions.connect(host)
+      if (s) ops.terminal({ host, path: s.home })
+    } else if (host) ops.terminal({ host, path: '/' }, true)
   })
   register('refresh', async () => {
     drives = undefined
@@ -809,7 +865,6 @@ export async function activate(ctx: v.ExtensionContext) {
     await tree.toggleHidden()
     refresh()
   })
-  register('batch', () => ops.batch())
   register('forward', (arg?: Item | string) => tunnelPanel.show(selectHost(arg)))
   register('addForward', (arg?: Item | string) => tunnelPanel.show(selectHost(arg), true))
   for (const name of ['cron', 'services', 'pause'] as const)
@@ -823,12 +878,14 @@ export async function activate(ctx: v.ExtensionContext) {
   register('monitor', (arg?: Item | string) =>
     showMonitor(selectHost(arg) ?? visibleMonitor?.host, selectHost(arg) !== undefined),
   )
-  register(
-    'task',
-    (task: TransferInfo) =>
-      task &&
-      v.window.showInformationMessage(task.name, { modal: true, detail: task.error || tr(task.status) }),
-  )
+  register('task', (task: TransferInfo) => task && showTask(task, sessions))
+  register('cancelHostTasks', (item: { host: string }) => {
+    if (typeof item?.host === 'string') transfers.disconnect(item.host)
+  })
+  register('groupTasks', () => {
+    transfers.groupBy = transfers.groupBy === 'host' ? 'type' : 'host'
+    transfers.emit('change')
+  })
   register('cancel', (task: TransferInfo) => task && transfers.cancel(task.id))
   register('retry', (task: TransferInfo) => task && transfers.retry(task.id))
   const fileActions: (Action | 'copyRelativePath' | 'findInFolder' | 'revealInOS' | 'localProperties')[] = [
@@ -930,7 +987,7 @@ export async function activate(ctx: v.ExtensionContext) {
     return available
   }
   async function install(inMonitor = false) {
-    if (!native) throw Error(tr('Open a folder with Remote-SSH first.'))
+    if (!native) throw Error(tr('Open a Remote-SSH, WSL or Dev Container folder first.'))
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
     const updateBoards = () => {
       for (const board of boards) if (board.host === native.host) send(board)
@@ -961,7 +1018,9 @@ export async function activate(ctx: v.ExtensionContext) {
       return
     }
     if (helperNeedsReload && !inMonitor)
-      void v.window.showInformationMessage(tr('Reload this SSH window to activate Resources Remote Helper.'))
+      void v.window.showInformationMessage(
+        tr('Reload this remote window to activate Resources Remote Helper.'),
+      )
   }
   register('installHelper', () => install())
   const offer = async () => {

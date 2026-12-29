@@ -219,7 +219,8 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
     const { scm, groups } = record
     scm.count = new Set(r.state.files.map((f) => f.file)).size
     scm.statusBarCommands = repositoryCommands(r, scm)
-    const decorate = !this.localGit(r) || !v.workspace.getConfiguration('git').get('decorations.enabled', true)
+    const decorate =
+      !this.localGit(r) || !v.workspace.getConfiguration('git').get('decorations.enabled', true)
     const next: Badges = new Map()
     for (const group of groups) {
       group.resourceStates = r.state.files
@@ -336,7 +337,7 @@ export class RepoTree implements v.TreeDataProvider<Node> {
       row.contextValue = online ? 'gitHost' : 'gitOffline'
       row.description =
         host === workspace?.host
-          ? 'VS Code · Remote-SSH'
+          ? 'VS Code · ' + workspace?.label
           : host
             ? online
               ? tr('Connected')
