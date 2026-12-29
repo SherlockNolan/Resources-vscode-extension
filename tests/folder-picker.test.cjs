@@ -21,7 +21,7 @@ const bundle = buildSync({
   write: false,
 }).outputFiles[0].text
 
-async function setup({ system = false, initial } = {}) {
+async function setup({ system = false, initial, onRead } = {}) {
   const events = new EventEmitter()
   const connections = []
   const reads = []
@@ -36,6 +36,7 @@ async function setup({ system = false, initial } = {}) {
   let selectedItems = []
   let items = []
   const picker = {
+    busy: false,
     value: '',
     activeItems: [],
     get selectedItems() {
@@ -87,6 +88,7 @@ async function setup({ system = false, initial } = {}) {
     roots: async () => [homedir(), ...drives].map(local),
     async *directory(folder) {
       reads.push(folder)
+      await onRead?.(folder)
       const system = folder.host ? path.posix : path
       yield [
         { ...folder, path: system.join(folder.path, '.hidden'), name: '.hidden', directory: true },
@@ -156,7 +158,8 @@ async function setup({ system = false, initial } = {}) {
   }
   const finish = () => events.emit('accept')
   const button = (tooltip) => events.emit('button', picker.buttons.find((item) => item.tooltip === tooltip))
-  return { picker, result, waitFor, type, select, finish, key, check, button, connections, contexts, dialogs, reads }
+  const listed = (folder) => waitFor(() => picker.items.some((item) => item.folder?.path === folder))
+  return { picker, result, waitFor, listed, type, select, finish, key, check, button, connections, contexts, dialogs, reads }
 }
 
 test('location filters stay on the available drives, shortcuts and servers until explicitly opened', async () => {
@@ -177,13 +180,81 @@ test('location filters stay on the available drives, shortcuts and servers until
   assert.deepEqual(await ui.result, [])
 })
 
+test('cached typing keeps identical rows, checks and toolbar without flashing the progress bar', async () => {
+  const ui = await setup()
+  const project = path.join(drives[0], 'project')
+  ui.type(path.join(drives[0], 'p'))
+  await ui.listed(project)
+  ui.check((item) => item.folder?.path === project)
+  const { items, selectedItems, buttons } = ui.picker
+  for (const prefix of ['pr', 'pro', 'proj']) {
+    ui.type(path.join(drives[0], prefix))
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(ui.picker.items, items)
+    assert.equal(ui.picker.selectedItems, selectedItems)
+    assert.equal(ui.picker.buttons, buttons)
+    assert.equal(ui.picker.busy, false)
+  }
+  assert.equal(ui.reads.length, 1)
+  ui.finish()
+  assert.deepEqual(await ui.result, [local(project)])
+})
+
+test('a slow listing keeps previous rows, delays progress and applies Tab to the new matches', async () => {
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const ui = await setup({
+    initial: { host: 'gpu', path: '/home/user' },
+    onRead: (folder) => (folder.path === '/slow' ? gate : undefined),
+  })
+  ui.type('/fast/')
+  await ui.listed('/fast/data')
+  const rows = ui.picker.items
+  ui.type('/slow/pr')
+  ui.key('completeFolderPath')
+  assert.equal(ui.picker.items, rows)
+  assert.equal(ui.picker.busy, false)
+  await ui.waitFor(() => ui.picker.busy)
+  assert.equal(ui.picker.items, rows)
+  release()
+  await ui.listed('/slow/project/data')
+  assert.equal(ui.picker.value, '/slow/project/')
+  assert.equal(ui.picker.busy, false)
+  ui.picker.hide()
+  await ui.result
+})
+
+test('a superseded read cannot replace the latest results or restart progress', async () => {
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const ui = await setup({
+    initial: { host: 'gpu', path: '/home/user' },
+    onRead: (folder) => (folder.path === '/old' ? gate : undefined),
+  })
+  ui.type('/old/')
+  await ui.waitFor(() => ui.reads.some((folder) => folder.path === '/old'))
+  ui.type('/latest/')
+  await ui.listed('/latest/project')
+  const rows = ui.picker.items
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 350))
+  assert.equal(ui.picker.items, rows)
+  assert.equal(ui.picker.busy, false)
+  ui.picker.hide()
+  await ui.result
+})
+
 test('Tab and Enter browse, and Space only toggles a folder explicitly focused by arrow keys', async () => {
   const ui = await setup()
   await ui.waitFor(() => drives.every((drive) => ui.picker.items.some((item) => item.folder?.path === drive)))
   assert.deepEqual(ui.reads, [])
   const prefix = path.join(drives[0], 'pro')
   ui.type(prefix)
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.listed(path.join(drives[0], 'project'))
   assert.equal(ui.picker.activeItems[0].folder.path, path.join(drives[0], 'project'))
   ui.key('toggleFolderSelection')
   assert.equal(ui.picker.selectedItems.length, 0)
@@ -192,7 +263,7 @@ test('Tab and Enter browse, and Space only toggles a folder explicitly focused b
   assert.equal(ui.picker.selectedItems.length, 1)
   ui.key('completeFolderPath')
   await ui.waitFor(() => ui.picker.value === path.join(drives[0], 'project') + path.sep)
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.listed(path.join(drives[0], 'project', 'data'))
   assert.equal(ui.picker.canSelectMany, true)
   assert.equal(ui.picker.items[0].label, '..')
   assert.equal(ui.picker.activeItems[0].folder.path, path.join(drives[0], 'project', 'data'))
@@ -202,13 +273,13 @@ test('Tab and Enter browse, and Space only toggles a folder explicitly focused b
   ui.key('nextFolderCandidate')
   ui.key('enterFolderCandidate')
   await ui.waitFor(() => ui.picker.value === path.join(drives[0], 'project', 'data') + path.sep)
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.listed(path.join(drives[0], 'project', 'data', 'data'))
   assert.equal(ui.picker.selectedItems.length, 1)
   ui.type('')
   assert.ok(ui.picker.items.some((item) => item.folder?.path === drives[1]))
   assert.ok(ui.picker.items.some((item) => item.label === 'Selected Folders'))
   ui.type(drives[1] + (drives[1].endsWith(path.sep) ? '' : path.sep))
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.listed(path.join(drives[1], 'data'))
   const second = path.join(drives[1], 'data')
   ui.check((item) => item.action === 'folder' && item.folder.path === second)
   assert.equal(ui.picker.selectedItems.length, 2)
@@ -225,18 +296,18 @@ test('the eye toggles dot folders and .. navigates up without adding a directory
   const ui = await setup()
   const folder = path.join(drives[0], 'project')
   ui.type(folder + path.sep)
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.listed(path.join(folder, 'data'))
   const dot = () => ui.picker.items.some((item) => item.label.includes('.hidden'))
   assert.equal(dot(), false)
   ui.button('Show Hidden Files')
   await ui.waitFor(dot)
   ui.button('Hide Hidden Files')
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.waitFor(() => !dot())
   assert.equal(dot(), false)
   ui.key('previousFolderCandidate')
   assert.equal(ui.picker.activeItems[0].label, '..')
   ui.key('enterFolderCandidate')
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.listed(path.join(drives[0], 'data'))
   assert.equal(ui.picker.value, drives[0])
   ui.check((item) => item.action === 'parent')
   assert.equal(ui.picker.value, '')
@@ -249,7 +320,7 @@ test('select all and parent navigation only add actual folders to the workspace'
   const ui = await setup()
   const folder = path.join(drives[0], 'project')
   ui.type(folder + path.sep)
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.listed(path.join(folder, 'data'))
   ui.key('previousFolderCandidate')
   assert.equal(ui.picker.activeItems[0].action, 'parent')
   assert.deepEqual(ui.contexts.at(-1), ['personalResources.addFolderCandidateFocused', true])
@@ -261,7 +332,7 @@ test('select all and parent navigation only add actual folders to the workspace'
   assert.equal(ui.picker.value, folder + path.sep)
   assert.deepEqual(ui.picker.selectedItems.map((item) => item.action), ['folder', 'folder'])
   ui.check((item) => item.action === 'parent')
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.listed(path.join(drives[0], 'data'))
   assert.equal(ui.picker.value, drives[0])
   ui.finish()
   assert.deepEqual(await ui.result, [local(path.join(folder, 'data')), local(path.join(folder, 'project'))])
@@ -276,13 +347,13 @@ test('remote paths use the chosen host and only explicit connection confirmation
   await ui.select((item) => item.action === 'connect' && item.host === 'gpu')
   await ui.waitFor(() => ui.picker.value === '/home/user/')
   ui.type('/data/')
-  await ui.waitFor(() => !ui.picker.busy)
+  await ui.listed('/data/data')
   ui.key('nextFolderCandidate')
   ui.key('toggleFolderSelection')
   const expected = [{ host: 'gpu', path: '/data/data' }]
   if (process.platform === 'win32') {
     ui.type(drives[1])
-    await ui.waitFor(() => !ui.picker.busy)
+    await ui.listed(path.join(drives[1], 'data'))
     ui.key('nextFolderCandidate')
     ui.key('toggleFolderSelection')
     expected.push(local(path.join(drives[1], 'data')))
