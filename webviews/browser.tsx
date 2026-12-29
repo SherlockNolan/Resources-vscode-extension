@@ -578,7 +578,7 @@ export function Browser() {
         {folder.host && tool('upload')}
         {folder.host && tool('download')}
         {tool('terminal')}
-        <Button name="repo" title={tr('Open Git Repository')} click={() => send('git')} />
+        <Button name="repo" title={tr('Open in Resources Git')} click={() => send('git')} />
         <Button
           name="pulse"
           title={folder.host ? tr('Monitor This Server') : tr('Local Monitor')}

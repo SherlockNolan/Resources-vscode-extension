@@ -681,7 +681,7 @@ function RepositoryView() {
           <>
             <span>{waitingForProfile}</span>
             <button className="primary" onClick={() => send('chooseProfile')}>
-              {tr('Switch Resources Workspace')}
+              {tr('Switch Workspace Profile…')}
             </button>
             <button onClick={() => send('openRepository')}>{tr('Open Repository')}</button>
           </>

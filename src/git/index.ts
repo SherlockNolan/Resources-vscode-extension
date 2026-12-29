@@ -583,7 +583,8 @@ export class Git {
     if (cmd === 'full') {
       // Native SCM can own a repository that Resources has never opened.
       const root = x instanceof v.Uri ? x : x?.rootUri
-      if (root instanceof v.Uri) return this.open(this.provider.locate(root))
+      const loc = root instanceof v.Uri ? this.provider.locate(root) : x?.loc
+      if (loc) return this.open(loc)
     }
     if (cmd === 'open')
       return this.open(x instanceof v.Uri ? this.provider.locate(x) : x?.loc || (await this.target(x?.host)))

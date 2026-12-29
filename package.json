@@ -923,7 +923,7 @@
           "group": "7_resources@1"
         },
         {
-          "command": "personalResources.git.open",
+          "command": "personalResources.git.full",
           "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
           "group": "7_resources@2"
         },
@@ -1241,7 +1241,7 @@
           "group": "1_repo@0"
         },
         {
-          "command": "personalResources.git.open",
+          "command": "personalResources.git.full",
           "when": "explorerResourceIsFolder && (resourceScheme == file || (resourceScheme == vscode-remote && remoteName == ssh-remote))",
           "group": "1_repo@1"
         },

@@ -1706,7 +1706,9 @@ async function main() {
         await page.waitForFunction(() => window.calls.some((x) => x.type === 'ready'))
         if (kind === 'git') {
           await send({ type: 'chooseProfile', loc: { host: '', path: 'D:/training' } })
-          await page.getByRole('button', { name: ui('Switch Resources Workspace', '切换 Resources 工作区组合') }).click()
+          await page
+            .getByRole('button', { name: ui('Switch Workspace Profile…', '切换工作区组合…') })
+            .click()
           await page.getByRole('button', { name: ui('Open Repository', '打开仓库'), exact: true }).click()
           assert.deepEqual(await page.evaluate(() => window.calls.slice(-2).map((x) => x.type)), [
             'chooseProfile',

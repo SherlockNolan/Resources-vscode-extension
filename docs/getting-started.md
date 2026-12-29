@@ -47,11 +47,11 @@ Resources can coexist with System Monitor and SSH Lite. Each extension manages i
 **Switching from 0.15.0 or earlier?** Disable the old `personal.resources` extension and its Remote Helper before enabling the new IDs. Install the bundled helper again on each Remote-SSH host you use. Your `personalResources.*` settings still apply. VS Code keeps extension storage and saved credentials separate for the new IDs.
 
 1. Install [Resources from Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources) or search for `@id:SherlockNolan.resources` in Extensions (`Ctrl+Shift+X`). To install offline, download `SherlockNolan.resources-<version>.vsix` from [GitHub Releases](https://github.com/SherlockNolan/Resources-vscode-extension/releases) and choose **… → Install from VSIX…**. Reload the window if prompted.
-2. Press `Ctrl+Shift+E`. Under **Resources Locations → Local**, right-click a folder and select **Open File Browser**.
+2. Press `Ctrl+Shift+E`. Under **Resources Locations → Local**, right-click a folder and select **Open in Resources Files**.
 3. Press `Ctrl+L`, type a path, and press `Tab` to complete it. Double-click a file to open it in the editor.
 4. To try local monitoring, select **Monitor** in the Activity Bar, then **Local · Windows** or **Local · Linux**. Choose **Stop Monitoring** when finished.
 
-You can also run **Resources: Open File Browser** from the Command Palette. To use a separate Files icon, turn off [Explorer integration](settings.md#files). If you have a checkout instead of a VSIX, see [Development](development.md).
+You can also run **Resources: Open in Resources Files** from the Command Palette. To use a separate Files icon, turn off [Explorer integration](settings.md#files). If you have a checkout instead of a VSIX, see [Development](development.md).
 
 ## Connect a Linux server
 
@@ -82,7 +82,7 @@ Host lab-cpu
 1. From a local terminal, try `ssh lab-gpu`. On first use, verify the host fingerprint with the server administrator before accepting it. Exit the session.
 2. If the key has a passphrase, load it into the SSH agent available to VS Code. Run `ssh -o BatchMode=yes lab-gpu hostname`. A successful test prints the server's name without asking for input.
 3. In VS Code, run **Resources: Refresh**. Expand **Explorer → Resources Locations → SSH Servers**. Click the alias to connect, or expand its arrow and choose **Connect**.
-4. Open your home directory or `/`. Right-click the project folder and choose **Open File Browser**. Use **Open Terminal Here** to start a shell in that directory.
+4. Open your home directory or `/`. Right-click the project folder and choose **Open in Resources Files**. Use **Open in Integrated Terminal** to start a shell in that directory.
 
 Repeat the connection steps for `lab-cpu` when you need it. Adding aliases to the file leaves them offline. With both connected, try the [two-server workflow](README.md#example-workflow).
 

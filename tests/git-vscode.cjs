@@ -485,7 +485,7 @@ exports.run = async () => {
     await wait(() => !registered(project), 'removed folder released')
     await profiles.add([local(nested)])
     await wait(() => registered(nested)?.state.branch, 'added folder detected')
-    await command('open', v.Uri.file(project))
+    await command('full', { kind: 'folder', loc: local(project) })
     const saved = [...app.tabs].find((t) => t.loc.path.toLowerCase() === project.toLowerCase())
     await wait(() => saved?.repo, 'open project manually')
     saved.p.dispose()

@@ -12,11 +12,11 @@ Use the Command Palette (`Ctrl+Shift+P`) to search for **Resources** or **Resour
 | --- | --- | --- |
 | Use an SSH alias, key, or jump host | **Resources: Edit SSH Configuration** | [Connect a machine](getting-started.md#connect-a-linux-server) |
 | Keep a set of project folders together | **Explorer → Resources Workspace** | [Workspace profiles](files.md#workspace-profiles) |
-| Browse a directory or edit a remote file | **Resources: Open File Browser** | [Files and shortcuts](files.md) |
+| Browse a directory or edit a remote file | **Resources: Open in Resources Files** | [Files and shortcuts](files.md) |
 | Copy a folder to another server | **Explorer → Resources Transfers** to track the copy | [Transfers](files.md#transfer-files) |
 | See who is using a GPU | **Monitor → Overview → View Procs** | [Processes](monitor.md#find-a-process) |
 | Pick GPUs for a new job | **Monitor → Overview → Copy Env Var** | [CUDA selection](monitor.md#select-gpus-for-a-job) |
-| Review a commit or stage part of a file | **Resources Git: Open Git Repository** | [Git](git.md) |
+| Review a commit or stage part of a file | **Resources Git: Open Git Repository…** | [Git](git.md) |
 | Check authorization or a failed push | **Resources Git: Show Git Activity** | [Accounts and activity](git.md#accounts-and-access) |
 | Open a forwarded service | **Resources: Manage SSH Tunnels** | [SSH tunnels](ssh-tools.md#forward-a-port) |
 | Manage a service, edit cron, or run a batch command | **Monitor** on a connected Linux host | [Server tools](ssh-tools.md#manage-a-service) |
@@ -34,7 +34,7 @@ You train a model on one Linux server and analyze its metrics on another. Your l
 
 1. **[Put both folders in Explorer](files.md#workspace-profiles).** Connect the two hosts and create the `Training` profile. Group the roots by host so you can always tell which machine will receive a save.
 2. **[Check the training code](git.md#compare-revisions).** Open Git from the training folder. Review the commit that enables mixed precision, then check for uncommitted changes before launching the job.
-3. **[Choose the devices](monitor.md#select-gpus-for-a-job).** Check the output volume and free VRAM on `lab-gpu`. Copy the GPU selection, choose **Open Terminal Here** on `training`, and paste the command into the shell that will run your script.
+3. **[Choose the devices](monitor.md#select-gpus-for-a-job).** Check the output volume and free VRAM on `lab-gpu`. Copy the GPU selection, choose **Open in Integrated Terminal** on `training`, and paste the command into the shell that will run your script.
 4. **[Transfer the results](files.md#transfer-files).** Open both folders in separate Files tabs. Copy `metrics.json` from `training` to `results` and confirm completion in **Resources Transfers**.
 5. **[Open both notebooks](ssh-tools.md#forward-a-port).** Forward each server's Jupyter port. Use the address in the `lab-cpu` row to inspect the copied metrics. Stop the listeners when you finish.
 

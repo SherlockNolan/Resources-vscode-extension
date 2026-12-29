@@ -4,7 +4,7 @@
 
 ## Open a terminal
 
-Right-click a folder in Resources and choose **Open Terminal Here**. The terminal starts in that directory, locally or on a connected Linux host. Repeat the command for another terminal tab. Remote terminals opened this way belong to the host session and close when you disconnect.
+Right-click a folder in Resources and choose **Open in Integrated Terminal**. The terminal starts in that directory, locally or on a connected Linux host. Repeat the command for another terminal tab. Remote terminals opened this way belong to the host session and close when you disconnect.
 
 For a password prompt or a Windows SSH shell, run **Resources: Connect Interactively in Local Terminal**. Close that separate login yourself. It does not authenticate Files or Monitor.
 

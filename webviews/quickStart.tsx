@@ -28,7 +28,7 @@ const steps: {
     name: 'Files',
     glyph: 'files',
     title: 'Your files, side by side.',
-    text: 'Right-click a folder in the sidebar and choose Open File Browser. Split two tabs to copy files between local and remote folders or across Linux servers.',
+    text: 'Right-click a folder in the sidebar and choose Open in Resources Files. Split two tabs to copy files between local and remote folders or across Linux servers.',
     hint: 'Each tab has its own history. Press Ctrl+L to type a path and Tab to complete it. Save folders from multiple machines in one workspace profile.',
     action: 'files',
     label: 'Open Files',

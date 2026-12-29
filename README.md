@@ -1,11 +1,14 @@
 <div align="center">
 
+<img src="resources/icon.png" width="60" height="60" align="absmiddle" alt="">
 
 <h1 align="center">
-    <img src="resources/icon.png" width="60" height="60" align="absmiddle" alt=""> Resources
+    Resources - Extension for VS Code
 </h1>
 
-**Manage files, Git repositories, compute, and SSH tunnels across machines in one VS Code window.**
+**资源无处不在，管理尽在一处。**
+
+**Resources everywhere. Managed in one place.**
 
 [![Project version](https://img.shields.io/badge/version-v0.21.1-2f80ed)](CHANGELOG.md#0211)
 [![Install Resources from Visual Studio Marketplace](https://img.shields.io/badge/VS%20Marketplace-Install-0078D4)](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources)
@@ -26,7 +29,7 @@ Review a local Git commit, edit `train.py` on `lab-gpu`, check which GPUs are fr
 
 1. In **VS Code desktop 1.100+**, install [Resources from Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources) or run `code --install-extension SherlockNolan.resources`. For offline installation, use the [VSIX instructions](docs/getting-started.md#install-and-try-a-local-folder).
 2. Open **Explorer → Resources Locations**. Try **Local**, or select a Linux host under **SSH Servers** from your `~/.ssh/config`.
-3. Right-click a folder and choose **Open File Browser**. Double-click a file to edit it, or choose **Open Terminal Here** to work in that directory.
+3. Right-click a folder and choose **Open in Resources Files**. Double-click a file to edit it, or choose **Open in Integrated Terminal** to work in that directory.
 
 **Try it offline.** Run **Resources: Quick Start** from the Command Palette for six interactive examples. The tour uses sample data and leaves your hosts disconnected. Choose **Read the user guide** in the tour to open the illustrated guide bundled with the extension. The interface follows the VS Code display language and supports English and Simplified Chinese.
 
@@ -68,7 +71,7 @@ Open **SSH Tunnels** and filter by `Jupyter`. Both servers can keep port `8888`.
   <img src="docs/images/git.png" width="100%" alt="The feature/amp branch, commit graph and inline diff show where train.py started using mixed precision.">
 </p>
 
-Which revision changed the training loop? Right-click the repository in **Source Control → Repositories** and choose **Open Full-Page Git in Resources**. Pick a commit in the graph and select **Changes → train.py** to see the patch. Switch to **File Tree** to read the whole file at that revision without changing your checkout.
+Which revision changed the training loop? Right-click the repository in **Source Control → Repositories** and choose **Open in Resources Git**. Pick a commit in the graph and select **Changes → train.py** to see the patch. Switch to **File Tree** to read the whole file at that revision without changing your checkout.
 
 Git runs on the machine that holds each repository. Keep checkouts from different hosts in separate tabs, [compare revisions](docs/git.md#compare-revisions), [stage individual lines](docs/git.md#stage-and-commit), and [follow a fetch or push](docs/git.md#follow-a-git-task) in Git Activity.
 

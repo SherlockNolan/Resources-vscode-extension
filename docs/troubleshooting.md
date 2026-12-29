@@ -42,7 +42,7 @@ The first command prints the effective configuration. Check the hostname, user, 
 
 ## Git and tunnels
 
-- **A repository is missing.** Check Workspace Trust and run `git --version` on the machine that owns the checkout. Connect the host, then run **Resources Git: Open Git Repository** and choose the root directory.
+- **A repository is missing.** Check Workspace Trust and run `git --version` on the machine that owns the checkout. Connect the host, then run **Resources Git: Open Git Repository…** and choose the root directory.
 - **Fetch or push fails after SSH login.** Open [Accounts and Access](git.md#accounts-and-access) and test the credential source for the exact remote URL. Verify the push URL separately if configured.
 - **Git Activity shows Result unknown.** Reconnect, refresh the working tree, and check the relevant commit or remote reference before repeating a write. The first operation may have completed.
 - **A tunnel is running but the page will not load.** Use the actual **Forwarded Address** from [SSH Tunnels](ssh-tools.md#forward-a-port). Check that the service is listening at the configured destination from the SSH host and that the URL uses the right protocol and path. If the local port is occupied, select **Auto**.

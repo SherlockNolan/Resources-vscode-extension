@@ -352,9 +352,9 @@ export class FilesSidebar {
     if (!active) choices.sort((a, b) => Number(b.id === last) - Number(a.id === last))
     choices.push(
       { label: '$(add) ' + tr('New Workspace Profile…'), description: '', id: '' },
-      { label: '$(settings-gear) ' + tr('Manage Profiles…'), description: '', id: 'manage' },
+      { label: '$(settings-gear) ' + tr('Manage Workspace Profiles…'), description: '', id: 'manage' },
     )
-    const choice = await v.window.showQuickPick(choices, { title: tr('Switch Resources Workspace') })
+    const choice = await v.window.showQuickPick(choices, { title: tr('Switch Workspace Profile…') })
     if (!choice) return
     if (choice.id === 'manage') return v.commands.executeCommand(id + 'manageProfiles')
     if (!choice.id) return this.editName(false)

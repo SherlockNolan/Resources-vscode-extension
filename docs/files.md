@@ -6,9 +6,9 @@ The **Resources Workspace** tree in Explorer keeps project folders from differen
 
 ![Explorer shows two servers in the Training profile. The Files tab lists the contents of lab-gpu's training folder.](images/files-explorer.png)
 
-In this example, selecting `train.py` in Explorer opens it on `lab-gpu`. To browse both machines side by side, right-click `training` and `results` in turn and choose **Open File Browser**. Drag one tab to a second editor group. Each tab has its own path and navigation history.
+In this example, selecting `train.py` in Explorer opens it on `lab-gpu`. To browse both machines side by side, right-click `training` and `results` in turn and choose **Open in Resources Files**. Drag one tab to a second editor group. Each tab has its own path and navigation history.
 
-Right-click a folder in either Resources tree to create files, open an integrated terminal or choose **Find in Folder...**. Folders inside the VS Code workspace open in Search. Other folders open in a Files tab with content search selected. On Windows, **Reveal in File Explorer** opens the local folder's location.
+Right-click a folder in either Resources tree to create files, launch a shell with **Open in Integrated Terminal**, or search with **Find in Folder...**. Folders inside the VS Code workspace open in Search. Other folders open in a Files tab with content search selected. On Windows, **Reveal in File Explorer** opens the local folder's location.
 
 **Copy Relative Path** uses the project root you expanded. Selecting the root itself copies `.`. For multiple items, each path goes on its own line. **Remove from Resources Workspace** removes the shortcut and leaves the folder on disk.
 
@@ -37,7 +37,7 @@ A profile can group folders from several machines without changing your VS Code 
 
 ### Manage profiles
 
-From **Switch Resources Workspace**, choose **Manage Profiles…**. You can also run **Resources: Manage Profiles…** from the Command Palette. Selecting a name in the editor lets you review or edit that profile without activating it. Choose **Switch to Profile** to use it.
+From **Switch Workspace Profile…**, choose **Manage Workspace Profiles…**. You can also run **Resources: Manage Workspace Profiles…** from the Command Palette. Selecting a name in the editor lets you review or edit that profile without activating it. Choose **Switch to Profile** to use it.
 
 - Click **Folders** or **Saved Git Repositories** to collapse or expand each list. Each profile remembers its layout. Counts and **Add** stay visible.
 - Use **New Profile** to start empty or the copy icon to duplicate the folders, saved repositories and preferences. Edits are saved automatically. The last remaining profile cannot be deleted.
@@ -60,7 +60,7 @@ Use **Toggle File Navigation**, the first button on the Files toolbar, to show o
 
 By default, the tree follows the current folder. When you edit a file beside a Files tab, the tree locates the file's parent and the listing on the right stays where you left it. Once all Files tabs are hidden or closed, the Resources sidebar follows the active editor, preferring the deepest matching project root.
 
-Toggle **Follow Active Editor and Files Tab** on the sidebar toolbar to pause this behavior. Run **Resources: Reveal in Resources** to locate a file once. The sidebar uses VS Code's `files.exclude` setting. Dotfiles such as `.gitignore` are visible by default, while excluded paths reveal their nearest visible parent. Use **Toggle Hidden Files** to include excluded entries.
+Toggle **Follow Active Editor and Files Tab** on the sidebar toolbar to pause this behavior. Run **Resources: Reveal in Resources Sidebar** to locate a file once. The sidebar uses VS Code's `files.exclude` setting. Dotfiles such as `.gitignore` are visible by default, while excluded paths reveal their nearest visible parent. Use **Toggle Hidden Files** to include excluded entries.
 
 ## Navigate by path
 

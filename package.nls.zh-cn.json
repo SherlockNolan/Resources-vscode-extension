@@ -11,7 +11,7 @@
   "connect.title": "连接服务器",
   "disconnect.title": "断开连接",
   "refresh.title": "刷新",
-  "explore.title": "打开文件浏览器",
+  "explore.title": "在 Resources 文件视图中打开",
   "monitor.title": "打开资源监控",
   "terminal.title": "在集成终端中打开",
   "newFile.title": "新建文件...",
@@ -46,7 +46,7 @@
   "reveal.title": "在文件树中定位",
   "interactive.title": "在本机终端中交互登录",
   "pause.title": "暂停或继续监控",
-  "git.open.title": "打开 Git 仓库",
+  "git.open.title": "打开 Git 仓库…",
   "git.clone.title": "克隆仓库",
   "git.init.title": "初始化仓库",
   "git.scan.title": "扫描目录",
@@ -64,7 +64,7 @@
   "git.stashes.title": "储藏…",
   "git.tags.title": "标签…",
   "git.worktrees.title": "工作树…",
-  "git.full.title": "在 Resources 中打开全页 Git",
+  "git.full.title": "在 Resources Git 中打开",
   "git.diff.title": "打开更改",
   "git.pin.title": "收藏或取消收藏",
   "git.close.title": "关闭仓库",
@@ -111,7 +111,7 @@
   "removeProject.title": "从 Resources 工作区移除",
   "sortFiles.title": "分组和排序…",
   "toggleFollow.title": "跟随当前编辑器和文件标签页",
-  "locateFile.title": "在 Resources 中定位",
+  "locateFile.title": "在 Resources 侧栏中定位",
   "clearRecent.title": "清除最近访问…",
-  "connectFolder.title": "连接到文件夹"
+  "connectFolder.title": "连接并定位文件夹"
 }

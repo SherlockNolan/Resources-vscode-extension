@@ -236,7 +236,7 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
               change: f,
               command: {
                 command: prefix + 'open',
-                title: tr('Open Git Repository'),
+                title: tr('Open in Resources Git'),
                 arguments: [resourceUri],
               },
               decorations: { iconPath: new v.ThemeIcon('repo') },

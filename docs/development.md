@@ -1,6 +1,6 @@
 # Build and test Resources
 
-[User guide](README.md) · [Install a VSIX](getting-started.md#install-and-try-a-local-folder)
+[User guide](README.md) · [Install a VSIX](getting-started.md#install-and-try-a-local-folder) · [Menu labels](menu-labels.md)
 
 These steps are for a source checkout. A packaged installation already includes the extension, webviews, and Windows collector.
 
