@@ -1,12 +1,24 @@
 import React, { useState } from 'react'
+import type { ProfileSection as Section } from '../src/files/profiles'
 import type { ProfileState, ManagedProfile } from '../src/files/profileManager'
 import { tr } from '../src/i18n'
 import { Button, Checkbox, icon, send, useMessages, persist, saved } from './common'
 import './profiles.css'
 
-type Section = 'roots' | 'repositories'
 type Run = (type: string, args?: object) => void
-function Locations({ profile, section, run }: { profile: ManagedProfile; section: Section; run: Run }) {
+function Locations({
+  profile,
+  section,
+  run,
+  collapsed,
+  toggle,
+}: {
+  profile: ManagedProfile
+  section: Section
+  run: Run
+  collapsed: boolean
+  toggle: () => void
+}) {
   const roots = section === 'roots'
   const items = profile[section]
   const [drag, dragging] = useState<string>()
@@ -26,9 +38,13 @@ function Locations({ profile, section, run }: { profile: ManagedProfile; section
   return (
     <section aria-label={title}>
       <header className="row">
-        <h2>{title}</h2>
-        <span className="pmCount">{items.length}</span>
-        <span className="grow" />
+        <h2 className="pmSectionTitle">
+          <button aria-expanded={!collapsed} aria-controls={section} onClick={toggle}>
+            {icon('chevron-right')}
+            <span>{title}</span>
+            <span className="pmCount">{items.length}</span>
+          </button>
+        </h2>
         <Button
           name="add"
           title={roots ? tr('Add Folder…') : tr('Add Repository…')}
@@ -36,76 +52,80 @@ function Locations({ profile, section, run }: { profile: ManagedProfile; section
           click={() => run(roots ? 'addFolders' : 'addRepositories')}
         />
       </header>
-      {!items.length && (
-        <p className="pmBlank">
-          {roots
-            ? tr('Add local or SSH folders to this profile.')
-            : tr('Add a repository or open it while this profile is active.')}
-        </p>
-      )}
-      {[...groups].map(([host, rows]) => (
-        <React.Fragment key={host}>
-          {grouped && <h3>{host || tr('Local')}</h3>}
-          <ul>
-            {rows.map(({ key, name, path, host }, i) => {
-              const move = (from: string, to: string) => run('move', { section, key: from, target: to })
-              const canDrop = drag && drag !== key && rows.some((row) => row.key === drag)
-              return (
-                <li
-                  key={key}
-                  draggable={rows.length > 1}
-                  tabIndex={0}
-                  className={target === key ? 'pmDrop' : ''}
-                  title={path}
-                  onDragStart={(e) => {
-                    dragging(key)
-                    e.dataTransfer.setData('text/plain', path)
-                    e.dataTransfer.effectAllowed = 'move'
-                  }}
-                  onDragOver={(e) => {
-                    if (canDrop) {
-                      e.preventDefault()
-                      over(key)
-                    }
-                  }}
-                  onDragEnd={end}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    if (canDrop) move(drag, key)
-                    end()
-                  }}
-                  onKeyDown={(e) => {
-                    if (!e.altKey || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
-                    e.preventDefault()
-                    const next = rows[i + (e.key === 'ArrowUp' ? -1 : 1)]
-                    if (next) move(key, next.key)
-                  }}
-                >
-                  <span className="pmGrip" title={tr('Drag to reorder or press Alt+Up/Down')}>
-                    {rows.length > 1 && icon('gripper')}
-                  </span>
-                  {icon(roots ? 'folder' : 'repo')}
-                  <div className="pmLocation">
-                    <div>{name}</div>
-                    <small>{path}</small>
-                  </div>
-                  {!grouped && (
-                    <span className="pmHost" title={host || tr('Local')}>
-                      {icon(host ? 'remote' : 'device-desktop')}
-                      <span>{host || tr('Local')}</span>
-                    </span>
-                  )}
-                  <Button
-                    name="close"
-                    title={tr('Remove {0} from profile', name)}
-                    click={() => run('remove', { section, key })}
-                  />
-                </li>
-              )
-            })}
-          </ul>
-        </React.Fragment>
-      ))}
+      <div id={section} className="pmPanel" inert={collapsed}>
+        <div>
+          {!items.length && (
+            <p className="pmBlank">
+              {roots
+                ? tr('Add local or SSH folders to this profile.')
+                : tr('Add a repository or open it while this profile is active.')}
+            </p>
+          )}
+          {[...groups].map(([host, rows]) => (
+            <React.Fragment key={host}>
+              {grouped && <h3>{host || tr('Local')}</h3>}
+              <ul>
+                {rows.map(({ key, name, path, host }, i) => {
+                  const move = (from: string, to: string) => run('move', { section, key: from, target: to })
+                  const canDrop = drag && drag !== key && rows.some((row) => row.key === drag)
+                  return (
+                    <li
+                      key={key}
+                      draggable={rows.length > 1}
+                      tabIndex={0}
+                      className={target === key ? 'pmDrop' : ''}
+                      title={path}
+                      onDragStart={(e) => {
+                        dragging(key)
+                        e.dataTransfer.setData('text/plain', path)
+                        e.dataTransfer.effectAllowed = 'move'
+                      }}
+                      onDragOver={(e) => {
+                        if (canDrop) {
+                          e.preventDefault()
+                          over(key)
+                        }
+                      }}
+                      onDragEnd={end}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        if (canDrop) move(drag, key)
+                        end()
+                      }}
+                      onKeyDown={(e) => {
+                        if (!e.altKey || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
+                        e.preventDefault()
+                        const next = rows[i + (e.key === 'ArrowUp' ? -1 : 1)]
+                        if (next) move(key, next.key)
+                      }}
+                    >
+                      <span className="pmGrip" title={tr('Drag to reorder or press Alt+Up/Down')}>
+                        {rows.length > 1 && icon('gripper')}
+                      </span>
+                      {icon(roots ? 'folder' : 'repo')}
+                      <div className="pmLocation">
+                        <div>{name}</div>
+                        <small>{path}</small>
+                      </div>
+                      {!grouped && (
+                        <span className="pmHost" title={host || tr('Local')}>
+                          {icon(host ? 'remote' : 'device-desktop')}
+                          <span>{host || tr('Local')}</span>
+                        </span>
+                      )}
+                      <Button
+                        name="close"
+                        title={tr('Remove {0} from profile', name)}
+                        click={() => run('remove', { section, key })}
+                      />
+                    </li>
+                  )
+                })}
+              </ul>
+            </React.Fragment>
+          ))}
+        </div>
+      </div>
     </section>
   )
 }
@@ -168,6 +188,7 @@ export function ProfileManager() {
   const [data, setData] = useState<ProfileState>()
   const [selected, select] = useState<string | undefined>(saved.profile)
   const [busy, setBusy] = useState(false)
+  const [folds, setFolds] = useState<Record<string, Section[]>>({})
   const choose = (id: string) => {
     select(id)
     persist({ profile: id })
@@ -188,6 +209,16 @@ export function ProfileManager() {
     }
   }
   const active = p.id === data.opened
+  const folded = folds[p.id] ?? p.collapsed ?? []
+  const locations = (section: Section) => {
+    const collapsed = folded.includes(section)
+    const toggle = () => {
+      const next = collapsed ? folded.filter((s) => s !== section) : [...folded, section]
+      setFolds({ ...folds, [p.id]: next })
+      send('collapse', { id: p.id, section, collapsed: !collapsed })
+    }
+    return <Locations profile={p} section={section} run={run} collapsed={collapsed} toggle={toggle} />
+  }
   return (
     <main className="pm" aria-busy={busy}>
       <nav aria-label={tr('Workspace Profiles')}>
@@ -237,8 +268,8 @@ export function ProfileManager() {
               </button>
             )}
           </header>
-          <Locations profile={p} section="roots" run={run} />
-          <Locations profile={p} section="repositories" run={run} />
+          {locations('roots')}
+          {locations('repositories')}
           <Preferences profile={p} run={run} />
         </div>
       </div>

@@ -92,7 +92,47 @@
   display: flex;
   gap: 8px;
 }
+.pmSectionTitle {
+  flex: 1;
+  min-width: 0;
+}
+.pmSectionTitle button {
+  width: 100%;
+  min-height: 30px;
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+  padding-inline: 0 4px;
+}
+.pmSectionTitle .codicon {
+  transition: transform 150ms ease;
+}
+.pmSectionTitle [aria-expanded='true'] .codicon {
+  transform: rotate(90deg);
+}
+.pmPanel {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 160ms ease,
+    opacity 120ms ease;
+}
+.pmPanel > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.pmPanel[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pmPanel,
+  .pmSectionTitle .codicon {
+    transition: none;
+  }
+}
 .pmCount {
+  font-weight: 400;
   font-size: 0.92em;
   background: var(--vscode-badge-background, var(--hover));
   color: var(--vscode-badge-foreground);

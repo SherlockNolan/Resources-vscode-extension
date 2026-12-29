@@ -39,6 +39,7 @@ A profile can group folders from several machines without changing your VS Code 
 
 From **Switch Resources Workspace**, choose **Manage Profiles…**. You can also run **Resources: Manage Profiles…** from the Command Palette. Selecting a name in the editor lets you review or edit that profile without activating it. Choose **Switch to Profile** to use it.
 
+- Click **Folders** or **Saved Git Repositories** to collapse or expand each list. Each profile remembers its layout. Counts and **Add** stay visible.
 - Use **New Profile** to start empty or the copy icon to duplicate the folders, saved repositories and preferences. Edits are saved automatically. The last remaining profile cannot be deleted.
 - Use **Add** in **Folders** for local and SSH folders. In **Saved Git Repositories**, select recent repositories or browse to folders containing a `.git` directory or file. A saved offline path does not connect its server.
 - Drag a row or focus it and press `Alt+Up/Down` to reorder. Moving a folder switches project sorting to manual. With grouping on, reorder folders within each server.

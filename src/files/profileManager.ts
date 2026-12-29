@@ -2,12 +2,16 @@ import * as v from 'vscode'
 import { report } from '../core/connections'
 import { tr } from '../i18n'
 import type { Location } from '../types'
-import { locationId, type Profile, type Profiles } from './profiles'
+import { locationId, type Profile, type Profiles, type ProfileSection } from './profiles'
 import { basename, child, type Storage } from './storage'
 import type { FilesSidebar } from './sidebar'
 
 type Entry = Location & { key: string; name: string }
-export type ManagedProfile = Omit<Profile, 'roots'> & { roots: Entry[]; repositories: Entry[] }
+export type ManagedProfile = Omit<Profile, 'roots'> & {
+  roots: Entry[]
+  repositories: Entry[]
+  collapsed: ProfileSection[]
+}
 export type ProfileState = { profiles: ManagedProfile[]; opened?: string; last: string }
 const entry = (loc: Location): Entry => ({
   host: loc.host,
@@ -32,6 +36,7 @@ export function registerProfileManager(
     profiles: profiles.all.map((p) => ({
       ...p,
       name: profiles.title(p),
+      collapsed: profiles.collapsedSections(p.id),
       roots: profiles.ordered(p).map(entry),
       repositories: profiles.repositories(p.id).map(entry),
     })),
@@ -163,6 +168,11 @@ export function registerProfileManager(
     })
     panel.webview.onDidReceiveMessage(async (m) => {
       if (m?.type === 'ready') return post()
+      if (m?.type === 'collapse') {
+        if ((m.section === 'roots' || m.section === 'repositories') && typeof m.collapsed === 'boolean')
+          await profiles.setCollapsed(m.id, m.section, m.collapsed).catch(report)
+        return
+      }
       if (busy || !m) return
       busy = true
       let selection: string | undefined

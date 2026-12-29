@@ -4,6 +4,7 @@ import { displayLanguage, tr } from '../i18n'
 import { contains, paths } from './storage'
 import type { Entry, Location } from '../types'
 
+export type ProfileSection = 'roots' | 'repositories'
 export type ProjectOrder = 'manual' | 'name' | 'recent' | 'frequent'
 export type FileOrder = 'name' | 'mtime' | 'type' | 'size'
 export interface Profile {
@@ -69,6 +70,7 @@ const listKey = 'files.profiles'
 const selectedKey = 'files.activeProfile'
 const visitsKey = 'files.recent'
 const lastKey = 'files.lastFolders'
+const collapsedKey = (id: string) => 'files.collapsedSections.' + id
 const repositoryKey = (id: string) => 'git.profile.' + id
 export class Profiles {
   // Remember the last choice for the picker, but opening a profile is window-local.
@@ -93,6 +95,16 @@ export class Profiles {
   }
   get opened() {
     return this.openedId ? this.all.find((p) => p.id === this.openedId) : undefined
+  }
+  collapsedSections(id: string) {
+    return this.global.get<ProfileSection[]>(collapsedKey(id), [])
+  }
+  async setCollapsed(id: string, section: ProfileSection, collapsed: boolean) {
+    if (!this.all.some((p) => p.id === id)) return
+    const sections = new Set(this.collapsedSections(id))
+    if (collapsed) sections.add(section)
+    else sections.delete(section)
+    await this.global.update(collapsedKey(id), sections.size ? [...sections] : undefined)
   }
   repositories(id: string) {
     return this.global.get<Location[]>(repositoryKey(id), [])
@@ -137,6 +149,7 @@ export class Profiles {
     const wasOpen = this.openedId === id
     await this.global.update(listKey, rest)
     await this.global.update('files.expanded.' + id, undefined)
+    await this.global.update(collapsedKey(id), undefined)
     await this.global.update(repositoryKey(id), undefined)
     if (wasOpen) await this.select(rest[0].id)
     else this.onChange?.()

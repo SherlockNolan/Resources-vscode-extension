@@ -76,6 +76,22 @@ test('saved profile folders and Git repositories stay dormant until selected in 
   assert.deepEqual(next.repositories(second), [])
   assert.deepEqual(opened, [first, second, first])
 })
+test('folded sections persist independently per profile without switching or scanning', async () => {
+  const global = new State()
+  const profiles = new Profiles(global, new State())
+  const id = profiles.active.id
+  const other = await profiles.create('Other', undefined, false)
+  profiles.onOpen = () => assert.fail('layout must not activate a profile')
+  await profiles.setCollapsed(id, 'roots', true)
+  await profiles.setCollapsed(id, 'repositories', true)
+  assert.deepEqual(profiles.collapsedSections(id), ['roots', 'repositories'])
+  await profiles.setCollapsed(id, 'roots', false)
+  assert.deepEqual(new Profiles(global, new State()).collapsedSections(id), ['repositories'])
+  assert.deepEqual(profiles.collapsedSections(other), [])
+  await profiles.remove(id)
+  assert.deepEqual(profiles.collapsedSections(id), [])
+})
+
 test('manage inactive profiles without activating them or changing the source', async () => {
   const p = new Profiles(new State(), new State())
   await p.add([a, b])
