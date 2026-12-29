@@ -34,6 +34,7 @@ const buttons: Partial<Record<Action, [string, string]>> = {
   properties: ['info', 'Properties and Permissions'],
   open: ['go-to-file', 'Open'],
 }
+const selectionKey = (i: Entry) => keyOf(i) + (i.line ? '#' + i.line : '')
 const fileActions: Action[][] = [
   ['open', 'explore'],
   ['newFile', 'newFolder'],
@@ -79,11 +80,7 @@ function crumbs(folder: Location) {
   const parts = folder.path.split(sep).filter(Boolean)
   const unc = sep === '\\' && folder.path.startsWith('\\\\')
   const base =
-    sep === '/'
-      ? '/'
-      : unc
-        ? '\\\\' + parts.splice(0, 2).join('\\') + '\\'
-        : (parts.shift() || '') + '\\'
+    sep === '/' ? '/' : unc ? '\\\\' + parts.splice(0, 2).join('\\') + '\\' : (parts.shift() || '') + '\\'
   const list = [{ label: base, path: base }]
   for (const part of parts) {
     const prev = list[list.length - 1].path
@@ -127,6 +124,7 @@ export function Browser() {
   const [preview, setPreview] = useState<{ key: string; text: string; img?: string }>()
   const [tasks, setTasks] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [filter, setFilter] = useState(false)
   const [query, setQuery] = useState('')
   const [options, setOptions] = useState<SearchOptions & { content: boolean }>({
     content: false,
@@ -164,17 +162,19 @@ export function Browser() {
   const items = useMemo(() => {
     const field = (i: Entry) => (sorting === 'type' ? kind(i) : i[sorting])
     const { compare } = new Intl.Collator(displayLanguage(), { numeric: true })
-    return [...(page?.items || [])].sort((a, b) => {
-      const x = field(a),
-        y = field(b)
-      return (
-        Number(b.directory) - Number(a.directory) ||
-        (ascending ? 1 : -1) *
-          (typeof x === 'number' && typeof y === 'number' ? x - y : compare(String(x), String(y)))
-      )
-    })
-  }, [page?.items, sorting, ascending])
-  const chosen = useMemo(() => items.filter((i) => selection.has(keyOf(i))), [selection, items])
+    return (page?.items || [])
+      .filter((i) => !filter || i.name.toLowerCase().includes(query.toLowerCase()))
+      .sort((a, b) => {
+        const x = field(a),
+          y = field(b)
+        return (
+          Number(b.directory) - Number(a.directory) ||
+          (ascending ? 1 : -1) *
+            (typeof x === 'number' && typeof y === 'number' ? x - y : compare(String(x), String(y)))
+        )
+      })
+  }, [page?.items, sorting, ascending, filter, query])
+  const chosen = useMemo(() => items.filter((i) => selection.has(selectionKey(i))), [selection, items])
   const first = chosen[0]
   const pathList = folder ? crumbs(folder) : []
   const activeTasks = page?.tasks.filter((t) => t.status === 'Queued' || t.status === 'In Progress') || []
@@ -208,6 +208,10 @@ export function Browser() {
         setBusy(false)
         setHosts(m.hosts)
         break
+      case 'searchProgress':
+        setPage((prev) => prev && { ...prev, query: m.text, items: m.items, directory: undefined })
+        setSelection(new Set())
+        break
       case 'directoryPage':
         setPage((prev) => prev && { ...prev, items: m.items, directory: m.directory })
         setBusy(m.directory.loading)
@@ -234,6 +238,7 @@ export function Browser() {
         setError(next.directory?.error || '')
         setEditing(false)
         if (m.reason === 'refresh') break
+        setFilter(false)
         setQuery(next.query || '')
         setSelection(new Set())
         anchor.current = undefined
@@ -282,7 +287,10 @@ export function Browser() {
     if (dest) send('go', { folder: dest, reason })
   }
   const submitSearch = (next = options) => {
-    if (!invalidPattern(query, next.regex)) send('search', { text: query, ...next })
+    if (!invalidPattern(query, next.regex)) {
+      setFilter(false)
+      send('search', { text: query, ...next })
+    }
   }
   const toggleSearch = (option: keyof typeof options) => {
     const next = { ...options, [option]: !options[option] }
@@ -308,11 +316,11 @@ export function Browser() {
   }
   const all = () => setSelection(new Set(items.map(keyOf)))
   const choose = (idx: number, ctrl: boolean, shift: boolean) => {
-    const key = keyOf(items[idx])
+    const key = selectionKey(items[idx])
     const next = new Set(ctrl ? selection : [])
-    const origin = shift ? items.findIndex((item) => keyOf(item) === anchor.current) : -1
+    const origin = shift ? items.findIndex((item) => selectionKey(item) === anchor.current) : -1
     if (origin >= 0)
-      for (let i = Math.min(origin, idx); i <= Math.max(origin, idx); i++) next.add(keyOf(items[i]))
+      for (let i = Math.min(origin, idx); i <= Math.max(origin, idx); i++) next.add(selectionKey(items[i]))
     else {
       if (next.has(key)) next.delete(key)
       else next.add(key)
@@ -494,6 +502,17 @@ export function Browser() {
         </section>
         <Button name="edit" title={tr('Edit Path (Ctrl+L)')} click={() => setEditing(true)} />
         <div className="fileSearch row" role="search">
+          {!page.query && (
+            <Button
+              name="filter"
+              active={filter}
+              title={tr('Filter Loaded Items · Enter to Search Subfolders')}
+              click={() => {
+                setFilter(!filter)
+                search.current?.focus()
+              }}
+            />
+          )}
           <button
             className={options.content ? 'tool active' : 'tool'}
             aria-pressed={options.content}
@@ -510,7 +529,13 @@ export function Browser() {
               aria-describedby={invalid ? 'search-error' : undefined}
               ref={search}
               value={query}
-              placeholder={options.content ? tr('Search contents…') : tr('Search file names…')}
+              placeholder={
+                filter
+                  ? tr('Filter loaded names…')
+                  : options.content
+                    ? tr('Search contents…')
+                    : tr('Search file names…')
+              }
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return
@@ -566,6 +591,11 @@ export function Browser() {
           }}
         />
         {tool('explore')}
+        <Button
+          name="search-editor"
+          title={tr('Advanced Search Here')}
+          click={() => send('advancedSearch', { ...options, text: query })}
+        />
         {tool('newFile')}
         {tool('newFolder')}
         <b />
@@ -710,7 +740,7 @@ export function Browser() {
           >
             {items.slice(from, to).map((item, i) => {
               const idx = i + from,
-                key = keyOf(item)
+                key = selectionKey(item)
               return (
                 <div
                   role="option"
@@ -827,6 +857,27 @@ export function Browser() {
             .map((group, i) => (
               <React.Fragment key={group[0]}>
                 {i > 0 && <hr />}
+                {group.includes('delete') && first && !first.directory && (
+                  <>
+                    <MenuItem
+                      label={tr('Follow Log')}
+                      run={() => send('fileTool', { action: 'followLog', item: first })}
+                    />
+                    {first.host && (
+                      <>
+                        <MenuItem
+                          label={tr('Compare with Local File…')}
+                          run={() => send('fileTool', { action: 'compareLocal', item: first })}
+                        />
+                        <MenuItem
+                          label={tr('Compare and Restore Backups…')}
+                          run={() => send('fileTool', { action: 'fileBackups', item: first })}
+                        />
+                      </>
+                    )}
+                    <hr />
+                  </>
+                )}
                 {group.map((action) => (
                   <MenuItem
                     key={action}

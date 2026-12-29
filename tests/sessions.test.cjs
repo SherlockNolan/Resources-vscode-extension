@@ -185,7 +185,13 @@ test('copy and verified move between two simulated SFTP hosts', async (t) => {
   const store = new Storage((host) => {
     const resolve = (f) => filename(host, f)
     return {
-      exec: async (_, args) => ({ stdout: digest(await fs.readFile(resolve(args[1]))) + '  file\n' }),
+      host,
+      exec: async (cmd, args) => ({
+        stdout:
+          cmd === 'sh'
+            ? host.repeat(36) + ' 1 mnt:[5]'
+            : digest(await fs.readFile(resolve(args[1]))) + '  file\n',
+      }),
       files: () => ({
         directory: async function* (folder) {
           yield await Promise.all(

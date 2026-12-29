@@ -47,7 +47,15 @@ async function test() {
   })
   const errors = []
   try {
-    for (const kind of ['profiles', 'quickStart', 'files', 'monitor']) {
+    for (const kind of [
+      'searchPage',
+      'searchSidebar',
+      'followLog',
+      'profiles',
+      'quickStart',
+      'files',
+      'monitor',
+    ]) {
       const page = await browser.newPage({ viewport: { width: kind === 'files' ? 1040 : 1120, height: 690 } })
       page.on('pageerror', (error) => errors.push(error.message))
       await page.setContent(
@@ -75,6 +83,85 @@ async function test() {
       const snap = async (name) => {
         await page.evaluate(() => document.fonts.ready)
         await page.screenshot({ path: path.join(target, name + (english ? '-en' : '') + '.png') })
+      }
+      if (kind === 'followLog') {
+        await send({ type: 'source', text: 'train.log' })
+        await send({ type: 'append', text: 'one\ntwo\nthree', limit: 2 })
+        await page.getByText('two', { exact: false }).waitFor()
+        assert.equal(await page.locator('pre').innerText(), 'two\nthree')
+        await page.locator('.codicon-debug-pause').click()
+        await page.waitForFunction(() => window.calls.some((e) => e.type === 'pause' && e.paused))
+        await page.locator('.codicon-clear-all').click()
+        assert.equal(await page.locator('pre').innerText(), '')
+        await page.close()
+        continue
+      }
+      if (kind === 'searchPage' || kind === 'searchSidebar') {
+        const side = kind === 'searchSidebar'
+        if (side) await page.setViewportSize({ width: 310, height: 650 })
+        await send({
+          type: 'scopes',
+          profile: 'Research',
+          roots: [
+            { host: '', path: 'D:/Projects', id: 'local', online: true },
+            { host: 'gpu-01', path: '/data/training', id: 'remote', online: true },
+            { host: 'gpu-02', path: '/srv', id: 'offline', online: false },
+          ],
+        })
+        await page.locator('.rs-scopes summary').waitFor()
+        if (side) await page.locator('.rs-scopes summary').click()
+        await page.locator('.rs-scopes>div').last().locator('label').first().click()
+        const input = page.locator('.rs-run input')
+        await input.fill('learning')
+        if (!side) {
+          await page.locator('header button[aria-pressed]').nth(1).click()
+          assert.equal(await input.inputValue(), '')
+          assert.equal(await page.locator('.rs-filter input').first().inputValue(), 'learning')
+          await input.fill('trainer')
+        }
+        await page.locator('.rs-run .codicon-case-sensitive').click()
+        assert.equal(await page.evaluate(() => window.calls.some((m) => m.type === 'run')), false)
+        await input.press('Enter')
+        const sent = await page.evaluate(() => window.calls.find((m) => m.type === 'run'))
+        assert.deepEqual(sent.ids, ['local', 'remote'])
+        assert.ok(sent.q.content && sent.q.caseSensitive)
+        await send({ type: 'begin' })
+        await send({
+          type: 'rows',
+          id: 'remote',
+          rows: [
+            {
+              index: 0,
+              label: 'learning.py',
+              path: 'src/learning.py',
+              line: 18,
+              excerpt: 'def trainer(config):',
+            },
+          ],
+        })
+        await send({ type: 'partial', id: 'local', reason: 'datasets' })
+        await page.locator('.rs-hit code').waitFor()
+        await page.locator('.rs-warning').waitFor()
+        await snap(kind)
+        await page.locator('.rs-hit>button').first().click()
+        await page.locator('.rs-run .codicon-debug-stop').click()
+        assert.ok(
+          await page.evaluate(
+            () =>
+              window.calls.some((x) => x.type === 'hit' && x.index === 0) &&
+              window.calls.some((x) => x.type === 'cancel'),
+          ),
+        )
+        if (side) {
+          await page.locator('.codicon-open-preview').click()
+          assert.equal(
+            await page.evaluate(() => window.calls.find((m) => m.type === 'openPage').q.text),
+            'learning',
+          )
+        }
+        assert.ok(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth))
+        await page.close()
+        continue
       }
       if (kind === 'profiles') {
         const loc = (host, path, name) => ({ host, path, name, key: host + path })
@@ -131,7 +218,12 @@ async function test() {
         assert.equal(await folders.locator('.pmCount').innerText(), '3')
         assert.ok(await page.locator('#repositories li').first().isVisible())
         await page.keyboard.press('Tab')
-        assert.ok(await page.locator('section header .tool').first().evaluate((n) => n === document.activeElement))
+        assert.ok(
+          await page
+            .locator('section header .tool')
+            .first()
+            .evaluate((n) => n === document.activeElement),
+        )
         await page.keyboard.press('Tab')
         assert.ok(await repos.evaluate((n) => n === document.activeElement))
         await repos.press('Space')
@@ -154,18 +246,31 @@ async function test() {
         const mark = page.locator('.pm .checkboxMark').last()
         assert.ok(await discover.isChecked())
         assert.equal(await page.locator('.pm .checkboxMark .codicon-check:visible').count(), 1)
-        const appearance = () => mark.evaluate((el) => {
-          const s = getComputedStyle(el)
-          return [el.offsetWidth, el.offsetHeight, s.backgroundColor, s.color, s.borderTopColor]
-        })
-        assert.deepEqual(await appearance(), [18, 18, 'rgb(49, 49, 49)', 'rgb(204, 204, 204)', 'rgb(69, 69, 69)'])
-        for (const [bg, fg, edge] of [['white', '#333', '#bbb'], ['black', 'white', 'yellow']]) {
+        const appearance = () =>
+          mark.evaluate((el) => {
+            const s = getComputedStyle(el)
+            return [el.offsetWidth, el.offsetHeight, s.backgroundColor, s.color, s.borderTopColor]
+          })
+        assert.deepEqual(await appearance(), [
+          18,
+          18,
+          'rgb(49, 49, 49)',
+          'rgb(204, 204, 204)',
+          'rgb(69, 69, 69)',
+        ])
+        for (const [bg, fg, edge] of [
+          ['white', '#333', '#bbb'],
+          ['black', 'white', 'yellow'],
+        ]) {
           const theme = await page.addStyleTag({
             content: `.pm{--vscode-checkbox-background:${bg};--vscode-checkbox-foreground:${fg};--vscode-checkbox-border:${edge}}`,
           })
-          assert.deepEqual((await appearance()).slice(2), bg === 'white'
-            ? ['rgb(255, 255, 255)', 'rgb(51, 51, 51)', 'rgb(187, 187, 187)']
-            : ['rgb(0, 0, 0)', 'rgb(255, 255, 255)', 'rgb(255, 255, 0)'])
+          assert.deepEqual(
+            (await appearance()).slice(2),
+            bg === 'white'
+              ? ['rgb(255, 255, 255)', 'rgb(51, 51, 51)', 'rgb(187, 187, 187)']
+              : ['rgb(0, 0, 0)', 'rgb(255, 255, 255)', 'rgb(255, 255, 0)'],
+          )
           await theme.evaluate((el) => el.remove())
         }
         await discover.press('Space')
@@ -705,8 +810,14 @@ async function test() {
             check(menu.top - bounds.bottom, 'Gap between address and suggestions')
             check(menu.left - bounds.left, 'Suggestions left edge')
             check(menu.right - bounds.right, 'Suggestions right edge')
-            check(edit.left - bounds.left + parseFloat(style.paddingLeft) - breadcrumbInset, 'Path text inset')
-            check(edit.top + edit.height / 2 - bounds.top - bounds.height / 2, 'Path input vertical alignment')
+            check(
+              edit.left - bounds.left + parseFloat(style.paddingLeft) - breadcrumbInset,
+              'Path text inset',
+            )
+            check(
+              edit.top + edit.height / 2 - bounds.top - bounds.height / 2,
+              'Path input vertical alignment',
+            )
             if (style.borderLeftWidth !== '0px' || style.outlineStyle !== 'none')
               throw new Error('Path input has a second border or focus outline')
           }, breadcrumbInset)
@@ -732,8 +843,11 @@ async function test() {
         await send({ type: 'files', reason: 'push', page: { ...body, folder: subfolder } })
         const shareCrumb = page.locator('.address').getByRole('button', { name: share.path, exact: true })
         await shareCrumb.click()
-        await page.waitForFunction((share) =>
-          window.calls.some((m) => m.type === 'go' && m.folder.host === share.host && m.folder.path === share.path),
+        await page.waitForFunction(
+          (share) =>
+            window.calls.some(
+              (m) => m.type === 'go' && m.folder.host === share.host && m.folder.path === share.path,
+            ),
           share,
         )
         await send({ type: 'files', reason: 'push', page: { ...body, folder: share } })

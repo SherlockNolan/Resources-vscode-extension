@@ -13,7 +13,7 @@
     "url": "https://github.com/SherlockNolan/Resources-vscode-extension/issues"
   },
   "description": "Files and Git over SSH with on-demand Windows and Linux monitoring on local and remote hosts",
-  "version": "0.22.1",
+  "version": "0.23.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -50,6 +50,11 @@
           "id": "personalResources-monitorContainer",
           "title": "%monitorContainer.title%",
           "icon": "resources/monitor.svg"
+        },
+        {
+          "id": "personalResources-searchContainer",
+          "title": "%searchContainer.title%",
+          "icon": "resources/search.svg"
         }
       ],
       "panel": [
@@ -137,6 +142,14 @@
           "icon": "resources/files.svg",
           "when": "config.personalResources.files.integrateInExplorer",
           "collapsed": true
+        }
+      ],
+      "personalResources-searchContainer": [
+        {
+          "id": "personalResources.searchView",
+          "name": "%searchContainer.title%",
+          "type": "webview",
+          "icon": "resources/search.svg"
         }
       ]
     },
@@ -471,36 +484,36 @@
         "icon": "$(refresh)",
         "category": "Resources Git"
       },
-        {
-          "command": "personalResources.git.switch",
-          "title": "%git.switch.title%",
-          "category": "Resources Git"
-        },
-        {
-          "command": "personalResources.git.branches",
-          "title": "%git.branches.title%",
-          "category": "Resources Git"
-        },
-        {
-          "command": "personalResources.git.remotes",
-          "title": "%git.remotes.title%",
-          "category": "Resources Git"
-        },
-        {
-          "command": "personalResources.git.stashes",
-          "title": "%git.stashes.title%",
-          "category": "Resources Git"
-        },
-        {
-          "command": "personalResources.git.tags",
-          "title": "%git.tags.title%",
-          "category": "Resources Git"
-        },
-        {
-          "command": "personalResources.git.worktrees",
-          "title": "%git.worktrees.title%",
-          "category": "Resources Git"
-        },
+      {
+        "command": "personalResources.git.switch",
+        "title": "%git.switch.title%",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.branches",
+        "title": "%git.branches.title%",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.remotes",
+        "title": "%git.remotes.title%",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.stashes",
+        "title": "%git.stashes.title%",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.tags",
+        "title": "%git.tags.title%",
+        "category": "Resources Git"
+      },
+      {
+        "command": "personalResources.git.worktrees",
+        "title": "%git.worktrees.title%",
+        "category": "Resources Git"
+      },
       {
         "command": "personalResources.git.full",
         "title": "%git.full.title%",
@@ -627,6 +640,84 @@
         "title": "%connectFolder.title%",
         "category": "Resources",
         "icon": "$(plug)"
+      },
+      {
+        "command": "personalResources.searchSidebar",
+        "title": "%searchSidebar.title%",
+        "category": "Resources",
+        "icon": "$(search)"
+      },
+      {
+        "command": "personalResources.searchAll",
+        "title": "%searchAll.title%",
+        "category": "Resources",
+        "icon": "$(search-editor)"
+      },
+      {
+        "command": "personalResources.searchHere",
+        "title": "%searchHere.title%",
+        "category": "Resources",
+        "icon": "$(search-editor)"
+      },
+      {
+        "command": "personalResources.quickFile",
+        "title": "%quickFile.title%",
+        "category": "Resources",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "personalResources.searchCache",
+        "title": "%searchCache.title%",
+        "category": "Resources",
+        "icon": "$(database)"
+      },
+      {
+        "command": "personalResources.followLog",
+        "title": "%followLog.title%",
+        "category": "Resources",
+        "icon": "$(output)"
+      },
+      {
+        "command": "personalResources.compareLocal",
+        "title": "%compareLocal.title%",
+        "category": "Resources",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "personalResources.fileBackups",
+        "title": "%fileBackups.title%",
+        "category": "Resources",
+        "icon": "$(history)"
+      },
+      {
+        "command": "personalResources.reviewRemote",
+        "title": "%reviewRemote.title%",
+        "category": "Resources",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "personalResources.envView",
+        "title": "%envView.title%",
+        "category": "Resources",
+        "icon": "$(symbol-variable)"
+      },
+      {
+        "command": "personalResources.snippets",
+        "title": "%snippets.title%",
+        "category": "Resources",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "personalResources.cancelHostTasks",
+        "title": "%cancelHostTasks.title%",
+        "category": "Resources",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "personalResources.groupTasks",
+        "title": "%groupTasks.title%",
+        "category": "Resources",
+        "icon": "$(group-by-ref-type)"
       }
     ],
     "menus": {
@@ -815,6 +906,11 @@
           "command": "personalResources.clearRecent",
           "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
           "group": "1_files@3"
+        },
+        {
+          "command": "personalResources.groupTasks",
+          "when": "view =~ /^personalResources\\.(tasks|explorerTasks)$/",
+          "group": "navigation"
         }
       ],
       "view/item/context": [
@@ -1062,6 +1158,41 @@
           "command": "personalResources.clearRecent",
           "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == recent",
           "group": "1_files"
+        },
+        {
+          "command": "personalResources.searchHere",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "4_search@2"
+        },
+        {
+          "command": "personalResources.followLog",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^file(Remote)?$/",
+          "group": "4_resources"
+        },
+        {
+          "command": "personalResources.compareLocal",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == fileRemote",
+          "group": "4_resources"
+        },
+        {
+          "command": "personalResources.fileBackups",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == fileRemote",
+          "group": "4_resources"
+        },
+        {
+          "command": "personalResources.envView",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == connected",
+          "group": "4_resources"
+        },
+        {
+          "command": "personalResources.snippets",
+          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == connected",
+          "group": "4_resources"
+        },
+        {
+          "command": "personalResources.cancelHostTasks",
+          "when": "view =~ /^personalResources\\.(tasks|explorerTasks)$/ && viewItem == taskHost",
+          "group": "inline"
         }
       ],
       "commandPalette": [
@@ -1248,6 +1379,16 @@
         {
           "command": "personalResources.connectFolder",
           "when": "false"
+        },
+        {
+          "command": "personalResources.cancelHostTasks",
+          "when": "false",
+          "group": ""
+        },
+        {
+          "command": "personalResources.searchHere",
+          "when": "false",
+          "group": ""
         }
       ],
       "explorer/context": [
@@ -1265,6 +1406,11 @@
           "command": "personalResources.addProject",
           "when": "explorerResourceIsFolder && (resourceScheme == file || resourceScheme == resources-ssh || (resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)))",
           "group": "1_repo@2"
+        },
+        {
+          "command": "personalResources.searchHere",
+          "when": "explorerResourceIsFolder && resourceScheme == file",
+          "group": "4_search"
         }
       ],
       "scm/repository": [
@@ -1477,6 +1623,26 @@
           "command": "personalResources.locateFile",
           "when": "resourceScheme == file || resourceScheme == resources-ssh || (resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container))",
           "group": "navigation@8"
+        },
+        {
+          "command": "personalResources.followLog",
+          "when": "resourceScheme == resources-ssh",
+          "group": "4_resources"
+        },
+        {
+          "command": "personalResources.compareLocal",
+          "when": "resourceScheme == resources-ssh",
+          "group": "4_resources"
+        },
+        {
+          "command": "personalResources.fileBackups",
+          "when": "resourceScheme == resources-ssh",
+          "group": "4_resources"
+        },
+        {
+          "command": "personalResources.reviewRemote",
+          "when": "resourceScheme == resources-ssh",
+          "group": "4_resources"
         }
       ]
     },
@@ -1652,6 +1818,18 @@
         "command": "personalResources.refresh",
         "key": "f5",
         "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && listFocus && !inputFocus"
+      },
+      {
+        "command": "personalResources.quickFile",
+        "key": "ctrl+p",
+        "mac": "cmd+p",
+        "when": "config.personalResources.search.overrideNativeShortcuts && !inQuickOpen && !terminalFocus"
+      },
+      {
+        "command": "personalResources.searchSidebar",
+        "key": "ctrl+shift+f",
+        "mac": "cmd+shift+f",
+        "when": "config.personalResources.search.overrideNativeShortcuts && !inQuickOpen && !terminalFocus"
       }
     ],
     "configuration": {
@@ -1688,8 +1866,14 @@
           "type": "string",
           "scope": "window",
           "default": "bottom",
-          "enum": ["bottom", "right"],
-          "enumItemLabels": ["%git.bottom%", "%git.right%"],
+          "enum": [
+            "bottom",
+            "right"
+          ],
+          "enumItemLabels": [
+            "%git.bottom%",
+            "%git.right%"
+          ],
           "description": "%git.commitDetailsPosition.description%"
         },
         "personalResources.git.autoRepositoryDetection": {
@@ -1785,8 +1969,16 @@
           "default": "auto",
           "scope": "application",
           "anyOf": [
-            { "enum": ["auto", "local", "server"] },
-            { "pattern": "^token:[a-zA-Z0-9-]+$" }
+            {
+              "enum": [
+                "auto",
+                "local",
+                "server"
+              ]
+            },
+            {
+              "pattern": "^token:[a-zA-Z0-9-]+$"
+            }
           ],
           "markdownDescription": "%git.authorization.markdownDescription%"
         },
@@ -1820,6 +2012,93 @@
           "minimum": 0,
           "scope": "window",
           "description": "%files.directoryPageSize.description%"
+        },
+        "personalResources.search.overrideNativeShortcuts": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "%search.overrideNativeShortcuts.description%"
+        },
+        "personalResources.search.everything": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%search.everything.description%"
+        },
+        "personalResources.search.memoryMB": {
+          "type": "integer",
+          "default": 128,
+          "minimum": 0,
+          "maximum": 2048,
+          "scope": "application",
+          "description": "%search.memoryMB.description%"
+        },
+        "personalResources.search.diskMB": {
+          "type": "integer",
+          "default": 512,
+          "minimum": 0,
+          "maximum": 32768,
+          "scope": "application",
+          "description": "%search.diskMB.description%"
+        },
+        "personalResources.search.retentionDays": {
+          "type": "integer",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 365,
+          "scope": "application",
+          "description": "%search.retentionDays.description%"
+        },
+        "personalResources.search.largeFolderThreshold": {
+          "type": "integer",
+          "default": 50000,
+          "minimum": 10,
+          "maximum": 1000000,
+          "scope": "application",
+          "description": "%search.largeFolderThreshold.description%"
+        },
+        "personalResources.transfers.relayMB": {
+          "type": "integer",
+          "default": 100,
+          "minimum": 0,
+          "maximum": 100000,
+          "scope": "application",
+          "description": "%transfers.relayMB.description%"
+        },
+        "personalResources.transfers.relaySeconds": {
+          "type": "integer",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 3600,
+          "scope": "application",
+          "description": "%transfers.relaySeconds.description%"
+        },
+        "personalResources.files.backupCount": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 100,
+          "scope": "application",
+          "description": "%files.backupCount.description%"
+        },
+        "personalResources.files.logLines": {
+          "type": "integer",
+          "default": 5000,
+          "minimum": 100,
+          "maximum": 50000,
+          "scope": "application",
+          "description": "%files.logLines.description%"
+        },
+        "personalResources.files.backupCountByServer": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "default": {},
+          "scope": "application",
+          "description": "%files.backupCountByServer.description%"
         }
       }
     },

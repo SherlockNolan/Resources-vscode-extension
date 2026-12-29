@@ -63,6 +63,7 @@ export function Button({
 }) {
   return (
     <button
+      type="button"
       aria-label={title}
       title={title}
       onMouseEnter={

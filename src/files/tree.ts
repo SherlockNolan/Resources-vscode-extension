@@ -529,26 +529,50 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       )
   }
 }
-export class TaskTree implements v.TreeDataProvider<TransferInfo> {
+type Group = { label: string; host?: string; children: TransferInfo[] }
+export class TaskTree implements v.TreeDataProvider<TransferInfo | Group> {
   private changed = new v.EventEmitter<void>()
   readonly onDidChangeTreeData = this.changed.event
   constructor(private transfers: Transfers) {
     transfers.on('change', () => this.changed.fire())
   }
-  getChildren() {
-    return this.transfers.items
+  getChildren(parent?: TransferInfo | Group) {
+    if (parent) return 'children' in parent ? parent.children : []
+    const byHost = this.transfers.groupBy === 'host'
+    const groups = new Map<string, Group>()
+    for (const task of this.transfers.items) {
+      const kind =
+        task.kind === 'search' ? tr('Search') : task.kind === 'index' ? tr('Indexing') : tr('Transfers')
+      for (const key of byHost ? (task.hosts ?? [task.host ?? '']) : [kind]) {
+        const group: Group = groups.get(key) ?? {
+          label: key || tr('Local'),
+          host: byHost ? key : undefined,
+          children: [],
+        }
+        group.children.push(task)
+        groups.set(key, group)
+      }
+    }
+    return [...groups.values()]
   }
-  getTreeItem(task: TransferInfo) {
+  getTreeItem(task: TransferInfo | Group) {
+    if ('children' in task) {
+      const item = new v.TreeItem(task.label, v.TreeItemCollapsibleState.Expanded)
+      item.contextValue = task.host === undefined ? 'taskGroup' : 'taskHost'
+      item.description = String(task.children.length)
+      item.iconPath = new v.ThemeIcon(task.host ? 'remote' : 'list-tree')
+      return item
+    }
     const row = new v.TreeItem(task.name)
     const running = ['In Progress', 'Queued'].includes(task.status)
-    row.contextValue = running ? 'running' : tr(task.status) === 'Completed' ? 'done' : 'failed'
-    row.iconPath = new v.ThemeIcon(
-      running ? 'sync~spin' : tr(task.status) === 'Completed' ? 'check' : 'warning',
-    )
+    row.contextValue = running ? 'running' : task.status === 'Completed' ? 'done' : 'failed'
+    row.iconPath = new v.ThemeIcon(running ? 'sync~spin' : task.status === 'Completed' ? 'check' : 'warning')
     row.description =
       running && task.total
         ? Math.floor((100 * task.bytes) / task.total) + '% · ' + (task.speed / 1048576).toFixed(1) + ' MB/s'
-        : tr(task.status)
+        : running && task.phase
+          ? task.phase
+          : tr(task.status)
     row.tooltip = task.name + '\n' + (task.error || row.description)
     row.command = { command: command('task'), title: tr('Details'), arguments: [task] }
     return row

@@ -42,6 +42,12 @@ Add `lab-gpu:~/training`, `lab-cpu:~/results`, and a local reports folder to one
 
 The full-page folder tree follows the active editor. Hide the browser and Explorer takes over. Use [path completion](docs/files.md#navigate-by-path) to jump deeper into a project and [Resources Transfers](docs/files.md#transfer-files) to check the copy.
 
+## Search across workspaces
+
+Use **Resources Search** to search text in the folders of your VS Code workspace and active Resources profile. Pick servers and roots, then open the full search page to combine a content query with file name, size, extension and date filters. **Resources: Go to File** locates a file by name or path. Inside a Files tab, search stays under the current folder.
+
+[Search, indexing and transfer controls](docs/files.md#search-by-name-or-content) · [Cache and relay settings](docs/settings.md#search-and-transfers)
+
 ## Remote Monitor
 
 <p align="center">

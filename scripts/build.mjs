@@ -69,6 +69,15 @@ for (const folder of ['lib', 'prebuilds/win32-x64']) {
 }
 await copyFile('node_modules/node-pty/LICENSE', 'dist/pty/LICENSE')
 await import('../native/build.mjs')
+await copyFile('native/Desktop.cs', 'dist/Desktop.cs')
+if (process.platform === 'win32') {
+  const { execFileSync } = await import('node:child_process')
+  execFileSync(
+    resolve(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),
+    ['/nologo', '/optimize+', '/out:' + resolve('dist/resources-desktop.exe'), resolve('native/Desktop.cs')],
+    { windowsHide: true, stdio: 'inherit' },
+  )
+}
 await build({
   entryPoints: ['src/remote/helper.ts'],
   outfile: 'remote-helper/dist/extension.js',

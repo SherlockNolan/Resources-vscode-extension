@@ -13,6 +13,9 @@ import { Tree, Item } from './files/tree'
 import { registerProfileManager } from './files/profileManager'
 import { FilesSidebar } from './files/sidebar'
 import { RemoteFiles, scheme, uri } from './files/provider'
+import { FileClipboard } from './files/clipboard'
+import { registerSearch } from './files/searchViews'
+import { registerFileTools, showTask, confirmRelay } from './files/fileTools'
 import { Transfers } from './files/transfers'
 import { FileActions } from './files/actions'
 import { AddressBar } from './files/address'
@@ -120,15 +123,31 @@ export async function activate(ctx: v.ExtensionContext) {
   const directories = new DirectoryListings(storage, () =>
     v.workspace.getConfiguration().get(directoryPageSetting, directoryPageSize),
   )
-  const transfers = new Transfers(storage, async (loc, dir) => {
-    const choices = dir ? (['Keep Both', 'Skip'] as const) : (['Replace', 'Keep Both', 'Skip'] as const)
-    const pick = await v.window.showWarningMessage(
-      tr('Destination already exists'),
-      { modal: true, detail: loc.path },
-      ...choices.map((id) => ({ title: tr(id), id })),
-    )
-    return pick?.id ?? 'Cancel'
-  })
+  const transfers = new Transfers(
+    storage,
+    async (loc, dir) => {
+      const choices = dir ? (['Keep Both', 'Skip'] as const) : (['Replace', 'Keep Both', 'Skip'] as const)
+      const pick = await v.window.showQuickPick(
+        choices.flatMap((choice) =>
+          [false, true].map((all) => ({
+            id: choice,
+            all,
+            label: tr(choice),
+            description: all ? tr('Apply to all similar conflicts') : tr('This item only'),
+          })),
+        ),
+        { title: tr('Destination already exists'), placeHolder: loc.path, ignoreFocusOut: true },
+      )
+      return pick ?? 'Cancel'
+    },
+    {
+      limits: () => ({
+        mb: settings().get('transfers.relayMB', 100),
+        seconds: settings().get('transfers.relaySeconds', 30),
+      }),
+      confirm: confirmRelay,
+    },
+  )
   const tree = new Tree(sessions, storage, ctx, transfers, directories)
   const provider = new RemoteFiles(storage, () => sessions.online().map((s) => s.host), refresh)
   const ops = new Operations(sessions, ctx)
@@ -136,7 +155,9 @@ export async function activate(ctx: v.ExtensionContext) {
     for (const board of boards) send(board)
   })
   const git = new Git(ctx, sessions, storage, provider, ops, render, refresh, tree.profiles)
-  const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh)
+  const clipboard = new FileClipboard(storage, ctx.globalStorageUri.fsPath, report)
+  ctx.subscriptions.push(clipboard)
+  const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh, clipboard)
   const status = v.window.createStatusBarItem(v.StatusBarAlignment.Right, 40)
   status.command = id + 'monitor'
   ctx.subscriptions.push(
@@ -155,6 +176,19 @@ export async function activate(ctx: v.ExtensionContext) {
         }
       }),
     )
+  const discovery = registerSearch(
+    ctx,
+    sessions,
+    storage,
+    tree,
+    actions,
+    provider,
+    transfers,
+    render,
+    register,
+    browse,
+  )
+  const tools = registerFileTools(ctx, sessions, storage, tree, ops, provider, render, register)
   const sidebar = new FilesSidebar(
     ctx,
     tree,
@@ -253,8 +287,7 @@ export async function activate(ctx: v.ExtensionContext) {
     const scan = (drives ??= storage.roots())
     void scan.then(
       (roots) => {
-        if (serial === tab.serial && tab.roots !== roots)
-          void web.postMessage({ type: 'fileRoots', roots })
+        if (serial === tab.serial && tab.roots !== roots) void web.postMessage({ type: 'fileRoots', roots })
       },
       () => {},
     )
@@ -275,7 +308,10 @@ export async function activate(ctx: v.ExtensionContext) {
         await tab.directory.listing.ensure()
       }
       const results = query
-        ? await storage.search(loc, query.text, query.content, request.signal, query.options)
+        ? await discovery.browser(loc, query.text, query.content, request.signal, query.options, (items) => {
+            if (serial === tab.serial)
+              void web.postMessage({ type: 'searchProgress', text: query?.text, items })
+          })
         : undefined
       const roots = await scan
       if (serial !== tab.serial) return
@@ -420,14 +456,19 @@ export async function activate(ctx: v.ExtensionContext) {
             case 'go':
               if (m.reason === 'refresh') {
                 drives = undefined
-                if (!tab.search && !tab.directory?.listing.loading)
-                  directories.invalidate(validate(m.folder))
+                if (!tab.search && !tab.directory?.listing.loading) directories.invalidate(validate(m.folder))
               }
               await loadTab(
                 tab,
                 ['back', 'forward', 'refresh'].includes(m.reason) ? m.reason : 'push',
                 m.folder,
               )
+              break
+            case 'advancedSearch':
+              discovery.open(tab.folder, m)
+              break
+            case 'fileTool':
+              await tools(m.action, validate(m.item))
               break
             case 'search': {
               const options = {
@@ -824,7 +865,6 @@ export async function activate(ctx: v.ExtensionContext) {
     await tree.toggleHidden()
     refresh()
   })
-  register('batch', () => ops.batch())
   register('forward', (arg?: Item | string) => tunnelPanel.show(selectHost(arg)))
   register('addForward', (arg?: Item | string) => tunnelPanel.show(selectHost(arg), true))
   for (const name of ['cron', 'services', 'pause'] as const)
@@ -838,12 +878,14 @@ export async function activate(ctx: v.ExtensionContext) {
   register('monitor', (arg?: Item | string) =>
     showMonitor(selectHost(arg) ?? visibleMonitor?.host, selectHost(arg) !== undefined),
   )
-  register(
-    'task',
-    (task: TransferInfo) =>
-      task &&
-      v.window.showInformationMessage(task.name, { modal: true, detail: task.error || tr(task.status) }),
-  )
+  register('task', (task: TransferInfo) => task && showTask(task, sessions))
+  register('cancelHostTasks', (item: { host: string }) => {
+    if (typeof item?.host === 'string') transfers.disconnect(item.host)
+  })
+  register('groupTasks', () => {
+    transfers.groupBy = transfers.groupBy === 'host' ? 'type' : 'host'
+    transfers.emit('change')
+  })
   register('cancel', (task: TransferInfo) => task && transfers.cancel(task.id))
   register('retry', (task: TransferInfo) => task && transfers.retry(task.id))
   const fileActions: (Action | 'copyRelativePath' | 'findInFolder' | 'revealInOS' | 'localProperties')[] = [

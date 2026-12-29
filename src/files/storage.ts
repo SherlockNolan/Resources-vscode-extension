@@ -59,6 +59,7 @@ export const digest = (data: Uint8Array) => createHash('sha256').update(data).di
 const batchSize = 32 * 1024
 const parallel = 24
 export class Storage {
+  beforeOverwrite?: (old: Entry, signal?: AbortSignal) => Promise<void>
   constructor(readonly get: (host: string) => Session) {}
   private remote(loc: Location) {
     return this.get(loc.host).files()
@@ -255,6 +256,16 @@ export class Storage {
     return Buffer.concat(pieces)
   }
   async hash(loc: Location, size: number) {
+    if (loc.host && this.get(loc.host).windows) {
+      const { onWindows } = await import('./hostOps')
+      const out = await onWindows(
+        this.get(loc.host),
+        '[Console]::Write((Get-FileHash -LiteralPath $args[0]).Hash)',
+        [loc.path.slice(1)],
+      )
+      if (!/^[a-f0-9]{64}$/i.test(out)) throw Error(tr('Remote checksum failed'))
+      return out.toLowerCase()
+    }
     if (loc.host && !this.get(loc.host).windows) {
       const { stdout } = await this.get(loc.host).exec('sha256sum', ['--', loc.path], {
         timeoutMilliseconds: 300000,
@@ -312,6 +323,7 @@ export class Storage {
       if ((await this.stat(temp)).size !== written)
         throw new Error(tr('Written size did not match the expected size'))
       if (loc.host && !this.get(loc.host).windows) await this.chmod(temp, mode & 0o777)
+      if (old && loc.host) await this.beforeOverwrite?.(old, signal)
       const now = await this.existing(loc)
       if (
         now?.mtime !== old?.mtime ||

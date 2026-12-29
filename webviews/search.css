@@ -1,0 +1,214 @@
+.rs-search {
+  display: flex;
+  height: 100vh;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  --rs-border: var(--vscode-panel-border, var(--vscode-contrastBorder));
+}
+.rs-search form {
+  width: clamp(310px, 30%, 465px);
+  padding: 10px 14px;
+  overflow: auto;
+  background: var(--vscode-sideBar-background);
+  border-right: 1px solid var(--rs-border);
+}
+.rs-search .tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 23px;
+  height: 23px;
+}
+.rs-search header,
+.rs-search .rs-run,
+.rs-checks,
+.rs-checks label,
+.rs-scopes label,
+.rs-search article [role='status'],
+.rs-head,
+.rs-hit,
+.rs-hit > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rs-search header {
+  margin-bottom: 10px;
+}
+.rs-search header > span {
+  flex: 1;
+}
+.rs-search header [aria-pressed] {
+  height: 29px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.rs-search header [aria-pressed='true'] {
+  border-color: var(--vscode-focusBorder);
+  color: var(--vscode-textLink-foreground);
+}
+.rs-search .query {
+  flex: 1;
+  min-width: 0;
+}
+.rs-search .query input {
+  min-width: 0;
+  flex: 1;
+}
+.rs-search .query button {
+  width: 21px;
+  height: 21px;
+}
+.rs-submit {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  height: 27px;
+  width: 30px;
+}
+.rs-submit:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+.rs-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 9px;
+  margin: 14px 0;
+}
+.rs-filter label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--vscode-descriptionForeground);
+  min-width: 0;
+}
+.rs-filter input,
+.rs-filter select {
+  width: 100%;
+  min-width: 0;
+}
+.rs-checks {
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+.rs-scopes {
+  border-top: 1px solid var(--rs-border);
+  margin-top: 13px;
+  padding-top: 9px;
+}
+.rs-scopes summary {
+  cursor: pointer;
+  line-height: 25px;
+}
+.rs-scopes label {
+  height: 25px;
+  cursor: pointer;
+}
+.rs-scopes label:not(:first-child) {
+  padding-left: 19px;
+}
+.rs-scopes label:hover,
+.rs-hit:hover,
+.rs-hit:focus-within {
+  background: var(--vscode-list-hoverBackground);
+}
+.rs-search small {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.93em;
+}
+.rs-search article {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.rs-search [role='status'] {
+  padding: 10px 12px;
+  color: var(--vscode-descriptionForeground);
+}
+.rs-head {
+  padding: 4px 10px;
+  width: 100%;
+  border-top: 1px solid var(--rs-border);
+  border-bottom: 1px solid var(--rs-border);
+  background: var(--vscode-sideBarSectionHeader-background);
+  border-radius: 0;
+}
+.rs-head span,
+.rs-scopes label > span:last-child,
+.rs-hit > button:first-child,
+.rs-hit > button:first-child > span,
+.rs-hit code {
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.rs-hit {
+  padding: 1px 6px 1px 10px;
+  gap: 1px;
+}
+.rs-hit .tool {
+  visibility: hidden;
+}
+.rs-hit:hover .tool,
+.rs-hit:focus-within .tool {
+  visibility: visible;
+}
+.rs-hit > button:first-child {
+  border-radius: 0;
+  line-height: 22px;
+}
+.rs-hit code {
+  display: block;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+  color: var(--vscode-descriptionForeground);
+}
+.rs-warning {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  color: var(--vscode-editorWarning-foreground);
+}
+.rs-more {
+  margin: 6px;
+  color: var(--vscode-textLink-foreground);
+}
+.rs-empty {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 10vh 15px;
+  color: var(--vscode-descriptionForeground);
+}
+.rs-empty .codicon {
+  font-size: 25px;
+}
+.rs-side {
+  background: var(--vscode-sideBar-background);
+  flex-direction: column;
+}
+.rs-side form {
+  width: 100%;
+  border: none;
+  padding: 5px 10px;
+  max-height: 65%;
+}
+@media (max-width: 650px) {
+  .rs-search {
+    flex-direction: column;
+  }
+  .rs-search form {
+    width: 100%;
+    max-height: 60%;
+    padding: 6px 9px;
+    border: 0;
+    border-bottom: 1px solid var(--rs-border);
+  }
+  .rs-search .rs-run {
+    gap: 2px;
+  }
+}

@@ -55,9 +55,15 @@ If systemd is unavailable, as it often is in a container, use the terminal to in
 
 Saving an empty crontab clears that user's scheduled entries. Closing the draft without applying it leaves the remote schedule unchanged.
 
+## Shell environment and snippets
+
+Right-click a connected host and select **View Shell Environment**. The names and values come from a new shell on that host. A running training process can have different values. Type a name to narrow the list. Select a masked value to inspect just that variable.
+
+**Command Snippets…** stores named shell commands and working directories in the current Resources profile on this computer. Keep credentials out of snippets. Select a snippet to edit, remove or run it. You can change the command and working directory before confirming the list of hosts.
+
 ## Run a batch command
 
-Run **Resources: Run Batch Command**. Select one or more connected Linux hosts. Try a read-only check such as
+Run **Resources: Run Batch Command**. Choose **New Batch Command** and select one or more connected Linux hosts. Try a read-only check such as
 
 ```sh
 hostname && df -h /

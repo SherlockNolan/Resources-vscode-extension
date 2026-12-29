@@ -136,7 +136,7 @@ export class Operations {
     session?.children.add(terminal)
     terminal.show()
   }
-  async batch() {
+  async batch(preset?: { command: string; cwd: string }) {
     const options = this.connections
       .online()
       .filter((s) => !s.windows)
@@ -149,13 +149,22 @@ export class Operations {
     if (!selected?.length) return
     const command = await v.window.showInputBox({
       title: tr('Run a Shell Command on Multiple Servers'),
+      value: preset?.command,
       ignoreFocusOut: true,
     })
+    if (!command?.trim()) return
+    const cwd = await v.window.showInputBox({
+      title: tr('Working directory · leave empty for each login folder'),
+      value: preset?.cwd,
+      ignoreFocusOut: true,
+      validateInput: (s) => (s && !s.startsWith('/') ? tr('Enter a valid absolute path') : undefined),
+    })
+    if (cwd === undefined) return
+    const payload = cwd ? 'cd ' + quote(cwd) + ' && (\n' + command + '\n)' : command
     if (
-      !command?.trim() ||
       !(await confirm(
         tr('Run on {0} servers?', selected.length),
-        selected.join(', ') + '\n\n' + command,
+        selected.map((h) => h + ' · ' + (cwd || this.connections.get(h).home)).join('\n') + '\n\n' + payload,
         tr('Run'),
       ))
     )
@@ -171,7 +180,7 @@ export class Operations {
             try {
               const { stdout, stderr } = await this.connections
                 .get(host)
-                .exec('sh', ['-c', command], { signal: stop.signal, timeoutMilliseconds: 300000 })
+                .exec('sh', ['-c', payload], { signal: stop.signal, timeoutMilliseconds: 300000 })
               this.output.appendLine('[' + host + '] exit 0\n' + stdout + stderr)
             } catch (e: any) {
               this.output.appendLine(

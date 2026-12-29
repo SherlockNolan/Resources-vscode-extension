@@ -203,20 +203,40 @@ test('folder menus group native actions first and scope transfers and root opera
       .filter(({ when, group }) => {
         if (group === 'inline') return false
         const match = when.match(/^view =~ \/(.+)\/ && viewItem =~ \/(.+)\/$/)
-        return match && new RegExp(match[1]).test('personalResources.' + view) && new RegExp(match[2]).test(kind)
+        return (
+          match && new RegExp(match[1]).test('personalResources.' + view) && new RegExp(match[2]).test(kind)
+        )
       })
       .sort((a, b) => a.group.localeCompare(b.group))
       .map(({ command }) => command.slice('personalResources.'.length))
   const local = menu('project')
   assert.deepEqual(local, [
-    'newFile', 'newFolder', 'revealInOS', 'terminal', 'findInFolder',
-    'copy', 'paste', 'copyPath', 'copyRelativePath', 'explore', 'git.open',
-    'pin', 'removeProject', 'localProperties',
+    'newFile',
+    'newFolder',
+    'revealInOS',
+    'terminal',
+    'findInFolder',
+    'searchHere',
+    'copy',
+    'paste',
+    'copyPath',
+    'copyRelativePath',
+    'explore',
+    'git.open',
+    'pin',
+    'removeProject',
+    'localProperties',
   ])
   assert.deepEqual(menu('project', 'workspace'), local)
   const remote = menu('projectRemote')
-  assert.deepEqual(remote.filter((x) => !local.includes(x)), ['upload', 'download', 'properties'])
-  assert.deepEqual(local.filter((x) => !remote.includes(x)), ['revealInOS', 'localProperties'])
+  assert.deepEqual(
+    remote.filter((x) => !local.includes(x)),
+    ['upload', 'download', 'properties'],
+  )
+  assert.deepEqual(
+    local.filter((x) => !remote.includes(x)),
+    ['revealInOS', 'localProperties'],
+  )
   assert.deepEqual(menu('projectOffline'), ['connectFolder', 'removeProject'])
   for (const view of ['files', 'explorerFiles', 'workspace', 'explorerWorkspace']) {
     const folder = menu('folder', view)
@@ -225,8 +245,11 @@ test('folder menus group native actions first and scope transfers and root opera
     const file = menu('fileRemote', view)
     assert.ok(file.includes('download') && !file.includes('upload') && !file.includes('findInFolder'))
     for (const action of ['copyPath', 'copyRelativePath', 'findInFolder']) {
-      const binding = keybindings.find((x) => x.command === 'personalResources.' + action &&
-        new RegExp(x.when.match(/focusedView =~ \/(.+?)\//)[1]).test('personalResources.' + view))
+      const binding = keybindings.find(
+        (x) =>
+          x.command === 'personalResources.' + action &&
+          new RegExp(x.when.match(/focusedView =~ \/(.+?)\//)[1]).test('personalResources.' + view),
+      )
       assert.equal(binding.args.filesPane, view.toLowerCase().includes('workspace') ? 'workspace' : 'files')
     }
   }
