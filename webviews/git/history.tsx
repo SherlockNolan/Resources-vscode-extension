@@ -39,7 +39,7 @@ interface Pair {
 
 // Match checkouts by ref, not just by SHA. Multiple branches, or even multiple
 // checkouts of the same branch, can legitimately point at the same commit.
-export function historyLabels(refs: Ref[]) {
+export function historyLabels(refs: Ref[], current?: string) {
   const byHash = new Map<string, Ref[]>()
   const checkouts = checkoutMap(refs)
   const pairs = new Map<string, Pair[]>()
@@ -64,6 +64,9 @@ export function historyLabels(refs: Ref[]) {
     } else continue
     pairs.set(ref.oid, rows)
   }
+  const priority = (ref: Ref) =>
+    ref.type === 'branch' ? (ref.name === current ? 0 : 1) : ref.type === 'remote' ? 2 : 3
+  for (const group of byHash.values()) group.sort((a, b) => priority(a) - priority(b))
   return { byHash, checkouts, pairs }
 }
 type Labels = ReturnType<typeof historyLabels>
@@ -119,52 +122,49 @@ type HistoryBadge = { key: string; label: string; content: React.ReactNode }
 function HistoryBadges({ badges }: { badges: HistoryBadge[] }) {
   const strip = useRef<HTMLSpanElement>(null)
   const overflow = useRef<HTMLElement>(null)
-  const [visible, setVisible] = useState(0)
+  const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set())
   const keys = badges.map((badge) => badge.key).join('\n')
 
   useLayoutEffect(() => {
     const group = strip.current!
     const line = group.parentElement!
-    const text = line.querySelector<HTMLElement>('.ghistoryText')!
     const counter = overflow.current!
     const items = [...group.querySelectorAll<HTMLElement>('.ghistoryBadge')]
     const fit = () => {
       const css = getComputedStyle(line)
       const available =
-        line.clientWidth -
-        parseFloat(css.paddingLeft) -
-        parseFloat(css.paddingRight) -
-        (parseFloat(css.columnGap) || 0) -
-        text.scrollWidth
+        (line.clientWidth -
+          parseFloat(css.paddingLeft) -
+          parseFloat(css.paddingRight) -
+          (parseFloat(css.columnGap) || 0)) /
+        2
       const widths = items.map((item) => item.getBoundingClientRect().width)
-      if (widths.reduce((total, width) => total + width, 0) <= available) {
-        setVisible(items.length)
-        return
+      const next = new Set<number>()
+      // Only reserve the counter when the complete strip actually overflows.
+      if (widths.reduce((sum, width) => sum + width, 0) > available) {
+        let remaining =
+          available -
+          counter.getBoundingClientRect().width -
+          parseFloat(getComputedStyle(counter).marginInlineEnd)
+        widths.forEach((width, index) => {
+          if (width <= remaining) remaining -= width
+          else next.add(index) // A shorter, lower-priority ref may still fit.
+        })
       }
-      const counterWidth =
-        counter.getBoundingClientRect().width + parseFloat(getComputedStyle(counter).marginInlineEnd)
-      let remaining = available - counterWidth
-      let count = 0
-      // Keep the existing order. A badge fits in full or goes into the tooltip.
-      for (const width of widths) {
-        if (width > remaining) break
-        remaining -= width
-        count++
-      }
-      setVisible(count)
+      setCollapsed((prev) => (prev.size === next.size && [...next].every((i) => prev.has(i)) ? prev : next))
     }
     fit()
     const observer = new ResizeObserver(fit)
-    for (const element of [line, text, counter, ...items]) observer.observe(element)
+    for (const element of [line, counter, ...items]) observer.observe(element)
     return () => observer.disconnect()
   }, [keys])
 
-  const hidden = badges.slice(visible)
+  const hidden = badges.filter((_, index) => collapsed.has(index))
   const hiddenNames = hidden.map((badge) => badge.label).join('\n')
   return (
     <span className="ghistoryBadges" ref={strip}>
       {badges.map((badge, index) => (
-        <span key={badge.key} className="ghistoryBadge" data-hidden={index >= visible || undefined}>
+        <span key={badge.key} className="ghistoryBadge" data-hidden={collapsed.has(index) || undefined}>
           {badge.content}
         </span>
       ))}
@@ -246,8 +246,8 @@ export function HistoryCells({
   }
   const badges: HistoryBadge[] = []
   if (!tree) {
-    if (!compact && base) badges.push({ key: 'base', label: tr('BASE'), content: base })
     if (!compact && headLabel) badges.push({ key: 'head', label: 'HEAD', content: headLabel })
+    if (!compact && base) badges.push({ key: 'base', label: tr('BASE'), content: base })
     for (const ref of refs) {
       if (!split || ref.type !== 'branch')
         badges.push({ key: refKey(ref), label: ref.name, content: badge(ref) })

@@ -607,7 +607,7 @@ function RepositoryView() {
     [expanded, expand] = useState(false),
     [plan, rebase] = useState<{ base: string; steps: Step[] }>()
   const [nav, setNav] = useState(() => navigationLayout())
-  const labels = useMemo(() => historyLabels(state?.refs || []), [state?.refs])
+  const labels = useMemo(() => historyLabels(state?.refs || [], state?.branch), [state?.refs, state?.branch])
   const [columnMenu, showColumns] = useState<MenuTarget>()
   const [publish, setPublish] = useState(false)
   const stash = useStash()

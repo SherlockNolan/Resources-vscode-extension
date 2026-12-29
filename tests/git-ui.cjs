@@ -1408,7 +1408,8 @@ async function checkRefOverflow(page, send, snap) {
     type: index % 2 ? 'tag' : 'branch',
     oid: sha(0),
   }))
-  await send({ type: 'state', state: { ...state, refs: [...refs, ...extras] } })
+  const short = { name: 'v2', type: 'tag', oid: sha(0) }
+  await send({ type: 'state', state: { ...state, refs: [...extras, short, ...refs] } })
   const row = page.locator('.gcommitRow').filter({ hasText: names[0] }).first()
   const subject = row.locator('.gsummaryText')
   const more = row.locator('.ghistoryBadgeCount:not([data-hidden])')
@@ -1421,14 +1422,25 @@ async function checkRefOverflow(page, send, snap) {
   await more.hover()
   assert.deepEqual((await more.getAttribute('title')).split('\n'), hiddenNames)
   assert.equal(await subject.textContent(), names[0])
-  assert.ok(
-    await subject.evaluate((element) => {
-      const text = element.firstElementChild
-      return text.clientWidth >= text.scrollWidth
-    }),
-    'The full commit title fits before another badge is shown',
-  )
+  const shown = row.locator('.ghistoryBadge:not([data-hidden])')
+  const expected = ['HEAD', state.branch, short.name]
+  const visibleNames = async () => (await shown.allTextContents()).map((s) => s.trim())
+  assert.deepEqual(await visibleNames(), expected)
+  assert.ok(await row.locator('.gmessage').evaluate((line) => {
+    const strip = line.querySelector('.ghistoryBadges')
+    return strip.getBoundingClientRect().width <= line.clientWidth / 2
+  }))
+  // Extend the title without refreshing the refs to exercise resize handling.
+  const longTitle = await page.addStyleTag({
+    content: '.gsummaryText .ghistoryText::after { content: "' + names[0].repeat(6) + '" }',
+  })
+  await page.waitForFunction(() => {
+    const text = document.querySelector('.gsummaryText .ghistoryText')
+    return text.scrollWidth > text.clientWidth
+  })
   await snap('git-ref-overflow')
+  assert.deepEqual(await visibleNames(), expected)
+  await longTitle.evaluate((style) => style.remove())
   await page.setViewportSize({ width: 780, height: 790 })
   await page.waitForFunction(
     (previous) => {
