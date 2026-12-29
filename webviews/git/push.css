@@ -69,14 +69,9 @@
   gap: 12px;
 }
 .gpublish label.row {
+  gap: 7px;
   justify-content: flex-start;
   cursor: pointer;
-}
-.git .gpublish input[type='checkbox'] {
-  margin: 0;
-  height: 14px;
-  width: 14px;
-  accent-color: var(--accent);
 }
 .gpublish [role='alert'] {
   color: var(--vscode-editorWarning-foreground);

@@ -448,7 +448,7 @@ export class Git {
     for (const loc of this.profiles.repositories(profile.id)) {
       if (this.valid(loc)) scan.found.set(repoKey(loc), loc)
     }
-    for (const root of profile.roots) {
+    for (const root of profile.discover === false ? [] : profile.roots) {
       if (!current()) return
       if (!this.valid(root) || !this.online(root.host)) continue
       await this.scan(root, 0, new Set(), scan).catch(() => {})

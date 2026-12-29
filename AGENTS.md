@@ -19,6 +19,12 @@
 - 维护旧版时，把已验证的修复合入后续版本的开发分支。发布前核对两条线均包含应有修复。回滚时使用历史发布包。
 - 如果发布 Marketplace 预览版，使用 `vsce --pre-release` 和独立的三段版本号。同一个版本号只用于一个发布渠道。
 
+## Webview 复选框
+
+- 所有表单复选框统一复用 `webviews/common.tsx` 的 `Checkbox` 和 `webviews/style.css` 的共享样式。整卡选择已有可聚焦按钮时，复用 `CheckboxMark`，只保留一个交互入口。原生 Quick Pick 和菜单沿用 VS Code 的勾选语义。
+- 使用 18px 方框、3px 圆角和 16px Codicon。选中用 `check`，部分选中用 `remove`。背景、前景和边框跟随 `--vscode-checkbox-*`，避免浏览器默认外观、固定蓝底和页面单独覆盖。
+- 保留原生输入、可点击标签、空格切换、键盘焦点环、禁用和半选状态。变更时检查浅色、深色和高对比度主题，并补充相关界面的交互测试。
+
 ## 代码与依赖
 
 - 安装本任务需要的依赖并同步更新清单和锁文件。需要 Python 时，使用 uv 管理项目的 `.venv` 和 `pyproject.toml`，通过 `uv add` 或 `uv sync` 管理依赖。

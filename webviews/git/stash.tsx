@@ -8,7 +8,7 @@ import {
   type StashInventory,
   type StashPick,
 } from '../../src/git/stashModel'
-import { icon, send, useMessages } from '../common'
+import { Checkbox, icon, send, useMessages } from '../common'
 import { request } from './diff'
 import { useBackdropDismiss } from './dialog'
 import { CommandButton } from './toolbar'
@@ -160,26 +160,6 @@ export function StashButton({ state, stash }: { state: State; stash: ReturnType<
   )
 }
 
-function StashCheckbox({
-  mixed = false,
-  ...props
-}: Omit<React.ComponentPropsWithoutRef<'input'>, 'type'> & { mixed?: boolean }) {
-  return (
-    <>
-      <input
-        {...props}
-        type="checkbox"
-        ref={(input) => {
-          if (input) input.indeterminate = mixed
-        }}
-      />
-      <span className="gstashCheck" aria-hidden="true">
-        {mixed ? icon('remove') : props.checked && icon('check')}
-      </span>
-    </>
-  )
-}
-
 function StashFile({
   pick,
   selected,
@@ -201,7 +181,7 @@ function StashFile({
     <div className="gstashEntry">
       <div className="gstashFileRow" data-selected={!!selected}>
         <label className="row gstashChoice">
-          <StashCheckbox
+          <Checkbox
             mixed={!!part}
             aria-label={pick.change.file}
             aria-description={
@@ -372,7 +352,7 @@ export function StashReview({ state, stash }: { state: State; stash: ReturnType<
                 <section key={title} aria-label={tr(title)}>
                   <h3>
                     <label className="row gstashChoice">
-                      <StashCheckbox
+                      <Checkbox
                         checked={all}
                         mixed={some && !all}
                         disabled={!!saving || (!some && !canSelect)}

@@ -22,6 +22,30 @@ export function useMessages(listen: (m: any) => void, ready = true) {
   }, [ready])
 }
 export const icon = (name: string) => <i className={'codicon codicon-' + name} aria-hidden="true" />
+export function CheckboxMark({ mixed = false, checked = true }: { mixed?: boolean; checked?: boolean }) {
+  return (
+    <span className="checkboxMark" aria-hidden="true">
+      {mixed ? icon('remove') : checked && icon('check')}
+    </span>
+  )
+}
+export function Checkbox({
+  mixed = false,
+  ...props
+}: Omit<React.ComponentPropsWithoutRef<'input'>, 'type'> & { mixed?: boolean }) {
+  return (
+    <span className="checkboxControl">
+      <input
+        {...props}
+        type="checkbox"
+        ref={(input) => {
+          if (input) input.indeterminate = mixed
+        }}
+      />
+      <CheckboxMark mixed={mixed} />
+    </span>
+  )
+}
 export function Button({
   name,
   title,

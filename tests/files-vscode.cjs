@@ -41,6 +41,23 @@ exports.run = async () => {
     await waitFor(() => tours().length === 0, 'close Quick Start')
     await report('Quick Start shares one tab and leaves hosts offline')
     const profiles = tree.profiles
+    const managers = () =>
+      v.window.tabGroups.all
+        .flatMap((g) => g.tabs)
+        .filter(
+          (t) =>
+            t.input instanceof v.TabInputWebview &&
+            t.input.viewType.endsWith('personalResources.profileManager'),
+        )
+    await command('manageProfiles')
+    await waitFor(() => managers().length === 1, 'open profile manager')
+    await command('manageProfiles')
+    assert.equal(managers().length, 1)
+    assert.equal(profiles.opened, undefined)
+    assert.equal(sessions.all.size, 0)
+    await v.window.tabGroups.close(managers()[0])
+    await report('One profile manager tab, no profile activation or SSH')
+
     const conf = v.workspace.getConfiguration('personalResources.files')
     assert.equal(tree.integrated, true)
     await command('explorerWorkspace.focus')

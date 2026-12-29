@@ -35,6 +35,15 @@ A profile can group folders from several machines without changing your VS Code 
 3. Run **Resources: Group and Sort…** to group roots by host or show a flat list. Drag one project root onto another to reorder the shortcuts. Removing a project from the profile keeps the folder on disk.
 4. Use **Resources: Switch Workspace Profile…** to change sets. Resources saves your folders and the Git repositories you open in each profile. After restarting VS Code, choose a profile from **Resources Workspace** or **Resources Repositories**. The picker lists the last selection first. Offline shortcuts stay available until you choose to connect.
 
+### Manage profiles
+
+From **Switch Resources Workspace**, choose **Manage Profiles…**. You can also run **Resources: Manage Profiles…** from the Command Palette. Selecting a name in the editor lets you review or edit that profile without activating it. Choose **Switch to Profile** to use it.
+
+- Use **New Profile** to start empty or the copy icon to duplicate the folders, saved repositories and preferences. Edits are saved automatically. The last remaining profile cannot be deleted.
+- Use **Add** in **Folders** for local and SSH folders. In **Saved Git Repositories**, select recent repositories or browse to folders containing a `.git` directory or file. A saved offline path does not connect its server.
+- Drag a row or focus it and press `Alt+Up/Down` to reorder. Moving a folder switches project sorting to manual. With grouping on, reorder folders within each server.
+- Removing an entry only changes the profile. Auto discovery can still find repositories inside the profile’s folders. Turn off **Auto Discover Repositories** to skip that scan for this profile. The Git settings still apply when discovery is enabled.
+
 **Favorites** are shared across profiles. **Recent** keeps up to 30 folders. Switching hosts in the browser tries the last folder for that host, then falls back to its home directory.
 
 For the example above, add `~/training` from `lab-gpu` and `~/results` from `lab-cpu`. Choose grouping by host to give each server its own heading. Add a local reports folder to the same profile to see all three destinations under **Quick Access**.

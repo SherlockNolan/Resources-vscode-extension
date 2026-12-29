@@ -1,6 +1,6 @@
 import { tr } from '../src/i18n'
 import React, { useEffect, useRef, useState } from 'react'
-import { Button, icon, size, send, useMessages } from './common'
+import { Button, CheckboxMark, icon, size, send, useMessages } from './common'
 import type { Details, Device, Model, Point } from '../src/types'
 
 const pct = (value?: number | null) => (value == null ? '—' : Math.round(value) + '%')
@@ -155,11 +155,7 @@ function GpuCard({
     >
       <Background history={history} series={['gpu' + g.idx]} usage={g.util} />
       <div className="row cardHead">
-        {selection && (
-          <span className="gpuCheck" aria-hidden="true">
-            {selection.checked && icon('check')}
-          </span>
-        )}
+        {selection && <CheckboxMark checked={selection.checked} />}
         <strong>GPU {g.idx}</strong>
         <span className="gpuModel" title={g.name}>
           {gpuName}

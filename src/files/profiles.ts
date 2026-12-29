@@ -15,6 +15,7 @@ export interface Profile {
   order: ProjectOrder
   field: FileOrder
   descending: boolean
+  discover?: boolean
 }
 interface Visit extends Location {
   time: number
@@ -73,6 +74,7 @@ export class Profiles {
   // Remember the last choice for the picker, but opening a profile is window-local.
   private openedId?: string
   onOpen?: () => void
+  onChange?: () => void
   constructor(
     private global: Memento,
     private workspace: Memento,
@@ -102,64 +104,80 @@ export class Profiles {
     const key = locationId(loc)
     const saved = repos.some((r) => locationId(r) === key)
     if (saved === open) return
-    await this.global.update(
-      repositoryKey(profile.id),
-      open ? [...repos, canonical(loc)] : repos.filter((r) => locationId(r) !== key),
+    await this.saveRepositories(
+      profile.id,
+      open ? [...repos, loc] : repos.filter((r) => locationId(r) !== key),
     )
+  }
+  async saveRepositories(id: string, locations: Location[]) {
+    if (!this.all.some((p) => p.id === id)) return
+    const unique = new Map(locations.map((loc) => [locationId(loc), canonical(loc)]))
+    await this.global.update(repositoryKey(id), [...unique.values()])
+    this.onChange?.()
   }
   async select(id: string) {
     if (!this.all.some((p) => p.id === id)) return
     await Promise.all([this.workspace.update(selectedKey, id), this.global.update(selectedKey, id)])
     this.openedId = id
+    this.onChange?.()
     this.onOpen?.()
   }
-  async create(name: string) {
-    const next = fresh(randomUUID(), name)
+  async create(name: string, template?: Profile, activate = true) {
+    const id = randomUUID()
+    const next = template ? { ...template, id, name } : fresh(id, name)
+    if (template) await this.global.update(repositoryKey(id), this.repositories(template.id))
     await this.global.update(listKey, [...this.all, next])
-    await this.select(next.id)
+    if (activate) await this.select(id)
+    else this.onChange?.()
+    return id
   }
-  async remove() {
-    const id = this.active.id
+  async remove(id = this.active.id) {
     const rest = this.all.filter((p) => p.id !== id)
-    if (!rest.length) return
+    if (!rest.length || rest.length === this.all.length) return
+    const wasOpen = this.openedId === id
     await this.global.update(listKey, rest)
     await this.global.update('files.expanded.' + id, undefined)
     await this.global.update(repositoryKey(id), undefined)
-    await this.select(rest[0].id)
+    if (wasOpen) await this.select(rest[0].id)
+    else this.onChange?.()
   }
-  async update(change: Partial<Omit<Profile, 'id'>>) {
-    const id = this.active.id
+  async update(change: Partial<Omit<Profile, 'id'>>, id = this.active.id) {
     await this.global.update(
       listKey,
       this.all.map((p) => (p.id === id ? { ...p, ...change } : p)),
     )
+    this.onChange?.()
+    if (change.discover !== undefined && id === this.openedId) this.onOpen?.()
   }
-  async add(folders: Location[]) {
-    const roots = new Map(this.active.roots.map((r) => [locationId(r), r]))
+  async add(folders: Location[], id?: string) {
+    const profile = id === undefined ? this.active : this.all.find((p) => p.id === id)
+    if (!profile) return
+    const roots = new Map(profile.roots.map((r) => [locationId(r), r]))
     for (const loc of folders) roots.set(locationId(loc), canonical(loc))
-    await this.update({ roots: [...roots.values()] })
-    if (this.opened) this.onOpen?.()
-    else await this.select(this.active.id)
+    await this.update({ roots: [...roots.values()] }, profile.id)
+    if (this.openedId === profile.id) this.onOpen?.()
+    else if (id === undefined) await this.select(profile.id)
   }
-  async forget(folders: Location[]) {
+  async forget(folders: Location[], id = this.active.id) {
+    const profile = this.all.find((p) => p.id === id)
+    if (!profile) return
     const ids = new Set(folders.map(locationId))
-    await this.update({ roots: this.active.roots.filter((r) => !ids.has(locationId(r))) })
-    if (this.opened) this.onOpen?.()
+    await this.update({ roots: profile.roots.filter((r) => !ids.has(locationId(r))) }, id)
+    if (this.openedId === id) this.onOpen?.()
   }
-  async move(source: Location, target?: Location) {
-    const roots = this.ordered()
+  async move(source: Location, target?: Location, profile = this.active) {
+    const roots = this.ordered(profile)
     const from = roots.findIndex((r) => locationId(r) === locationId(source))
     const to = target ? roots.findIndex((r) => locationId(r) === locationId(target)) : roots.length - 1
     if (from < 0 || to < 0 || from === to) return
-    if (this.active.grouped && target && target.host !== source.host) return
+    if (profile.grouped && target && target.host !== source.host) return
     roots.splice(to, 0, ...roots.splice(from, 1))
-    await this.update({ roots, order: 'manual' })
+    await this.update({ roots, order: 'manual' }, profile.id)
   }
   private get stats() {
     return this.global.get<Visit[]>('files.usage', [])
   }
-  ordered() {
-    const p = this.active
+  ordered(p = this.active) {
     const { compare } = collator()
     const by = new Map(this.stats.map((v) => [locationId(v), v]))
     const rank = (r: Location) => by.get(locationId(r))?.[p.order === 'recent' ? 'time' : 'count'] || 0

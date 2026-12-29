@@ -9,6 +9,7 @@ import { detectWorkspace } from './remote/client'
 import { cudaExportCommand } from './core/cuda'
 import { Storage, basename, contains, parent } from './files/storage'
 import { Tree, Item } from './files/tree'
+import { registerProfileManager } from './files/profileManager'
 import { FilesSidebar } from './files/sidebar'
 import { RemoteFiles, scheme, uri } from './files/provider'
 import { Transfers } from './files/transfers'
@@ -986,6 +987,9 @@ export async function activate(ctx: v.ExtensionContext) {
     )
     safely(offer())
   }
+  registerProfileManager(ctx, panel, render, sidebar, tree.profiles, storage, () =>
+    git.recent.flatMap((x) => (x.loc ? [x.loc] : [])),
+  )
   registerQuickStart(ctx, panel, render)
   await sessions.load()
   if (ctx.extensionMode === v.ExtensionMode.Test)

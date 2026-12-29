@@ -760,7 +760,8 @@ async function checkStashReview(page, ui, send, snap) {
     const style = getComputedStyle(mark)
     return {
       mixed: input.indeterminate,
-      icon: mark.firstElementChild?.classList[1],
+      icon: getComputedStyle(mark.firstElementChild).visibility === 'visible' ? mark.firstElementChild.classList[1] : undefined,
+      size: mark.getBoundingClientRect().width,
       fill: style.backgroundColor,
       highlight: getComputedStyle(row).backgroundColor,
       outline: style.outlineStyle,
@@ -841,8 +842,9 @@ async function checkStashReview(page, ui, send, snap) {
   assert.equal(full.mixed, false)
   assert.equal(full.icon, 'codicon-check')
   assert.equal(unchecked.icon, undefined)
-  assert.equal(unchecked.fill, 'rgba(0, 0, 0, 0)')
-  assert.notEqual(partial.fill, unchecked.fill)
+  assert.equal(unchecked.size, 18)
+  assert.equal(partial.fill, unchecked.fill)
+  assert.equal(full.fill, unchecked.fill)
   assert.equal(partial.highlight, full.highlight)
   assert.notEqual(partial.highlight, unchecked.highlight)
   const total = review.locator('.gstashTotal')
@@ -1359,6 +1361,14 @@ async function checkPush(page, send, ui, snap) {
   await dialog.waitFor()
   assert.equal(await dialog.locator('select').last().inputValue(), 'private')
   assert.equal(await dialog.locator('[name=branch]').inputValue(), state.branch)
+  const track = dialog.locator('[name=track]')
+  assert.ok(await track.isChecked())
+  const tick = dialog.locator('.checkboxMark .codicon-check')
+  assert.ok(await tick.isVisible())
+  await track.press('Space')
+  assert.ok(await tick.isHidden())
+  await track.press('Space')
+  assert.ok(await tick.isVisible())
   await dialog.locator('[name=name]').fill('resources-demo')
   const token = await page.evaluate(
     () => window.calls.filter((m) => m.type === 'publishAccounts').at(-1).request,

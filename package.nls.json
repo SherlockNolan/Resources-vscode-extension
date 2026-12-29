@@ -102,6 +102,7 @@
   "explorerFiles.name": "Resources Locations",
   "explorerTasks.name": "Resources Transfers",
   "workspace.welcome": "Add local or SSH folders to this profile.\n[Add Folder](command:personalResources.addProject)\n[Switch Profile](command:personalResources.profiles)",
+  "manageProfiles.title": "Manage Profiles…",
   "profiles.title": "Switch Workspace Profile…",
   "newProfile.title": "New Workspace Profile…",
   "renameProfile.title": "Rename Workspace Profile…",

@@ -75,11 +75,55 @@ select {
 input::placeholder {
   color: var(--vscode-input-placeholderForeground);
 }
-input[type='checkbox'] {
-  width: 14px;
-  height: 14px;
-  accent-color: var(--accent);
+.checkboxControl,
+.checkboxMark {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  vertical-align: middle;
+}
+.checkboxControl {
+  position: relative;
+}
+.checkboxControl input[type='checkbox'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  opacity: 0;
   cursor: pointer;
+}
+.checkboxMark {
+  pointer-events: none;
+  background: var(--vscode-checkbox-background, var(--vscode-input-background, var(--surface)));
+  color: var(--vscode-checkbox-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-checkbox-border, var(--vscode-contrastBorder, var(--border)));
+  border-radius: 3px;
+}
+.checkboxMark .codicon {
+  font-size: 16px;
+  line-height: 1;
+}
+.checkboxControl input:not(:checked):not(:indeterminate) + .checkboxMark i {
+  visibility: hidden;
+}
+label:hover .checkboxControl input:enabled + .checkboxMark,
+.gpuCard:hover .checkboxMark {
+  border-color: var(--vscode-contrastActiveBorder, var(--vscode-checkbox-foreground, var(--muted)));
+}
+.checkboxControl input:focus-visible + .checkboxMark {
+  outline: 1px solid var(--vscode-focusBorder, var(--accent));
+  outline-offset: 2px;
+}
+.checkboxControl input:disabled {
+  cursor: default;
+}
+.checkboxControl input:disabled + .checkboxMark {
+  opacity: 0.5;
 }
 button.active,
 .tool.active:hover {
@@ -894,24 +938,6 @@ footer {
 .gpuCard.selectedGpu {
   background-color: color-mix(in srgb, var(--accent) 12%, transparent);
   box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, var(--accent));
-}
-.gpuCheck {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 15px;
-  height: 15px;
-  border: 1px solid var(--vscode-checkbox-border, var(--muted));
-  border-radius: 4px;
-  background-color: var(--vscode-checkbox-background, var(--surface));
-}
-.selectedGpu .gpuCheck {
-  border-color: transparent;
-  background-color: var(--vscode-button-background, var(--accent));
-  color: var(--vscode-button-foreground, #fff);
-}
-.gpuCheck .codicon {
-  font-size: 12px;
-  line-height: 1;
 }
 .gpuCard .gpuSelect {
   position: absolute;

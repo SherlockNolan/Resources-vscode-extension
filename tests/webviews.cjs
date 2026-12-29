@@ -17,6 +17,9 @@ const colors = {
   'quickInput-background': '#282828',
   'dropdown-background': '#292929',
   'input-background': '#303030',
+  'checkbox-background': '#313131',
+  'checkbox-foreground': '#ccc',
+  'checkbox-border': '#454545',
   'menu-background': '#252525',
   'list-activeSelectionBackground': '#04395e',
   focusBorder: '#007acc',
@@ -44,7 +47,7 @@ async function test() {
   })
   const errors = []
   try {
-    for (const kind of ['quickStart', 'files', 'monitor']) {
+    for (const kind of ['profiles', 'quickStart', 'files', 'monitor']) {
       const page = await browser.newPage({ viewport: { width: kind === 'files' ? 1040 : 1120, height: 690 } })
       page.on('pageerror', (error) => errors.push(error.message))
       await page.setContent(
@@ -73,7 +76,129 @@ async function test() {
         await page.evaluate(() => document.fonts.ready)
         await page.screenshot({ path: path.join(target, name + (english ? '-en' : '') + '.png') })
       }
-      if (kind === 'quickStart') {
+      if (kind === 'profiles') {
+        const loc = (host, path, name) => ({ host, path, name, key: host + path })
+        const roots = [
+          loc('GPU-01', '/home/maya/training', 'training'),
+          loc('GPU-02', '/data/benchmarks', 'benchmarks'),
+          loc('', 'D:/Projects/analysis', 'analysis'),
+        ]
+        const base = {
+          id: 'default',
+          name: label('Default', '默认'),
+          roots: [],
+          repositories: [],
+          order: 'manual',
+          field: 'name',
+          prefix: false,
+          grouped: false,
+          descending: false,
+        }
+        const training = {
+          ...base,
+          id: 'train',
+          name: 'Training',
+          roots,
+          repositories: [roots[0], loc('', 'D:/Projects/evaluation', 'evaluation')],
+        }
+        const state = {
+          type: 'profiles',
+          last: 'default',
+          opened: 'default',
+          profiles: [base, training, { ...base, name: 'Resources', id: 'dev' }],
+        }
+        const reset = async (overrides = {}) => {
+          await send({ ...state, ...overrides })
+          await page.locator('main[aria-busy=false]').waitFor()
+        }
+        const latest = () => page.evaluate(() => window.calls.at(-1))
+        await reset()
+        await page.getByRole('button', { name: 'Training' }).click()
+        await page.locator('h1').getByText('Training').waitFor()
+        assert.equal((await latest()).type, 'ready')
+        await snap('profiles')
+        const discover = page.getByRole('checkbox').last()
+        const mark = page.locator('.pm .checkboxMark').last()
+        assert.ok(await discover.isChecked())
+        assert.equal(await page.locator('.pm .checkboxMark .codicon-check:visible').count(), 1)
+        const appearance = () => mark.evaluate((el) => {
+          const s = getComputedStyle(el)
+          return [el.offsetWidth, el.offsetHeight, s.backgroundColor, s.color, s.borderTopColor]
+        })
+        assert.deepEqual(await appearance(), [18, 18, 'rgb(49, 49, 49)', 'rgb(204, 204, 204)', 'rgb(69, 69, 69)'])
+        for (const [bg, fg, edge] of [['white', '#333', '#bbb'], ['black', 'white', 'yellow']]) {
+          const theme = await page.addStyleTag({
+            content: `.pm{--vscode-checkbox-background:${bg};--vscode-checkbox-foreground:${fg};--vscode-checkbox-border:${edge}}`,
+          })
+          assert.deepEqual((await appearance()).slice(2), bg === 'white'
+            ? ['rgb(255, 255, 255)', 'rgb(51, 51, 51)', 'rgb(187, 187, 187)']
+            : ['rgb(0, 0, 0)', 'rgb(255, 255, 255)', 'rgb(255, 255, 0)'])
+          await theme.evaluate((el) => el.remove())
+        }
+        await discover.press('Space')
+        assert.deepEqual(await latest(), { type: 'preference', id: 'train', field: 'discover', value: false })
+        assert.equal(await mark.evaluate((el) => getComputedStyle(el).outlineStyle), 'solid')
+        await reset({ profiles: [{ ...training, discover: false }] })
+        assert.ok(await mark.locator('i').isHidden())
+        await page.locator('.pm label.row').last().click()
+        assert.deepEqual(await latest(), { type: 'preference', id: 'train', field: 'discover', value: true })
+        await reset()
+        const rows = page.locator('section').first().locator('li')
+        await rows.first().press('Alt+ArrowDown')
+        assert.deepEqual(await latest(), {
+          type: 'move',
+          section: 'roots',
+          id: 'train',
+          key: roots[0].key,
+          target: roots[1].key,
+        })
+        await reset()
+        await rows.last().dragTo(rows.first())
+        assert.equal((await latest()).key, roots[2].key)
+        await reset()
+        await page.locator('section').nth(1).locator('li button').first().click()
+        assert.deepEqual(await latest(), {
+          type: 'remove',
+          id: 'train',
+          section: 'repositories',
+          key: roots[0].key,
+        })
+        await reset()
+        await page.locator('select').first().selectOption('frequent')
+        assert.deepEqual(await latest(), {
+          type: 'preference',
+          id: 'train',
+          field: 'order',
+          value: 'frequent',
+        })
+        await reset()
+        await page.locator('.pmHeading .codicon-copy').click()
+        assert.deepEqual(await latest(), { type: 'copy', id: 'train' })
+        await reset()
+        await page.locator('.pmHeading .primary').click()
+        assert.deepEqual(await latest(), { type: 'select', id: 'train' })
+        await reset({ opened: 'train' })
+        await page.locator('.pmActive').waitFor()
+        for (const width of [690, 510, 320]) {
+          await page.setViewportSize({ width, height: 680 })
+          assert.ok(
+            await page.evaluate(() =>
+              ['body', '.pmBody', '.pmContent'].every((s) => {
+                const n = document.querySelector(s)
+                return n.scrollWidth <= n.clientWidth
+              }),
+            ),
+            String(width),
+          )
+        }
+        await snap('profiles-narrow')
+        await reset({ profiles: [base] })
+        await page
+          .locator('.pmHeading .codicon-trash')
+          .locator('..')
+          .isDisabled()
+          .then((x) => assert.ok(x))
+      } else if (kind === 'quickStart') {
         const button = (name) => page.getByRole('button', { name, exact: true })
         const next = button(label('Next', '下一步'))
         const active = page.locator('.qsPage:not([inert])')
@@ -849,12 +974,13 @@ async function test() {
         })
         const gpuPick = (idx) =>
           page.getByRole('button', { name: label('Select GPU ', '选择 GPU ') + idx, exact: true })
-        assert.equal(await page.locator('.gpuCheck, .gpuSelect').count(), 0)
+        assert.equal(await page.locator('.gpuCard .checkboxMark, .gpuSelect').count(), 0)
         await openPicker.click()
-        assert.equal(await page.locator('.gpuCheck, .gpuSelect').count(), 16)
+        assert.equal(await page.locator('.gpuCard .checkboxMark, .gpuSelect').count(), 16)
         assert.ok(await copy.isDisabled())
         await page.getByRole('article', { name: 'GPU 0', exact: true }).click()
         assert.equal(await gpuPick(0).getAttribute('aria-pressed'), 'true')
+        assert.equal(await page.locator('.gpuCard .checkboxMark .codicon-check').count(), 1)
         await gpuPick(6).press('Space')
         gpus[6].availability = 'unknown'
         await frame()
@@ -878,7 +1004,7 @@ async function test() {
         assert.deepEqual(secondRequest.ids, [0, 6])
         await send({ type: 'cudaCopyResult', request: secondRequest.request, ok: true })
         await openPicker.waitFor()
-        assert.equal(await page.locator('.gpuCheck, .gpuSelect').count(), 0)
+        assert.equal(await page.locator('.gpuCard .checkboxMark, .gpuSelect').count(), 0)
 
         await openPicker.click()
         assert.ok(await copy.isDisabled())
@@ -1001,7 +1127,7 @@ async function test() {
     assert.deepEqual(errors, [])
     console.log(
       (english ? 'English' : 'Simplified Chinese') +
-        ' Quick Start/Files/Monitor navigation and actions passed',
+        ' Profiles/Quick Start/Files/Monitor navigation and actions passed',
     )
   } finally {
     await browser.close()

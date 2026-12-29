@@ -102,6 +102,7 @@
   "explorerFiles.name": "Resources 位置",
   "explorerTasks.name": "Resources 传输",
   "workspace.welcome": "添加本机或 SSH 目录到当前工作区组合。\n[添加文件夹](command:personalResources.addProject)\n[切换组合](command:personalResources.profiles)",
+  "manageProfiles.title": "管理工作区组合…",
   "profiles.title": "切换工作区组合…",
   "newProfile.title": "新建工作区组合…",
   "renameProfile.title": "重命名工作区组合…",

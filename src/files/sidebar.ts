@@ -2,7 +2,14 @@ import * as v from 'vscode'
 import { tr } from '../i18n'
 import { Connections, safely } from '../core/connections'
 import { Tree, TaskTree, type Item } from './tree'
-import { closestRoot, locationId, type FileOrder, type ProjectOrder, type Profiles } from './profiles'
+import {
+  closestRoot,
+  type Profile,
+  locationId,
+  type FileOrder,
+  type ProjectOrder,
+  type Profiles,
+} from './profiles'
 import { RemoteFiles } from './provider'
 import { basename, parent, Storage } from './storage'
 import { pickWorkspaceFolders } from './folderPicker'
@@ -186,6 +193,10 @@ export class FilesSidebar {
     for (const { workspace } of this.layouts)
       workspace.description = this.profiles.opened ? this.profiles.title() : undefined
   }
+  profileChanged() {
+    this.selected = undefined
+    this.changed()
+  }
   private changed() {
     this.titles()
     this.tree.refresh()
@@ -296,7 +307,10 @@ export class FilesSidebar {
     return this.add(folders)
   }
   private async pickProject() {
-    if (this.pickingProject) return
+    await this.add(await this.pickFolders(tr('Add Folder to {0}', this.profiles.title())))
+  }
+  async pickFolders(title: string, extra: Location[] = []): Promise<Location[]> {
+    if (this.pickingProject) return []
     const active = this.active()
     const here = active && (active.file ? parent(active.loc) : active.loc)
     const shortcuts = [
@@ -305,21 +319,21 @@ export class FilesSidebar {
         const l = this.resource(w.uri)?.loc
         return l ? [l] : []
       }),
+      ...extra,
       ...this.tree.pins,
       ...this.profiles.recent,
       ...this.tree.projectRoots(),
     ]
     this.pickingProject = true
     try {
-      const folders = await pickWorkspaceFolders(
+      return await pickWorkspaceFolders(
         this.sessions,
         this.storage,
-        tr('Add Folder to {0}', this.profiles.title()),
+        title,
         shortcuts,
         config().get<boolean>('useSystemFolderPicker', false),
         here,
       )
-      await this.add(folders)
     } finally {
       this.pickingProject = false
     }
@@ -329,15 +343,20 @@ export class FilesSidebar {
     const choices = this.profiles.all.map((p) => ({
       label: (p.id === active?.id ? '$(check) ' : '$(folder-library) ') + this.profiles.title(p),
       description:
-        tr('{0} folders', p.roots.length) + ' · ' +
+        tr('{0} folders', p.roots.length) +
+        ' · ' +
         tr('{0} saved repositories', this.profiles.repositories(p.id).length),
       id: p.id,
     }))
     const last = this.profiles.active.id
     if (!active) choices.sort((a, b) => Number(b.id === last) - Number(a.id === last))
-    choices.push({ label: '$(add) ' + tr('New Workspace Profile…'), description: '', id: '' })
+    choices.push(
+      { label: '$(add) ' + tr('New Workspace Profile…'), description: '', id: '' },
+      { label: '$(settings-gear) ' + tr('Manage Profiles…'), description: '', id: 'manage' },
+    )
     const choice = await v.window.showQuickPick(choices, { title: tr('Switch Resources Workspace') })
     if (!choice) return
+    if (choice.id === 'manage') return v.commands.executeCommand(id + 'manageProfiles')
     if (!choice.id) return this.editName(false)
     await this.profiles.select(choice.id)
     this.selected = undefined
@@ -345,9 +364,25 @@ export class FilesSidebar {
   }
   private async editName(rename: boolean) {
     const active = this.profiles.active
+    const name = await this.profileName(rename ? 'rename' : 'new', active)
+    if (!name) return
+    if (rename) await this.profiles.update({ name }, active.id)
+    else await this.profiles.create(name)
+    this.profileChanged()
+  }
+  async profileName(mode: 'rename' | 'new' | 'copy', active: Profile) {
+    const rename = mode === 'rename'
     const name = await v.window.showInputBox({
-      title: rename ? tr('Rename Workspace Profile') : tr('New Workspace Profile…'),
-      value: rename ? this.profiles.title(active) : '',
+      title: rename
+        ? tr('Rename Workspace Profile')
+        : mode === 'copy'
+          ? tr('Duplicate Profile')
+          : tr('New Workspace Profile…'),
+      value: rename
+        ? this.profiles.title(active)
+        : mode === 'copy'
+          ? tr('{0} Copy', this.profiles.title(active))
+          : '',
       validateInput: (s) =>
         !s.trim()
           ? tr('Enter a name')
@@ -359,25 +394,21 @@ export class FilesSidebar {
             ? tr('This name is already in use')
             : undefined,
     })
-    if (!name?.trim()) return
-    if (rename) await this.profiles.update({ name: name.trim() })
-    else await this.profiles.create(name.trim())
-    this.selected = undefined
-    this.changed()
+    return name?.trim()
   }
-  private async deleteProfile() {
+  async deleteProfile(profile = this.profiles.active) {
     if (this.profiles.all.length <= 1)
       return v.window.showInformationMessage(tr('Keep at least one workspace profile.'))
     const remove = tr('Delete Profile')
     if (
       (await v.window.showWarningMessage(
-        tr('Delete workspace profile “{0}”?', this.profiles.title()),
+        tr('Delete workspace profile “{0}”?', this.profiles.title(profile)),
         { modal: true, detail: tr('Folders and files on disk will be kept.') },
         remove,
       )) !== remove
     )
       return
-    await this.profiles.remove()
+    await this.profiles.remove(profile.id)
     this.selected = undefined
     this.changed()
   }

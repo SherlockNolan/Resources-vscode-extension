@@ -4,6 +4,9 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { buildSync } = require('esbuild')
 const file = path.resolve('.test-output/profiles.cjs')
+fs.mkdirSync(path.dirname(file), { recursive: true })
+for (const fixture of ['ssh/dispatcher.sh', 'collectors/process-snapshot.sh'])
+  fs.copyFileSync('src/monitor/' + fixture, path.join(path.dirname(file), path.basename(fixture)))
 buildSync({ entryPoints: ['src/files/profiles.ts'], bundle: true, platform: 'node', outfile: file })
 const { Profiles, closestRoot, orderEntries } = require(file)
 class State extends Map {
@@ -73,6 +76,33 @@ test('saved profile folders and Git repositories stay dormant until selected in 
   assert.deepEqual(next.repositories(second), [])
   assert.deepEqual(opened, [first, second, first])
 })
+test('manage inactive profiles without activating them or changing the source', async () => {
+  const p = new Profiles(new State(), new State())
+  await p.add([a, b])
+  await p.trackRepository(a, true)
+  const active = p.opened.id
+  let scans = 0
+  p.onOpen = () => scans++
+  const copy = await p.create('Copy', p.active, false)
+  await p.add([z], copy)
+  await p.forget([b], copy)
+  await p.saveRepositories(copy, [a, b, b])
+  await p.update({ name: 'Edited', discover: false }, copy)
+  const other = p.all.find((t) => t.id === copy)
+  await p.move(z, a, other)
+  assert.deepEqual(p.all.find((t) => t.id === copy).roots, [z, a])
+  assert.deepEqual(p.repositories(copy), [a, b])
+  assert.deepEqual(p.repositories(active), [a])
+  assert.deepEqual(p.opened.roots, [a, b])
+  await p.remove(copy)
+  assert.equal(p.opened.id, active)
+  assert.equal(scans, 0)
+  assert.deepEqual(p.repositories(copy), [])
+  await p.update({ discover: false })
+  assert.equal(scans, 1)
+  assert.equal(p.opened.discover, false)
+})
+
 test('matched project uses deepest directory, respects host and path boundaries, retains per-host history', async () => {
   const p = new Profiles(new State(), new State())
   const root = remote('A', '/code')

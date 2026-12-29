@@ -8,7 +8,7 @@ import {
   type PushDestination,
 } from '../../src/git/pushModel'
 import { tr } from '../../src/i18n'
-import { icon, send, useMessages } from '../common'
+import { Checkbox, icon, send, useMessages } from '../common'
 import { Menu, MenuItem, type MenuTarget } from '../menu'
 import { request } from './diff'
 import { useBackdropDismiss } from './dialog'
@@ -178,7 +178,7 @@ function PublishDialog({
           </label>
         </div>
         <label className="row">
-          <input type="checkbox" name="track" defaultChecked={draft?.track ?? true} />
+          <Checkbox name="track" defaultChecked={draft?.track ?? true} />
           {tr('Set as upstream')}
         </label>
         {changed && <div role="alert">{tr('Branch or commit changed. Select the operation again.')}</div>}

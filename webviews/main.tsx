@@ -2,6 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import '@vscode/codicons/dist/codicon.css'
 import './style.css'
+import { ProfileManager } from './profiles'
 import { Browser } from './browser'
 import { Monitor } from './monitor'
 import { TunnelsPage } from './tunnels'
@@ -22,7 +23,9 @@ for (const type of ['scroll', 'scrollend']) {
   )
 }
 createRoot(document.getElementById('root')!).render(
-  kind === 'quickStart' ? (
+  kind === 'profiles' ? (
+    <ProfileManager />
+  ) : kind === 'quickStart' ? (
     <QuickStart />
   ) : kind === 'git' ? (
     <Workbench />
