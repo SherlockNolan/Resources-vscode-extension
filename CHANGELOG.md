@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Files 与 Git 的本机标签只显示名称。远程标签带 SSH 角标，默认仅在不同主机有同名标签时显示 [服务器名]。可通过 `personalResources.tabs.remoteLabel` 调整。
 - Git 提交列表为分支和标签保留最多半列空间，优先显示 HEAD 和当前分支。长标签放不下时继续尝试短标签，悬停 +N 查看折叠项。
 
 ## 0.22.0

@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { Connections, safely, report } from '../core/connections'
 import { sshExe, message } from '../core/ssh'
 import { Storage, paths, basename, child } from '../files/storage'
+import type { TabLabels } from '../core/tabLabels'
 import type { Profiles } from '../files/profiles'
 import { uri, RemoteFiles } from '../files/provider'
 import type { Operations } from '../operations'
@@ -108,6 +109,7 @@ export class Git {
     private render: Render,
     private filesChanged: () => void,
     private profiles: Profiles,
+    private tabLabels: TabLabels,
   ) {
     const sub = ctx.subscriptions
     this.runner = new Runner(
@@ -974,7 +976,7 @@ export class Git {
     }
     const p = v.window.createWebviewPanel(
       'personalResources.git',
-      basename(loc) + ' · ' + (loc.host || tr('Local')),
+      basename(r?.loc || loc),
       v.ViewColumn.Active,
       { enableScripts: true, retainContextWhenHidden: true },
     )
@@ -1026,6 +1028,7 @@ export class Git {
     tab.scan?.abort()
     tab.repo = undefined
     tab.loc = r.loc
+    this.tabLabels.update(tab.p, r.loc)
     await tab.p.webview.postMessage({ type: 'repositoryChanged', loc: r.loc })
   }
   private async attach(tab: Tab) {
@@ -1038,7 +1041,7 @@ export class Git {
     tab.waitingForProfile = false
     tab.repo = r
     tab.loc = r.loc
-    tab.p.title = basename(r.loc) + ' · ' + (r.loc.host || tr('Local'))
+    this.tabLabels.update(tab.p, r.loc)
     r.state.draft = this.scm.input(r)?.value ?? r.state.draft
     await web.postMessage(detailsPosition())
     await web.postMessage({
@@ -1051,7 +1054,7 @@ export class Git {
     const tab: Tab = { p, loc, waitingForProfile: restored && !v.workspace.getWorkspaceFolder(uri(loc)) }
     const pushes = new Map<number, AbortController>()
     this.tabs.add(tab)
-    p.iconPath = v.Uri.joinPath(this.ctx.extensionUri, 'resources', 'git.svg')
+    this.tabLabels.bind(p, 'git', loc)
     p.onDidDispose(() => {
       tab.scan?.abort()
       this.tabs.delete(tab)
