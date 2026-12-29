@@ -8,6 +8,8 @@ The **Resources Workspace** tree in Explorer keeps project folders from differen
 
 In this example, selecting `train.py` in Explorer opens it on `lab-gpu`. To browse both machines side by side, right-click `training` and `results` in turn and choose **Open in Resources Files**. Drag one tab to a second editor group. Each tab has its own path and navigation history.
 
+Files and Git tabs share the **Tabs › Remote Label** setting (`personalResources.tabs.remoteLabel`). Local tabs show the name alone. Remote tabs carry an SSH badge. With the default `smart` mode, opening `training` on two servers shows `training [lab-gpu]` and `training [lab-cpu]`. Closing one removes the suffix from the other. A local tab with the same name also triggers the remote suffix. Choose `always` to keep server names visible or `iconOnly` to hide them. Hover over the location selector in Files or the repository button in Git to see the host and full path.
+
 Right-click a folder in either Resources tree to create files, launch a shell with **Open in Integrated Terminal**, or search with **Find in Folder...**. Folders inside the VS Code workspace open in Search. Other folders open in a Files tab with content search selected. On Windows, **Reveal in File Explorer** opens the local folder's location.
 
 **Copy Relative Path** uses the project root you expanded. Selecting the root itself copies `.`. For multiple items, each path goes on its own line. **Remove from Resources Workspace** removes the shortcut and leaves the folder on disk.

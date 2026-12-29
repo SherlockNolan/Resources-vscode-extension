@@ -1988,6 +1988,18 @@
           "scope": "application",
           "description": "%remote.autoMonitor.description%"
         },
+        "personalResources.tabs.remoteLabel": {
+          "type": "string",
+          "scope": "window",
+          "enum": ["smart", "always", "iconOnly"],
+          "default": "smart",
+          "description": "%tabs.remoteLabel.description%",
+          "enumDescriptions": [
+            "%tabs.remoteLabel.smart%",
+            "%tabs.remoteLabel.always%",
+            "%tabs.remoteLabel.iconOnly%"
+          ]
+        },
         "personalResources.files.integrateInExplorer": {
           "type": "boolean",
           "default": true,

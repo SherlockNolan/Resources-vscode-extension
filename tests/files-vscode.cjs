@@ -97,6 +97,38 @@ exports.run = async () => {
     await v.window.tabGroups.close(managers()[0])
     await report('One profile manager tab, no profile activation or SSH')
 
+    // Exercise the shared registry with offline hosts. No SSH config or network is needed.
+    const labels = v.workspace.getConfiguration('personalResources.tabs')
+    assert.equal(labels.get('remoteLabel'), 'smart')
+    await command('explore', { kind: 'host', host: 'gpu-a' })
+    const remoteFiles = [...api.tabs][0].panel
+    assert.equal(remoteFiles.title, '/')
+    assert.ok(remoteFiles.iconPath.light.path.endsWith('files-ssh-light.svg'))
+    await api.git.open({ host: 'gpu-b', path: '/' })
+    const remoteGit = [...api.git.tabs][0].p
+    assert.equal(remoteFiles.title, '/ [gpu-a]')
+    assert.equal(remoteGit.title, '/ [gpu-b]')
+    assert.ok(remoteGit.iconPath.dark.path.endsWith('git-ssh-dark.svg'))
+    await labels.update('remoteLabel', 'iconOnly', v.ConfigurationTarget.Global)
+    await waitFor(() => remoteFiles.title === '/' && remoteGit.title === '/', 'icon only')
+    remoteGit.dispose()
+    await labels.update('remoteLabel', 'always', v.ConfigurationTarget.Global)
+    await waitFor(() => remoteFiles.title === '/ [gpu-a]', 'always show server')
+    await labels.update('remoteLabel', undefined, v.ConfigurationTarget.Global)
+    await waitFor(() => remoteFiles.title === '/', 'restore smart')
+    remoteFiles.dispose()
+    await api.git.open({ host: 'gpu-a', path: '/srv/' + path.basename(root) })
+    const gitPanel = [...api.git.tabs][0].p
+    await command('explore', v.Uri.file(root))
+    const localPanel = [...api.tabs][0].panel
+    assert.equal(localPanel.title, path.basename(root))
+    assert.equal(gitPanel.title, path.basename(root) + ' [gpu-a]')
+    localPanel.dispose()
+    assert.equal(gitPanel.title, path.basename(root))
+    gitPanel.dispose()
+    assert.equal(sessions.all.size, 0)
+    await report('Smart Files and Git tab labels, icon variants, live settings and collision cleanup')
+
     const conf = v.workspace.getConfiguration('personalResources.files')
     assert.equal(tree.integrated, true)
     await command('explorerWorkspace.focus')
@@ -208,6 +240,7 @@ exports.run = async () => {
     await command('explore', { kind: 'folder', loc: loc(leaf) })
     await waitFor(() => profiles.recent[0]?.path === leaf, 'first successful listing recorded')
     const browser = [...api.tabs][0]
+    assert.equal(browser.panel.title, path.basename(leaf))
     const selectedFolder = () => browser.navigation.rows().find((r) => r.selected)?.loc.path
     await waitFor(() => selectedFolder() === leaf, 'file browser tree reveal')
     await sleep(320)

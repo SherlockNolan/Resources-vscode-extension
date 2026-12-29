@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Files 与 Git 的本机标签只显示名称。远程标签带 SSH 角标，默认仅在不同主机有同名标签时显示 [服务器名]。可通过 `personalResources.tabs.remoteLabel` 调整。
 - 区分系统文件资源管理器、Resources 文件标签页和侧栏定位，统一 Git 与工作区组合入口的名称，并同步中英文界面文案和使用文档。
 
 ## 0.23.0

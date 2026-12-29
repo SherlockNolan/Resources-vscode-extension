@@ -390,6 +390,7 @@ export function Browser() {
   const hostMenu = (
     <select
       className="host"
+      title={folder && [folder.host || tr('Local'), folder.path].join(' · ')}
       aria-label={tr('Location')}
       value={'host:' + (folder?.host || '')}
       onChange={(e) => {

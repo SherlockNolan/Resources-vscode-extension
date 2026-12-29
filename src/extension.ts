@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { chooseEnvironment } from './core/environments'
+import { TabLabels } from './core/tabLabels'
 import { Connections, report, safely, settings } from './core/connections'
 import { configPath, message, Session } from './core/ssh'
 import { detectWorkspace } from './remote/client'
@@ -154,7 +155,8 @@ export async function activate(ctx: v.ExtensionContext) {
   const tunnelPanel = new TunnelPanel(ctx, sessions, render, () => {
     for (const board of boards) send(board)
   })
-  const git = new Git(ctx, sessions, storage, provider, ops, render, refresh, tree.profiles)
+  const tabLabels = new TabLabels(ctx)
+  const git = new Git(ctx, sessions, storage, provider, ops, render, refresh, tree.profiles, tabLabels)
   const clipboard = new FileClipboard(storage, ctx.globalStorageUri.fsPath, report)
   ctx.subscriptions.push(clipboard)
   const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh, clipboard)
@@ -297,7 +299,7 @@ export async function activate(ctx: v.ExtensionContext) {
         tab.navigation.dispose()
         tab.roots = undefined
         tab.folder = loc
-        tab.panel.title = basename(loc) + ' · ' + loc.host
+        tabLabels.update(tab.panel, loc)
         void web.postMessage({ type: 'offline', host: loc.host, hosts: sessions.list(), folder: loc })
         return
       }
@@ -318,7 +320,7 @@ export async function activate(ctx: v.ExtensionContext) {
       tab.folder = loc
       tab.roots = roots
       tab.search = query
-      tab.panel.title = basename(loc) + ' · ' + (loc.host || tr('Local'))
+      tabLabels.update(tab.panel, loc)
       const page: FilePage = {
         folder: loc,
         items: results ?? [],
@@ -364,7 +366,7 @@ export async function activate(ctx: v.ExtensionContext) {
     )
     const tab: Tab = { panel, folder, serial: 0, ready: false, address, firstVisit: !restored, navigation }
     tabs.add(tab)
-    panel.iconPath = v.Uri.joinPath(ctx.extensionUri, 'resources', 'files.svg')
+    tabLabels.bind(panel, 'files', folder)
     panel.onDidDispose(() => {
       tab.abort?.abort()
       address.clear()

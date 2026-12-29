@@ -85,7 +85,7 @@ exports.run = async function () {
     await cmd('explore', offlineHost)
     const hostTab = [...api.tabs].find((tab) => tab.folder.host === offlineHost.host)
     assert.ok(hostTab)
-    await until(() => hostTab.ready && hostTab.panel.title.endsWith(offlineHost.host), 'offline host browser')
+    await until(() => hostTab.ready && hostTab.panel.title === '/', 'offline host browser')
     assert.equal(hostTab.folder.path, '/')
     assert.equal(api.sessions.all.size, 0)
     hostTab.panel.dispose()
