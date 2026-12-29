@@ -505,6 +505,14 @@ async function checkMenus(page, ui, snap) {
   assert.ok(await menu.getByText(ui('Copy Commit ID', '复制提交 ID')).isVisible())
   await page.locator('.gsearch input').click()
   await menu.waitFor({ state: 'hidden' })
+  for (const ref of ['feature/amp', 'origin/main']) {
+    await page.locator('.gnav [data-ref="' + ref + '"]').click({ button: 'right' })
+    await menu.getByRole('menuitem', { name: ui('Copy Branch Name', '复制分支名称'), exact: true }).click()
+    assert.deepEqual(await page.evaluate(() => window.calls.filter((m) => m.type === 'copyRefName').at(-1)), {
+      type: 'copyRefName',
+      text: ref,
+    })
+  }
   await style.evaluate((el) => el.remove())
 }
 async function checkToolbarMotion(page, ui, send) {
@@ -1238,6 +1246,14 @@ async function checkWorktrees(page, ui, send, snap) {
   )
   await page.keyboard.press('Escape')
   await page.getByRole('menu').waitFor({ state: 'detached' })
+  for (const [label, text] of [
+    [ui('Copy Worktree Name', '复制工作树名称'), 'loader'],
+    [ui('Copy Branch Name', '复制分支名称'), other.note],
+  ]) {
+    await linked.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: label, exact: true }).click()
+    assert.deepEqual(await latest('copyRefName'), { type: 'copyRefName', text })
+  }
   const ready = page.locator('[data-ref="/home/lab/ready"]')
   await ready.scrollIntoViewIfNeeded()
   await ready.click({ button: 'right' })

@@ -28,6 +28,7 @@ import { GitNavigation } from './navigation'
 import {
   historyRows,
   branchTitle,
+  isBranch,
   isFilterRef,
   filterLabel,
   historyFocus,
@@ -112,6 +113,9 @@ function GitActions({
   const tree = type === 'worktree' && overview?.trees.find((t) => t.name === ref && t.oid === hash)
   const base = overview?.base || ''
   const removable = tree && !tree.current && !tree.primary && !tree.locked && tree.dirty === 0
+  const worktreeName = type === 'worktree' ? filterLabel(item) : ''
+  const detached = 'detached' in item ? item.detached : item.note === 'detached'
+  const branchName = isBranch(item) ? ref : worktreeName && !detached ? item.note : undefined
   return (
     <>
       {hash && <MenuItem label={tr('Set Comparison Base')} run={() => compare(hash)} />}
@@ -130,7 +134,13 @@ function GitActions({
           <MenuItem label={tr('Remove This Worktree')} run={() => act('removeTree', { ref, hash })} />
         )
       )}
-      {hash && <hr />}
+      {commands.length > 0 && (worktreeName || branchName || hash) && <hr />}
+      {worktreeName && (
+        <MenuItem label={tr('Copy Worktree Name')} run={() => send('copyRefName', { text: worktreeName })} />
+      )}
+      {branchName && (
+        <MenuItem label={tr('Copy Branch Name')} run={() => send('copyRefName', { text: branchName })} />
+      )}
       {hash && <MenuItem label={tr('Copy Commit ID')} run={() => send('copyHash', { hash })} />}
     </>
   )

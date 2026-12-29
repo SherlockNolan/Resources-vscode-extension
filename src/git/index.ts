@@ -1186,6 +1186,7 @@ export class Git {
           }
         case 'copyHash':
           return v.env.clipboard.writeText(oid(m.hash))
+        case 'copyRefName':
         case 'copyDiffSelection':
           if (typeof m.text === 'string') return v.env.clipboard.writeText(m.text)
           return

@@ -804,6 +804,8 @@
   "Working Tree Changes": "工作区更改",
   "All Commits": "全部提交",
   "Copy Commit ID": "复制提交 ID",
+  "Copy Worktree Name": "复制工作树名称",
+  "Copy Branch Name": "复制分支名称",
   "Drag to resize · Double-click to reset": "拖动调整大小 · 双击恢复布局",
   "Resize panes": "调整分栏大小",
   "Close": "关闭",
