@@ -1221,6 +1221,17 @@ async function checkWorktrees(page, ui, send, snap) {
   await linked.click({ button: 'right' })
   await page.getByRole('menuitem', { name: ui('Open Worktree', '打开工作树') }).waitFor()
   await page.getByRole('menuitem', { name: ui('Merge into Current Branch', '合并到当前分支') }).waitFor()
+  const clipped = await page.locator('.resourcesMenu > button > span').evaluateAll((labels) => {
+    if (!labels.length) throw Error('Worktree menu is missing')
+    return labels.filter((label) => {
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const text = range.getBoundingClientRect()
+      const box = label.getBoundingClientRect()
+      return text.top < box.top || text.bottom > box.bottom
+    }).map((label) => label.textContent)
+  })
+  assert.deepEqual(clipped, [], 'Worktree menu must leave room for ascenders and descenders')
   assert.equal(
     await page.getByRole('menuitem', { name: ui('Clean Up Merged Worktree', '清理已合并的工作树') }).count(),
     0,
