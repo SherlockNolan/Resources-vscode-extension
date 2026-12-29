@@ -62,6 +62,7 @@ export async function pickWorkspaceFolders(
   let target: Location | undefined
   let text = ''
   let request = 0
+  let loading = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let pendingKey: 'tab' | 'enter' | 'next' | 'previous' | undefined
   let pendingHost: string | undefined
@@ -154,11 +155,18 @@ export async function pickWorkspaceFolders(
     a.host === b.host &&
     (a.folder && b.folder ? locationId(a.folder) === locationId(b.folder) : a.label === b.label)
 
+  function syncHeader() {
+    const caption = title + ' · ' + (base.host || tr('Local'))
+    if (picker.title !== caption) picker.title = caption
+    if (picker.canSelectMany !== browsing()) picker.canSelectMany = browsing()
+    const buttons = browsing() ? [hidden ? hideHidden : showHidden, locations] : [locations]
+    if (picker.buttons?.length !== buttons.length || buttons.some((b, i) => picker.buttons[i] !== b))
+      picker.buttons = buttons
+  }
+
   function render(keepFocus = false) {
+    syncHeader()
     const old = keepFocus ? focused : undefined
-    picker.title = title + ' · ' + (base.host || tr('Local'))
-    picker.canSelectMany = browsing()
-    picker.buttons = browsing() ? [hidden ? hideHidden : showHidden, locations] : [locations]
     const finish: Choice = { label: '$(check) ' + tr('Add Selected ({0})', selected.size), action: 'finish' }
     const exit: Choice = { label: tr('Back to Locations'), action: 'locations' }
     const rows: Choice[] =
@@ -205,8 +213,8 @@ export async function pickWorkspaceFolders(
   }
   function showLocations() {
     pendingHost = undefined
-    setValue('')
-    render()
+    if (text) setValue('')
+    else render()
   }
   function enterFolder(loc: Location) {
     base = canonical(loc)
@@ -215,7 +223,7 @@ export async function pickWorkspaceFolders(
   }
   function move(direction: 1 | -1) {
     if (acting) return
-    if (picker.busy) {
+    if (loading) {
       pendingKey = direction === 1 ? 'next' : 'previous'
       return
     }
@@ -228,7 +236,7 @@ export async function pickWorkspaceFolders(
   }
   function tab() {
     if (acting) return
-    if (picker.busy) {
+    if (loading) {
       pendingKey = 'tab'
       return
     }
@@ -238,17 +246,17 @@ export async function pickWorkspaceFolders(
     else if (target) void navigate(target)
   }
 
-  function update(value: string) {
+  async function update(value: string) {
+    const wasBrowsing = browsing()
     text = value
     pendingHost = undefined
     pendingKey = undefined
-    candidates = []
     target = undefined
     const id = ++request
-    clearTimeout(timer)
     if (!browsing()) {
       address.clear()
-      picker.busy = false
+      candidates = []
+      stopLoading()
       render()
       return
     }
@@ -262,34 +270,51 @@ export async function pickWorkspaceFolders(
     try {
       target = address.resolve(folder, value)
     } catch {
-      picker.busy = false
+      candidates = []
+      stopLoading()
       render()
       return
     }
     const typed = target
-    picker.busy = true
-    render()
-    timer = setTimeout(async () => {
-      const result = await address.suggest(folder, value, hidden, true).catch(() => undefined)
-      if (closed || id !== request) return
-      candidates = (result?.choices ?? []).map(({ path }) => row({ host: typed.host, path }))
-      if (result && !result.prefix)
-        candidates.unshift({ label: '..', action: 'parent', alwaysShow: true })
-      picker.busy = false
+    // Keep keyboard navigation queued even when a fast lookup never shows the spinner.
+    if (!loading) {
+      loading = true
+      timer = setTimeout(() => {
+        if (!closed && loading) picker.busy = true
+      }, 300)
+    }
+    if (!wasBrowsing) render()
+    const result = await address.suggest(folder, value, hidden, true).catch(() => undefined)
+    if (closed || id !== request) return
+    stopLoading()
+    const next = (result?.choices ?? []).map(({ path }) => row({ host: typed.host, path }))
+    if (result && !result.prefix) next.unshift({ label: '..', action: 'parent', alwaysShow: true })
+    // Replacing identical items clears Quick Pick's checked rows and selection badge.
+    if (next.length !== candidates.length || next.some((item, i) => !sameRow(item, candidates[i]))) {
+      candidates = next
       render()
-      const key = pendingKey
-      pendingKey = undefined
-      if (key === 'tab') tab()
-      else if (key === 'enter') enter()
-      else if (key) move(key === 'next' ? 1 : -1)
-    }, 75)
+    } else {
+      syncHeader()
+      if (focused) setFocus(undefined)
+    }
+    const key = pendingKey
+    pendingKey = undefined
+    if (key === 'tab') tab()
+    else if (key === 'enter') enter()
+    else if (key) move(key === 'next' ? 1 : -1)
+  }
+
+  function stopLoading() {
+    loading = false
+    clearTimeout(timer)
+    if (picker.busy) picker.busy = false
   }
 
   function add(loc: Location) {
     selected.set(locationId(loc), canonical(loc))
   }
   function toggle() {
-    if (focused?.action !== 'folder' || !focused.folder || !browsing()) return
+    if (loading || focused?.action !== 'folder' || !focused.folder || !browsing()) return
     const id = locationId(focused.folder)
     if (selected.has(id)) selected.delete(id)
     else add(focused.folder)
@@ -399,7 +424,7 @@ export async function pickWorkspaceFolders(
     }
   }
   function enter() {
-    if (picker.busy) {
+    if (loading) {
       pendingKey = 'enter'
       return
     }
