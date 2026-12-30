@@ -40,7 +40,7 @@ Select an SSH alias in Resources Locations. Windows OpenSSH needs non-interactiv
 
 ## Work in an existing Remote-SSH window
 
-Open a folder with VS Code Remote-SSH, WSL or Dev Containers. The current host appears in Resources with a **VS Code** label. The folder is available in Files immediately. Other SSH hosts stay disconnected until you choose them.
+Open a folder with VS Code Remote-SSH, WSL or Dev Containers. The current host appears in Resources with a **VS Code** label. The folder is available in Files immediately. Other SSH hosts stay disconnected until you choose them or open a profile that includes them.
 
 In a trusted window, choose **Install Remote Helper** when prompted or run **Resources: Install Remote Helper in Current Remote Window**. The UI ships with the matching helper VSIX. Install it on each host where you want Monitor and full-page Git. Reload that window if prompted. The helper runs commands as the current remote user over the VS Code connection. It does not need a separate SSH login.
 
@@ -115,8 +115,10 @@ Open **Monitor**, select the alias, and review the **Upload and Run** prompt if 
 
 | Action | Result |
 | --- | --- |
-| Start VS Code, restore tabs, browse aliases, or switch profiles | Remote entries stay offline. Local monitoring stays off. |
-| Connect a Linux host from Files | The host becomes available to Files, Git, and server tools. Sampling starts when you select it in Monitor. |
+| Start VS Code, restore tabs, browse aliases, or preview a profile | Resources leaves other environments offline. The current VS Code remote window can use its own helper. |
+| Open a profile | Connect linked environments and start monitoring each successful connection by default. [Settings](settings.md#connection-and-monitoring) control both steps. |
+| Switch profiles | Shared environments stay connected. By default, other connections stay open and their profile-started monitoring stops. |
+| Connect a Linux host from Files | Files, Git and server tools can use the session. Monitor starts automatically for members of the open profile if enabled. |
 | Select a Linux host in Monitor | Resources reuses its session or connects to that host. |
 | Close or hide a monitor tab | An active collector can continue at the background interval. Use **Pause Refreshing** to keep the history without polling. |
 | Lose an established connection | Resources can retry a session you opened in this window. A failed first login does not start a retry loop. |

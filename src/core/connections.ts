@@ -3,7 +3,6 @@ import { tr } from '../i18n'
 import * as v from 'vscode'
 import { hosts, Session, message, monitorSsh } from './ssh'
 import { aliasOf, runtimeFor, validTarget, type Target } from './platform'
-import { probeWindows } from './windows'
 import type { HostInfo } from '../types'
 export const settings = () => v.workspace.getConfiguration('personalResources')
 export const report = (error: unknown) => {
@@ -16,7 +15,6 @@ export class Connections {
   readonly all = new Map<string, Session>()
   // Local and Windows collectors do not provide a POSIX Files or Git connection.
   private readonly standalone = new Map<string, Session>()
-  private readonly probes = new Map<string, AbortController>()
   readonly targets = new Map<string, Target>()
   aliases: string[] = []
   group(host: string) {
@@ -84,7 +82,7 @@ export class Connections {
     }
     for (const [host] of this.all)
       if (host !== this.workspace?.host && (config !== this.config || !list.includes(host))) this.close(host)
-    for (const host of [...this.standalone.keys(), ...this.probes.keys()])
+    for (const host of this.standalone.keys())
       if (host && (config !== this.config || !list.includes(host))) this.closeMonitor(host)
     this.config = config
     this.aliases = this.workspace
@@ -109,11 +107,7 @@ export class Connections {
       status: 'Not Connected',
       platform: process.platform === 'win32' ? 'windows' : 'linux',
     }
-    const remote = this.list().map(
-      (s) =>
-        this.standalone.get(s.host)?.info() ??
-        (this.probes.has(s.host) ? { ...s, status: 'Connecting' as const } : s),
-    )
+    const remote = this.list().map((s) => this.standalone.get(s.host)?.info() ?? s)
     return ['win32', 'linux'].includes(process.platform) ? [local, ...remote] : remote
   }
   monitored() {
@@ -124,27 +118,10 @@ export class Connections {
       throw Error(tr('Invalid SSH host alias'))
     const previous = this.monitor(host)
     if (previous?.online) return previous
-    if (previous?.state === 'Connecting' || this.probes.has(host)) return
+    if (previous?.state === 'Connecting') return
     if (previous) this.closeMonitor(host)
-    if (this.targets.has(host)) return this.connect(host)
-    if (host) {
-      const token = new AbortController()
-      this.probes.set(host, token)
-      this.events.fire(host)
-      try {
-        const windows = await probeWindows(monitorSsh(host, this.config), token.signal)
-        if (token.signal.aborted) return
-        if (!windows) return this.connect(host, true)
-      } catch (e) {
-        if (token.signal.aborted) return
-        throw e
-      } finally {
-        if (this.probes.get(host) === token) this.probes.delete(host)
-        this.events.fire(host)
-      }
-    }
-    const session = new Session(host, this.config, host ? 'windows' : 'local', () => this.approve(host))
-    return this.startStandalone(host, session)
+    if (host) return this.connect(host, true)
+    return this.startStandalone('', new Session('', this.config, 'local'))
   }
   private async approve(host: string) {
     const accept = tr('Upload and Run')
@@ -182,14 +159,11 @@ export class Connections {
     }
   }
   closeMonitor(host: string) {
-    this.probes.get(host)?.abort()
-    this.probes.delete(host)
     const standalone = this.standalone.get(host)
     if (standalone) {
       this.standalone.delete(host)
       standalone.dispose()
-    } else if (this.workspace?.host === host) return this.all.get(host)?.stopWorkspaceMonitor()
-    else if (this.all.has(host)) return this.close(host)
+    } else if (this.all.has(host)) return this.all.get(host)?.stopMonitoring()
     this.events.fire(host)
   }
   get(host: string) {
@@ -211,7 +185,7 @@ export class Connections {
       })
     )?.label
   }
-  async connect(alias?: string, knownLinux = false) {
+  async connect(alias?: string, monitorFallback = false): Promise<Session | undefined> {
     const host = alias || (await this.choose(false))
     if (!host) return
     if (!this.aliases.includes(host)) throw new Error(tr('Refresh the SSH configuration'))
@@ -223,7 +197,14 @@ export class Connections {
     const target = this.targets.get(host)
     let parent
     if (target?.kind === 'docker' && target.owner) {
-      const server = this.get(target.owner)
+      if (this.targets.has(target.owner) || this.workspace?.host === target.owner)
+        throw Error(tr('Invalid environment'))
+      const server = this.all.get(target.owner)?.online
+        ? this.get(target.owner)
+        : await this.connect(target.owner)
+      if (!server || this.targets.get(host) !== target) return
+      const existing = this.all.get(host)
+      if (existing) return existing.online ? existing : undefined
       if (server.runtime || server.windows || server.workspace) throw Error(tr('Invalid environment'))
       const ssh = monitorSsh(target.owner, this.config)
       parent = { exe: ssh.exe, args: ssh.args.slice(0, -2).filter((x) => x !== '-T') }
@@ -251,19 +232,23 @@ export class Connections {
           cancel.onCancellationRequested(() => {
             if (this.all.get(host) === session) this.close(host)
           })
-          await session.connect(!knownLinux)
+          await session.connect(true)
         },
       )
       return session
     } catch (error) {
       if (session.disposed) return
       this.close(host)
+      // A Windows SSH host without the SFTP subsystem can still provide metrics.
+      if (monitorFallback && session.windows && !target)
+        return this.startStandalone(host, new Session(host, this.config, 'windows', () => this.approve(host)))
       if (target) throw error
       const result = await v.window.showErrorMessage(host + ' · ' + message(error), tr('Sign In in Terminal'))
       if (result) await v.commands.executeCommand('personalResources.interactive', host)
     }
   }
   close(host: string) {
+    if (this.standalone.has(host)) this.closeMonitor(host)
     if (this.workspace?.host === host) return this.all.get(host)?.stopWorkspaceMonitor()
     const previous = this.all.get(host)
     if (!previous) return
@@ -274,8 +259,6 @@ export class Connections {
     this.events.fire(host)
   }
   dispose() {
-    for (const token of this.probes.values()) token.abort()
-    this.probes.clear()
     for (const session of this.standalone.values()) session.dispose()
     this.standalone.clear()
     this.events.dispose()

@@ -1,5 +1,6 @@
 import { tr } from '../i18n'
 import * as v from 'vscode'
+import { ResourceCatalog } from '../core/resources'
 import { Connections } from '../core/connections'
 import { basename, child, paths, Storage } from './storage'
 import { closestRoot, locationId, orderEntries, Profiles } from './profiles'
@@ -49,6 +50,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   private projectsChanged = new v.EventEmitter<Item | undefined>()
   private directoryReads = new Map<string, { item: Item; lease: DirectoryLease; ready: boolean }>()
   readonly profiles: Profiles
+  readonly resources: ResourceCatalog
   readonly projects: v.TreeDataProvider<Item> = {
     getTreeItem: (item) => this.getTreeItem(item),
     getParent: (item) => item.parent,
@@ -76,8 +78,10 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     private directories: DirectoryListings,
   ) {
     this.profiles = new Profiles(ctx.globalState, ctx.workspaceState)
+    this.resources = new ResourceCatalog(this.profiles, sessions, ctx.globalState)
   }
   dispose() {
+    this.resources.dispose()
     this.releaseDirectories()
     this.changed.dispose()
     this.projectsChanged.dispose()
@@ -271,7 +275,11 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     const next = this.pins.filter((item) => keyOf(item) !== keyOf(loc))
     if (add) next.unshift({ host: loc.host, path: loc.path })
     await this.ctx.globalState.update('pins', next)
+    this.resources.changed()
     this.refresh()
+  }
+  refreshLocations() {
+    this.changed.fire(undefined)
   }
   refresh() {
     this.localRoots = undefined
@@ -391,17 +399,26 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
   }
   async getChildren(parent?: Item): Promise<Item[]> {
     if (!parent)
-      return Object.values(this.groups).filter((g) => g.kind !== 'wsl' || process.platform === 'win32')
-    if (parent.kind === 'recent')
-      return this.profiles.recent.map((loc) => ({ label: basename(loc), kind: 'visit', loc, parent }))
+      return Object.values(this.groups).filter(
+        (g) =>
+          (g.kind !== 'wsl' || process.platform === 'win32') &&
+          (g.kind !== 'local' || this.resources.visible('files')('')),
+      )
+    if (parent.kind === 'recent' || parent.kind === 'stars') {
+      const visible = this.resources.visible('files')
+      const recent = parent.kind === 'recent'
+      return (recent ? this.profiles.recent : this.pins)
+        .filter((loc) => visible(loc.host))
+        .map((loc) => ({ label: basename(loc), kind: recent ? 'visit' : 'pin', loc, parent }))
+    }
     if (parent.kind === 'ssh' || parent.kind === 'wsl' || parent.kind === 'docker') {
-      const rows = this.sessions
-        .list()
+      const rows = this.resources
+        .hosts('files')
         .filter((h) => this.sessions.group(h.host) === parent.kind)
         .map((h): Item => {
           const connected = this.sessions.all.get(h.host)?.online
           return {
-            label: parent.kind === 'wsl' ? (this.sessions.targets.get(h.host)?.name ?? h.host) : h.host,
+            label: h.name ?? h.host,
             host: h.host,
             kind: connected ? 'connected' : 'host',
             parent,
@@ -416,8 +433,6 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
         })
       return rows
     }
-    if (parent.kind === 'stars')
-      return this.pins.map((loc) => ({ label: basename(loc), kind: 'pin', loc, parent }))
     if (parent.kind === 'local')
       return (await (this.localRoots ??= this.files.roots())).map((loc) => ({
         label: loc.name,

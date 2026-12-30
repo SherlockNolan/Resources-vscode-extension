@@ -312,32 +312,35 @@ export function registerFileTools(
     }
     await review(doc)
   })
-  async function snippets(runNew = false): Promise<unknown> {
-    type Snippet = { name: string; command: string; cwd: string }
-    const profile = tree.profiles.active,
-      key = 'resources.snippets.' + profile.id
-    const rows = ctx.globalState.get<Snippet[]>(key, [])
-    const choice = await v.window.showQuickPick(
-      [
-        ...(runNew ? [{ label: tr('New Batch Command'), idx: -2 }] : []),
-        { label: tr('New Snippet…'), idx: -1 },
-        ...rows.map((s, idx) => ({ label: s.name, description: s.cwd, idx })),
-      ],
-      { title: tr('Command Snippets') + ' · ' + profile.name },
-    )
+  async function snippets(runNew = false, profileId = tree.profiles.active.id, selectedId?: string) {
+    const profile = tree.profiles.all.find((p) => p.id === profileId)
+    if (!profile) return
+    const rows = tree.resources.library('snippets').filter((s) => profile.snippets?.includes(s.id))
+    const choice =
+      selectedId !== undefined
+        ? { key: selectedId }
+        : await v.window.showQuickPick(
+            [
+              ...(runNew ? [{ label: tr('New Batch Command'), key: 'batch' }] : []),
+              { label: tr('New Snippet…'), key: '' },
+              ...rows.map((s) => ({ label: s.name, description: s.cwd, key: s.id })),
+            ],
+            { title: tr('Command Snippets') + ' · ' + tree.profiles.title(profile) },
+          )
     if (!choice) return
-    if (choice.idx === -2) return ops.batch()
-    const old = rows[choice.idx]
+    if (choice.key === 'batch' && runNew) return ops.batch()
+    const old = rows.find((x) => x.id === choice.key)
+    if (choice.key && !old) return
     if (old) {
-      const what = await v.window.showQuickPick([tr('Run'), tr('Edit'), tr('Delete')], { title: old.name })
+      const what = await v.window.showQuickPick(
+        [...(profileId === tree.profiles.active.id ? [tr('Run')] : []), tr('Edit'), tr('Delete')],
+        { title: old.name },
+      )
       if (!what) return
       if (what === tr('Run')) return ops.batch(old)
       if (what === tr('Delete')) {
-        if (await confirm(tr('Delete'), old.name))
-          await ctx.globalState.update(
-            key,
-            rows.filter((x) => x !== old),
-          )
+        if (await confirm(tr('Delete from all profiles?'), old.name))
+          await tree.resources.delete('snippets', old.id)
         return
       }
     }
@@ -354,9 +357,9 @@ export function registerFileTools(
       value: old?.cwd,
     })
     if (cwd === undefined) return
-    rows[old ? choice.idx : rows.length] = { name, command, cwd }
-    await ctx.globalState.update(key, rows)
+    await tree.resources.save('snippets', profile.id, { name, command, cwd }, old?.id)
   }
+  register('manageSnippet', (id: string, key: string) => snippets(false, id, key))
   register('snippets', () => snippets())
   register('batch', () => snippets(true))
   register('envView', async (item?: Item) => {
@@ -384,17 +387,15 @@ export function registerFileTools(
     )
     const picker = v.window.createQuickPick()
     picker.title = tr('Shell environment · {0} · {1}', host, time)
-    picker.items = [...values.keys()]
-      .sort()
-      .map((label) => ({
-        label,
-        description:
-          /^(?:PATH|HOME|SHELL|LANG|CUDA_VISIBLE_DEVICES|CUDA_HOME|CONDA_PREFIX|CONDA_DEFAULT_ENV|USER|PWD|VIRTUAL_ENV|TERM|HOSTNAME|USERNAME)$/i.test(
-            label,
-          )
-            ? values.get(label)
-            : '••••••',
-      }))
+    picker.items = [...values.keys()].sort().map((label) => ({
+      label,
+      description:
+        /^(?:PATH|HOME|SHELL|LANG|CUDA_VISIBLE_DEVICES|CUDA_HOME|CONDA_PREFIX|CONDA_DEFAULT_ENV|USER|PWD|VIRTUAL_ENV|TERM|HOSTNAME|USERNAME)$/i.test(
+          label,
+        )
+          ? values.get(label)
+          : '••••••',
+    }))
     const connection = sessions.onChange(() => {
       if (!s.online || s !== sessions.all.get(host)) picker.hide()
     })

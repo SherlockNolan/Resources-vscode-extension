@@ -11,6 +11,7 @@ import { Connections, safely, report } from '../core/connections'
 import { sshExe, message } from '../core/ssh'
 import { Storage, paths, basename, child } from '../files/storage'
 import type { TabLabels } from '../core/tabLabels'
+import type { ResourceCatalog } from '../core/resources'
 import type { Profiles } from '../files/profiles'
 import { uri, RemoteFiles } from '../files/provider'
 import type { Operations } from '../operations'
@@ -110,6 +111,7 @@ export class Git {
     private filesChanged: () => void,
     private profiles: Profiles,
     private tabLabels: TabLabels,
+    private resources: ResourceCatalog,
   ) {
     const sub = ctx.subscriptions
     this.runner = new Runner(
@@ -165,10 +167,23 @@ export class Git {
     })
     profiles.onOpen = () => safely(this.syncProfile())
     this.tree = new RepoTree(
-      () => [...new Set([...sessions.aliases, ...this.recent.map((x) => x.host).filter(Boolean)])],
+      () => [...new Set([...sessions.aliases, ...resources.repositories.map((x) => x.host).filter(Boolean)])],
       (h) => this.online(h),
-      () => this.recent,
+      () => {
+        const visible = resources.repositoryFilter()
+        const nodes = this.recent.filter((x) => x.loc && visible(x.loc))
+        const keys = new Set(nodes.map((n) => repoKey(n.loc!)))
+        for (const loc of resources.repositories)
+          if (!keys.has(repoKey(loc)) && visible(loc)) nodes.push({ loc, host: loc.host })
+        return nodes
+      },
       this.repos,
+      () => resources.visible('git'),
+    )
+    sub.push(
+      resources.subscribe((area) => {
+        if (!area || area === 'git') this.tree.refresh()
+      }),
     )
     const view = v.window.createTreeView(prefix + 'repos', {
       treeDataProvider: this.tree,
@@ -420,7 +435,7 @@ export class Git {
         pin: mode === 'pin' ? !old?.pin : old?.pin,
       })
     await this.ctx.globalState.update('git.recent', list)
-    this.tree.refresh()
+    this.resources.changed('git')
   }
   private changed(host: string) {
     this.tree.refresh()
@@ -997,10 +1012,11 @@ export class Git {
   private repositoryChoices(current: Location): RepositoryChoice[] {
     const choices = new Map<string, RepositoryChoice>()
     const currentKey = repoKey(current)
+    const visible = this.resources.repositoryFilter()
     const add = (loc: Location, pinned = false) => {
       if (!this.valid(loc) || !this.online(loc.host)) return
       const key = repoKey(loc)
-      if (choices.has(key)) return
+      if (choices.has(key) || (key !== currentKey && !visible(loc))) return
       choices.set(key, {
         label: basename(loc),
         description: loc.host || tr('Local'),
@@ -1015,6 +1031,7 @@ export class Git {
     for (const r of this.repos.values()) add(r.loc)
     for (const loc of this.scm.localRoots()) add(loc)
     for (const item of recent) if (item.loc) add(item.loc)
+    for (const loc of this.resources.repositories) add(loc)
     return [
       ...choices.values(),
       { label: tr('Open Repository') + '…', iconPath: new v.ThemeIcon('folder-open') },

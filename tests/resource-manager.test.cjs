@@ -1,0 +1,347 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const fs = require('node:fs')
+const Module = require('node:module')
+const { buildSync } = require('esbuild')
+const file = path.resolve('.test-output/resource-manager.cjs')
+fs.mkdirSync(path.dirname(file), { recursive: true })
+for (const fixture of ['ssh/dispatcher.sh', 'collectors/process-snapshot.sh'])
+  fs.copyFileSync('src/monitor/' + fixture, path.join(path.dirname(file), path.basename(fixture)))
+buildSync({
+  stdin: {
+    resolveDir: process.cwd(),
+    contents: [
+      'src/files/profiles',
+      'src/core/resources',
+      'src/core/profileRuntime',
+      'src/core/ssh',
+      'src/core/connections',
+    ]
+      .map((p) => "export * from './" + p + "'")
+      .join('\n'),
+  },
+  bundle: true,
+  platform: 'node',
+  external: ['vscode'],
+  outfile: file,
+})
+let config
+const vscode = {
+  workspace: { isTrusted: true, getConfiguration: () => ({ get: (k, d) => config[k] ?? d }) },
+  window: {
+    showWarningMessage: (...args) => config.confirm(...args),
+    showErrorMessage: (err) => config.errors.push(err),
+  },
+  CancellationError: class extends Error {},
+}
+const original = Module._load
+Module._load = function (id, ...args) {
+  return id === 'vscode' ? vscode : original.call(this, id, ...args)
+}
+const { ProfileRuntime, ResourceCatalog, Profiles, Session, Connections } = require(file)
+Module._load = original
+class State extends Map {
+  get(k, d) {
+    return super.get(k) ?? d
+  }
+  async update(k, v) {
+    this.set(k, structuredClone(v))
+  }
+}
+const tick = () => new Promise(setImmediate)
+const loc = (host, path = '/train') => ({ host, path })
+function fixture(opts = {}) {
+  config = { errors: [], ...opts }
+  const state = new State(),
+    workspace = new State(),
+    p = new Profiles(state, workspace)
+  const all = new Map(),
+    events = [],
+    listeners = new Set(),
+    notify = (host) => listeners.forEach((l) => l(host))
+  const sessions = {
+    aliases: ['A', 'B', 'C', 'D', 'box', 'WSL', 'remote'],
+    all,
+    targets: new Map([
+      ['box', { kind: 'docker', owner: 'A', id: 'abc123456', name: 'box' }],
+      ['WSL', { kind: 'wsl', name: 'Ubuntu' }],
+    ]),
+    onChange(f) {
+      listeners.add(f)
+      return { dispose: () => listeners.delete(f) }
+    },
+    monitor: (h) => all.get(h),
+    list() {
+      return this.aliases.map((host) => ({
+        host,
+        status: all.get(host)?.online ? 'Connected' : 'Not Connected',
+      }))
+    },
+    monitorList() {
+      return this.list()
+    },
+    group(h) {
+      return this.targets.get(h)?.kind ?? 'ssh'
+    },
+    async connect(host) {
+      events.push('connect ' + host)
+      if (config.wait) await config.wait(host)
+      if (config.fail === host) throw Error('unavailable')
+      if (host === 'box') assert.ok(all.get('A')?.online)
+      const s = { host, online: true, workspace: host === 'remote' }
+      all.set(host, s)
+      notify(host)
+      return s
+    },
+    chooseMonitor() {
+      return this.connect('')
+    },
+    closeMonitor(host) {
+      events.push('stop ' + host)
+      Object.assign(all.get(host), { monitoring: false, monitorSource: undefined })
+      notify(host)
+    },
+    close(host) {
+      events.push('close ' + host)
+      all.delete(host)
+      notify(host)
+    },
+  }
+  const cat = new ResourceCatalog(p, sessions, state)
+  const runtime = new ProfileRuntime(
+    cat,
+    (s) => {
+      assert.ok(s.online)
+      assert.ok(!s.monitoring)
+      events.push('monitor ' + s.host)
+      s.monitoring = true
+      s.monitorSource = 'profile'
+      notify(s.host)
+    },
+    (host) => config.impact?.(host) ?? ['upload ' + host],
+  )
+  const add = async (name, hosts) => {
+    const id = await p.create(name, undefined, false)
+    await p.update({ environments: hosts }, id)
+    return id
+  }
+  const open = async (id) => {
+    await p.select(id)
+    await tick()
+  }
+  return { state, p, all, sessions, cat, events, runtime, open, add, notify }
+}
+test('offline inventory and legacy profile references stay deduplicated, scoped and dormant', async () => {
+  const { p, state, cat, events, open, add } = fixture({ 'profiles.autoConnect': false })
+  const a = await add('Train', ['A'])
+  const b = await add('Deploy', [])
+  await p.add([loc('A'), loc('B')], a)
+  await p.saveRepositories(a, [loc('A'), loc('C')])
+  await p.saveRepositories(b, [loc('A', '/deploy')])
+  assert.deepEqual([...cat.members(p.all.find((x) => x.id === a))], ['A', 'B', 'C'])
+  assert.equal(cat.folders.length, 2)
+  assert.equal(cat.environments().filter((x) => x.host === 'A').length, 1)
+  assert.match(cat.environments().find((x) => x.host === 'box').name, /box .* A /)
+  await p.forget([loc('A')], a)
+  await p.saveRepositories(a, [loc('C')])
+  assert.deepEqual([...cat.members(p.all.find((x) => x.id === a))], ['A', 'B', 'C'])
+  await state.update('resources.snippets.' + a, [{ name: 'status', cwd: '.', command: 'pwd' }])
+  await cat.initialize()
+  await cat.initialize()
+  assert.equal(cat.library('snippets').length, 1)
+  const copy = await p.create(
+    'Copy',
+    p.all.find((x) => x.id === a),
+    false,
+  )
+  await p.remove(a)
+  assert.deepEqual(p.all.find((x) => x.id === copy).snippets, [cat.library('snippets')[0].id])
+  assert.deepEqual(events, [])
+  await open(copy)
+  assert.equal(cat.repositoryFilter()(loc('A', '/deploy')), false)
+  assert.equal(cat.repositoryFilter()(loc('C')), true)
+  await open(b)
+  assert.equal(cat.repositoryFilter()(loc('A', '/deploy')), true)
+  assert.equal(cat.repositoryFilter()(loc('C')), false)
+  await cat.favorite('B')
+  cat.filter('files', 'favorites')
+  assert.deepEqual(
+    cat.hosts('files').map((h) => h.host),
+    ['B'],
+  )
+  cat.filter('monitor', 'connected')
+  assert.deepEqual(
+    cat.hosts('monitor').map((h) => h.host),
+    [''],
+  )
+  const key = await cat.save('searches', b, { name: 'logs', roots: [loc('A')], query: { text: 'error' } })
+  await cat.link(copy, 'searches', key, true)
+  await cat.link(b, 'searches', key, false)
+  assert.equal(cat.library('searches').length, 1)
+  assert.deepEqual(p.all.find((x) => x.id === copy).searches, [key])
+  assert.deepEqual(events, [])
+})
+for (const connect of [false, true])
+  for (const monitor of [false, true])
+    test(
+      'profile open and subsequent manual connection, autoConnect=' + connect + ' autoMonitor=' + monitor,
+      async () => {
+        const { p, sessions, events, open, add, notify, all } = fixture({
+          'profiles.autoConnect': connect,
+          'profiles.autoMonitor': monitor,
+        })
+        const a = await add('Train', ['A', 'B'])
+        await p.add([loc('B')], a)
+        await sessions.connect('A')
+        await open(a)
+        assert.equal(all.has('B'), connect)
+        assert.equal(!!all.get('A').monitoring, monitor)
+        if (!connect) await sessions.connect('B')
+        assert.equal(!!all.get('B').monitoring, monitor)
+        for (const h of ['A', 'B']) {
+          assert.equal(events.filter((e) => e === 'connect ' + h).length, 1)
+          if (monitor) {
+            assert.ok(events.indexOf('monitor ' + h) > events.indexOf('connect ' + h))
+            sessions.closeMonitor(h)
+            notify(h)
+            assert.ok(!all.get(h).monitoring)
+          }
+        }
+        await p.update({ environments: ['A', 'B', 'C'] })
+        assert.ok(!all.has('C'))
+      },
+    )
+test('only old auto-started collectors stop and keep policy preserves history', async () => {
+  const { all, open, add, events } = fixture()
+  const a = await add('Train', ['A', 'B', 'C']),
+    b = await add('Other', ['C', 'WSL'])
+  await open(a)
+  all.get('B').monitorSource = 'manual'
+  const shared = all.get('C')
+  await open(b)
+  assert.deepEqual(
+    events.filter((x) => x.startsWith('stop')),
+    ['stop A'],
+  )
+  assert.ok(all.get('A').online && all.get('B').monitoring)
+  assert.equal(all.get('C'), shared)
+  assert.equal(events.filter((x) => x === 'monitor C').length, 1)
+  config['profiles.onSwitch'] = 'keep'
+  await open(a)
+  assert.ok(all.get('WSL').monitoring)
+})
+test('disconnect confirmation protects tasks, shared hosts, container owners and VS Code sessions', async () => {
+  const { open, add, p, all, events } = fixture({ 'profiles.onSwitch': 'disconnect' })
+  const a = await add('Train', ['A', 'B', 'C', 'remote']),
+    b = await add('Dev', ['C', 'box'])
+  await open(a)
+  config.confirm = (_, options) => {
+    assert.match(options.detail, /upload B/)
+    assert.doesNotMatch(options.detail, /upload (A|C|remote)/)
+  }
+  await open(b)
+  assert.equal(p.opened.id, a)
+  assert.ok(!all.has('box'))
+  config.confirm = (_, options, keep) => keep
+  await open(b)
+  assert.ok(all.has('B') && all.has('box'))
+  config.confirm = (_, options, keep, disconnect) => disconnect
+  await open(a)
+  await open(b)
+  assert.deepEqual(
+    events.filter((e) => e.startsWith('close')),
+    ['close box', 'close B'],
+  )
+  assert.ok(all.has('remote') && all.has('A'))
+})
+test('pending sessions cannot start stale collectors and a failed connection leaves peers usable', async () => {
+  let release
+  const delayed = new Promise((r) => (release = r))
+  const { open, add, all, events } = fixture({ wait: (h) => (h === 'A' ? delayed : undefined), fail: 'B' })
+  await open(await add('Train', ['A', 'B', 'C']))
+  assert.ok(all.get('C').online)
+  assert.equal(config.errors.length, 1)
+  await open(await add('Other', ['D']))
+  release()
+  await tick()
+  assert.ok(!events.includes('monitor A'))
+  assert.ok(all.get('D').monitoring)
+})
+test('one SSH transport survives repeated collector stops and is not closed with the monitor', () => {
+  const disposals = []
+  const session = Object.create(Session.prototype)
+  Object.assign(session, {
+    host: 'A',
+    monitor: { dispose: (opts) => disposals.push(opts) },
+    monitorSource: 'profile',
+    mode: 'ssh',
+    details: { platform: 'linux' },
+    paused: true,
+  })
+  const connections = Object.create(Connections.prototype)
+  Object.assign(connections, { all: new Map([['A', session]]), standalone: new Map() })
+  connections.closeMonitor('A')
+  connections.closeMonitor('A')
+  assert.deepEqual(disposals, [{ keepRunner: true }])
+  assert.equal(connections.all.get('A'), session)
+  assert.equal(session.monitoring, false)
+  assert.equal(session.monitorSource, undefined)
+  assert.equal(session.paused, false)
+})
+
+test('a new job or replacement session invalidates the pending disconnect decision', async () => {
+  for (const reason of ['job', 'session']) {
+    const { open, add, all, events, sessions } = fixture({ 'profiles.onSwitch': 'disconnect' })
+    const a = await add('Train', ['A'])
+    const b = await add('Dev', ['B'])
+    await open(a)
+    config.confirm = async (_, detail, keep, disconnect) => {
+      if (reason === 'job') config.impact = () => ['new terminal']
+      else await sessions.connect('A')
+      return disconnect
+    }
+    await open(b)
+    assert.ok(all.has('A') && all.has('B'))
+    assert.ok(!events.includes('close A'))
+  }
+})
+test('a separately opened container keeps its parent alive, no unrelated disconnect or prompt', async () => {
+  const { open, add, all, sessions } = fixture({ 'profiles.onSwitch': 'disconnect' })
+  await open(await add('Train', ['A']))
+  await sessions.connect('box')
+  config.confirm = () => assert.fail('no controlled sessions to disconnect')
+  await open(await add('Other', ['C']))
+  assert.ok(all.has('A') && all.has('box'))
+})
+test('concurrent profile opens reuse one pending SSH connection for the container owner', async () => {
+  let release
+  const pending = new Promise((r) => (release = r))
+  const { open, add, all, events } = fixture({ wait: (h) => (h === 'A' ? pending : undefined) })
+  const first = await add('Train', ['A', 'box']),
+    second = await add('Eval', ['box'])
+  await open(first)
+  await open(second)
+  release()
+  await tick()
+  assert.equal(events.filter((e) => e === 'connect A').length, 1)
+  assert.equal(events.filter((e) => e === 'monitor box').length, 1)
+  assert.ok(!all.get('A').monitoring)
+})
+test('noninteractive actions and untrusted windows do not open any remote hosts', async () => {
+  const { open, add, p, cat, events } = fixture()
+  const id = await add('Test', ['A', 'box'])
+  await cat.link(id, 'tunnels', 'rule', true)
+  cat.tunnels = () => [{ id: 'rule', host: 'B' }]
+  await p.select(id, false)
+  cat.filter('files', 'all')
+  cat.filter('search', 'workspace')
+  assert.ok(cat.members(p.active).has('B'))
+  vscode.workspace.isTrusted = false
+  try {
+    await open(id)
+  } finally {
+    vscode.workspace.isTrusted = true
+  }
+  assert.deepEqual(events, [])
+})

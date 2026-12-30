@@ -14,7 +14,14 @@ Resources follows VS Code's display language. Run **Configure Display Language**
 | `personalResources.interval` | `1` | Seconds between samples when the target is visible in the focused window. Range 1–60. |
 | `personalResources.backgroundInterval` | `5` | Seconds between background samples. Range 1–120. |
 | `personalResources.monitor.historyMinutes` | `5` | Minutes of chart history kept in memory per host. Range 1–120. Reloading VS Code clears the samples. |
-| `personalResources.remote.autoMonitor` | `true` | Start sampling the current trusted Remote-SSH host through the installed helper. |
+| `personalResources.remote.autoMonitor` | `true` | Start sampling the current trusted VS Code remote environment through the installed helper. |
+| `personalResources.profiles.autoConnect` | `true` | Connect the linked environments when you explicitly open a profile. Turn this off to connect each environment manually. |
+| `personalResources.profiles.autoMonitor` | `true` | Start sampling available members when you open a profile or connect one of its environments later. This setting alone never connects a remote host. |
+| `personalResources.profiles.onSwitch` | `stopMonitoring` | Controls environments unique to the previous profile. See below. |
+
+- **`stopMonitoring`** keeps connections and stops sampling started by the old profile. Manual monitoring continues.
+- **`keep`** keeps connections and collectors. Hidden targets use the background interval.
+- **`disconnect`** lists affected Resources sessions and known tasks before disconnecting. Keep the connections, confirm disconnection, or cancel the switch. Shared environments, required container hosts and VS Code's own connection stay available.
 
 Changing the SSH configuration path can disconnect existing sessions. After editing aliases in the current file, run **Resources: Refresh**. Removing an alias from the list can close its session.
 

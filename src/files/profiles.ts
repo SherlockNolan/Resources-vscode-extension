@@ -4,13 +4,26 @@ import { displayLanguage, tr } from '../i18n'
 import { contains, paths } from './storage'
 import type { Entry, Location } from '../types'
 
-export type ProfileSection = 'roots' | 'repositories'
+export const profileSections = [
+  'environments',
+  'roots',
+  'repositories',
+  'tunnels',
+  'snippets',
+  'searches',
+] as const
+export type ProfileSection = (typeof profileSections)[number]
+export type Reference = Exclude<ProfileSection, 'roots' | 'repositories'>
 export type ProjectOrder = 'manual' | 'name' | 'recent' | 'frequent'
 export type FileOrder = 'name' | 'mtime' | 'type' | 'size'
 export interface Profile {
   id: string
   name: string
   roots: Location[]
+  environments?: string[]
+  tunnels?: string[]
+  snippets?: string[]
+  searches?: string[]
   grouped: boolean
   prefix: boolean
   order: ProjectOrder
@@ -77,6 +90,21 @@ export class Profiles {
   private openedId?: string
   onOpen?: () => void
   onChange?: () => void
+  prepareSwitch?: (next: Profile) => Promise<false | (() => void)>
+  private selecting = Promise.resolve()
+  private listeners = new Set<() => void>()
+  subscribe(listener: () => void) {
+    this.listeners.add(listener)
+    return {
+      dispose: () => {
+        this.listeners.delete(listener)
+      },
+    }
+  }
+  notify() {
+    this.onChange?.()
+    for (const listener of this.listeners) listener()
+  }
   constructor(
     private global: Memento,
     private workspace: Memento,
@@ -125,13 +153,22 @@ export class Profiles {
     if (!this.all.some((p) => p.id === id)) return
     const unique = new Map(locations.map((loc) => [locationId(loc), canonical(loc)]))
     await this.global.update(repositoryKey(id), [...unique.values()])
-    this.onChange?.()
+    this.notify()
   }
-  async select(id: string) {
-    if (!this.all.some((p) => p.id === id)) return
+  select(id: string, explicit = true) {
+    const pending = this.selecting.then(() => this.open(id, explicit))
+    this.selecting = pending.catch(() => {})
+    return pending
+  }
+  private async open(id: string, explicit: boolean) {
+    const next = this.all.find((p) => p.id === id)
+    if (!next) return
+    const apply = explicit ? await this.prepareSwitch?.(next) : undefined
+    if (apply === false || !this.all.some((p) => p.id === id)) return
     await Promise.all([this.workspace.update(selectedKey, id), this.global.update(selectedKey, id)])
     this.openedId = id
-    this.onChange?.()
+    apply?.()
+    this.notify()
     this.onOpen?.()
   }
   async create(name: string, template?: Profile, activate = true) {
@@ -140,7 +177,7 @@ export class Profiles {
     if (template) await this.global.update(repositoryKey(id), this.repositories(template.id))
     await this.global.update(listKey, [...this.all, next])
     if (activate) await this.select(id)
-    else this.onChange?.()
+    else this.notify()
     return id
   }
   async remove(id = this.active.id) {
@@ -151,15 +188,15 @@ export class Profiles {
     await this.global.update('files.expanded.' + id, undefined)
     await this.global.update(collapsedKey(id), undefined)
     await this.global.update(repositoryKey(id), undefined)
-    if (wasOpen) await this.select(rest[0].id)
-    else this.onChange?.()
+    if (wasOpen) await this.select(rest[0].id, false)
+    else this.notify()
   }
   async update(change: Partial<Omit<Profile, 'id'>>, id = this.active.id) {
     await this.global.update(
       listKey,
       this.all.map((p) => (p.id === id ? { ...p, ...change } : p)),
     )
-    this.onChange?.()
+    this.notify()
     if (change.discover !== undefined && id === this.openedId) this.onOpen?.()
   }
   async add(folders: Location[], id?: string) {
@@ -169,7 +206,7 @@ export class Profiles {
     for (const loc of folders) roots.set(locationId(loc), canonical(loc))
     await this.update({ roots: [...roots.values()] }, profile.id)
     if (this.openedId === profile.id) this.onOpen?.()
-    else if (id === undefined) await this.select(profile.id)
+    else if (id === undefined) await this.select(profile.id, false)
   }
   async forget(folders: Location[], id = this.active.id) {
     const profile = this.all.find((p) => p.id === id)

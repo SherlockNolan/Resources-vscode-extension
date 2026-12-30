@@ -2,6 +2,8 @@ import React, { useState, useRef } from 'react'
 import { tr } from '../src/i18n'
 import { type Query, emptyQuery, type Scope } from '../src/files/query'
 import { Button, Checkbox, icon, useMessages, send } from './common'
+import { ScopeSelect } from './resourceControls'
+import type { ResourceScope } from '../src/types'
 import './search.css'
 
 type Hit = { index: number; label: string; path: string; line?: number; excerpt?: string; directory: boolean }
@@ -65,6 +67,7 @@ function ResultGroup({ scope, list, issue }: { scope: Scope; list: Hit[]; issue:
 export function SearchPage({ sidebar }: { sidebar: boolean }) {
   const [q, change] = useState<Query>({ ...emptyQuery, content: sidebar, ignore: sidebar })
   const [roots, setRoots] = useState<Scope[]>([])
+  const [scope, setScope] = useState<ResourceScope>()
   const [profile, title] = useState('')
   const [ids, choose] = useState<string[]>([])
   const [running, busy] = useState(false)
@@ -87,6 +90,7 @@ export function SearchPage({ sidebar }: { sidebar: boolean }) {
     if (m.type === 'scopes') {
       setRoots(m.roots)
       title(m.profile)
+      setScope(m.scope)
       choose(m.initial?.ids ?? m.roots.map((x: Scope) => x.id))
       if (m.initial) change(m.initial.q)
       reset()
@@ -238,6 +242,18 @@ export function SearchPage({ sidebar }: { sidebar: boolean }) {
               </label>
             </div>
           </>
+        )}
+        {scope && (
+          <div className="row rs-scopeTools">
+            <ScopeSelect scope={scope} />
+            <Button
+              name="save"
+              title={tr('Save Search')}
+              disabled={!ids.length}
+              click={() => send('saveSearch', { q, ids })}
+            />
+            <Button name="book" title={tr('Saved Searches')} click={() => send('savedSearches')} />
+          </div>
         )}
         <details open={!sidebar} className="rs-scopes">
           <summary>

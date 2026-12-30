@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect } from 'react'
 import { Button, icon, persist, send, size, useMessages } from './common'
 import { processEntries, type ProcessView, type ProcessSort as Sort } from '../src/core/processViews'
 import { monitorSettings } from '../src/monitorSettings'
+import { environmentIcon, groups, ScopeSelect } from './resourceControls'
 import { Overview } from './cards'
 import type { MonitorPage, ProcessRow } from '../src/types'
 
@@ -270,80 +271,107 @@ export function Monitor() {
           {tool('config', 'gear', tr('Open SSH Configuration'))}
           {tool('full', 'open-preview', tr('Open in Editor'))}
         </header>
-        {local && (
-          <div className="row server">
-            <button
-              className="grow"
-              disabled={local.status === 'Connecting'}
-              title={localLabel}
-              onClick={() => {
-                setPicking(false)
-                send('choose', { host: '' })
-              }}
-            >
-              {icon('device-desktop')}
-              <span className="grow">{localLabel}</span>
-              <small className={local.monitoring && !local.paused ? 'live' : ''}>
-                {local.paused
-                  ? tr('Paused')
-                  : local.status === 'Connecting'
-                    ? tr('Connecting')
-                    : local.monitoring
-                      ? tr('Monitoring')
-                      : tr('Start Monitoring')}
-              </small>
-            </button>
-            {local.status !== 'Not Connected' && (
-              <Button
-                name="debug-stop"
-                title={tr('Stop Monitoring')}
-                click={() => send('disconnect', { host: '' })}
-              />
-            )}
-          </div>
-        )}
-        <h4>{tr('SSH Servers')}</h4>
+        <div className="row envFilter">
+          {page.scope && <ScopeSelect scope={page.scope} />}
+          <Button name="settings-gear" title={tr('Resources Manager')} click={() => send('manager')} />
+        </div>
         <input
-          aria-label={tr('Find server')}
+          aria-label={tr('Find environment')}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          placeholder={tr('Filter by server alias…')}
+          placeholder={tr('Filter environments…')}
         />
-        <p>{tr('Select a server to connect and start monitoring')}</p>
-        {hosts
-          .filter((h) => !h.local && h.host.toLowerCase().includes(filter.toLowerCase()))
-          .sort((a, b) => Number(b.host === host) - Number(a.host === host))
-          .map((h) => (
-            <div className="row server" key={h.host}>
-              <button
-                className="grow"
-                disabled={h.status === 'Connecting'}
-                onClick={() => {
-                  if (h.host === host) setPicking(false)
-                  send('choose', { host: h.host })
-                }}
-                title={h.message || h.host}
-              >
-                {icon('server')}
-                <span className="grow">{h.host}</span>
-                <small className={h.status === 'Connected' ? 'live' : ''}>
-                  {h.workspace ? 'VS Code' : tr(h.status)}
-                </small>
-              </button>
-              {h.status !== 'Not Connected' && (
-                <Button
-                  name={h.workspace ? 'debug-stop' : 'debug-disconnect'}
-                  title={h.workspace ? tr('Stop Monitoring') : tr('Disconnect')}
-                  click={() => send('disconnect', { host: h.host })}
-                />
-              )}
-            </div>
-          ))}
-        {!hosts.some((h) => !h.local) && (
-          <button className="primary" onClick={() => send('config')}>
-            {tr('Open SSH Configuration')}{' '}
-          </button>
-        )}
+        <div className="row envDiscover">
+          {page.canWSL && (
+            <Button
+              name="terminal-linux"
+              label="WSL"
+              title={tr('Select a WSL distribution')}
+              click={() => send('discover', { kind: 'wsl' })}
+            />
+          )}
+          <Button
+            name="server-environment"
+            label="Docker"
+            title={tr('Select a running container')}
+            click={() => send('discover', { kind: 'docker' })}
+          />
+        </div>
+        {groups(
+          hosts.filter((h) =>
+            [h.host, h.name, h.kind, h.owner].join(' ').toLowerCase().includes(filter.trim().toLowerCase()),
+          ),
+        ).map(({ kind, rows, title }) => (
+          <section key={kind} className="envGroup">
+            <h4>
+              {title}
+              <small>{rows.length}</small>
+            </h4>
+            {rows.map((h) => {
+              const name = h.local ? localLabel : h.name || h.host
+              const busy = h.status === 'Connecting'
+              const connected = h.status === 'Connected'
+              return (
+                <div className="row server" key={h.host}>
+                  <button
+                    className="grow"
+                    disabled={busy}
+                    onClick={() => {
+                      if (h.host === host) setPicking(false)
+                      send('choose', { host: h.host })
+                    }}
+                    title={h.local ? localLabel : h.message || h.host}
+                  >
+                    {icon(environmentIcon(h))}
+                    <span className="grow">{name}</span>
+                    <small className={connected && !h.paused ? 'live' : ''}>
+                      {busy
+                        ? tr('Connecting')
+                        : h.paused
+                          ? tr('Paused')
+                          : h.monitoring
+                            ? tr('Monitoring')
+                            : h.local
+                              ? tr('Start Monitoring')
+                              : h.workspace
+                                ? 'VS Code'
+                                : tr(h.status)}
+                    </small>
+                  </button>
+                  <div className="envActions row">
+                    {page.profile && !h.included && (
+                      <Button
+                        name="folder-library"
+                        title={tr('Add to {0}', page.profile)}
+                        click={() => send('addEnvironment', { host: h.host })}
+                      />
+                    )}
+                    <Button
+                      name={h.favorite ? 'star-full' : 'star-empty'}
+                      title={h.favorite ? tr('Remove from Favorites') : tr('Add to Favorites')}
+                      click={() => send('favorite', { host: h.host })}
+                    />
+                    {h.monitoring && (
+                      <Button
+                        name="debug-stop"
+                        title={tr('Stop Monitoring')}
+                        click={() => send('stopMonitor', { host: h.host })}
+                      />
+                    )}
+                    {!h.local && !h.workspace && h.status !== 'Not Connected' && (
+                      <Button
+                        name="debug-disconnect"
+                        title={tr('Disconnect')}
+                        click={() => send('disconnect', { host: h.host })}
+                      />
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </section>
+        ))}
+        {!hosts.length && <p>{tr('No environments in this scope.')}</p>}
       </main>
     )
   return (
@@ -357,16 +385,17 @@ export function Monitor() {
           }}
           title={tr('Switch Server')}
         >
-          {icon(current.local ? 'device-desktop' : 'server')}
+          {icon(environmentIcon(current))}
           <strong className="grow">
             {current.local
               ? localLabel
-              : host +
+              : (current.name || host) +
                 (current.workspace ? ' · VS Code' : current.platform === 'windows' ? ' · Windows' : '')}
           </strong>
           {icon('chevron-down')}
         </button>
         {!helper &&
+          current.monitoring &&
           tool(
             'pause',
             current.paused ? 'play' : 'debug-pause',
@@ -374,13 +403,22 @@ export function Monitor() {
           )}
         {tool('full', 'open-preview', tr('Open in Editor'))}
         {!helper &&
-          (current.local || current.workspace
-            ? tool('disconnect', 'debug-stop', tr('Stop Monitoring'))
-            : tool('disconnect', 'debug-disconnect', tr('Disconnect')))}
+          current.monitoring &&
+          tool(current.local ? 'disconnect' : 'stopMonitor', 'debug-stop', tr('Stop Monitoring'))}
+        {!helper &&
+          !current.local &&
+          !current.workspace &&
+          tool('disconnect', 'debug-disconnect', tr('Disconnect'))}
       </header>
       <div className="row monitorTools">
         {tool('files', 'files', tr('Browse Files'))}
-        {tool('terminal', 'terminal', current.local ? tr('Open Terminal') : tr('SSH Terminal'))}
+        {tool(
+          'terminal',
+          'terminal',
+          current.local || current.kind === 'wsl' || current.kind === 'docker'
+            ? tr('Open Terminal')
+            : tr('SSH Terminal'),
+        )}
         {!current.local &&
           tool('forward', 'radio-tower', tr('SSH Tunnels'), page.tunnels ? String(page.tunnels) : undefined)}
         {!helper && !current.local && current.platform !== 'windows' && (

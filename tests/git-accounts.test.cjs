@@ -176,3 +176,21 @@ test('Background GitHub access uses silent, account-bound sessions. A URL change
   }
   await assert.rejects(accounts.network(repo, 'push', 'origin'), /remote changed/)
 })
+
+test('a late Memento snapshot cannot reuse revoked credentials or drop an independent push grant', async () => {
+  const { state, accounts, repo } = fixture()
+  const scope = await accounts.authorize(repo.loc, 'origin', origin)
+  const before = state.get('git.bindings')
+  const push = await accounts.authorize(repo.loc, 'origin', origin, true, undefined, true)
+  const current = state.get('git.bindings')
+  state.set('git.bindings', before)
+  assert.equal(accounts.bindings[0].scope, push)
+  setTimeout(() => state.set('git.bindings', current), 55)
+  const login = accounts.login(push, true)
+  await accounts.revoke(scope)
+  assert.equal((await login).user, 'alice')
+  assert.deepEqual(accounts.bindings.map(b => b.scope), [push])
+  state.set('git.bindings', current)
+  await assert.rejects(accounts.login(scope, true))
+  assert.equal((await accounts.login(push, true)).user, 'alice')
+})

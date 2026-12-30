@@ -5,7 +5,11 @@ import { tr } from '../i18n'
 import { aliasOf, containers, distributions, validTarget, type Target } from './platform'
 import type { Connections } from './connections'
 
-export async function chooseEnvironment(sessions: Connections, kind?: 'wsl' | 'docker') {
+export async function chooseEnvironment(
+  sessions: Connections,
+  kind?: 'wsl' | 'docker',
+  connect = true,
+): Promise<string | undefined> {
   if (!kind) {
     const pick = await v.window.showQuickPick(
       [
@@ -56,15 +60,19 @@ export async function chooseEnvironment(sessions: Connections, kind?: 'wsl' | 'd
       description: (x.dev ? 'Dev Container · ' : '') + x.description + ' · ' + x.target.id.slice(0, 12),
     }))
   }
-  if (!choices.length)
-    return v.window.showInformationMessage(
+  if (!choices.length) {
+    await v.window.showInformationMessage(
       kind === 'wsl' ? tr('No WSL distributions found.') : tr('No running containers found.'),
     )
+    return
+  }
   const picked = await v.window.showQuickPick(choices, {
     title: kind === 'wsl' ? tr('Select a WSL distribution') : tr('Select a running container'),
     matchOnDescription: true,
   })
   if (!picked) return
   await sessions.remember(picked.target)
-  await sessions.connect(aliasOf(picked.target))
+  const host = aliasOf(picked.target)
+  if (connect) await sessions.connect(host)
+  return host
 }

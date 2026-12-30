@@ -293,3 +293,92 @@
     padding-right: 5px;
   }
 }
+
+.pmCatalog {
+  flex: none;
+  margin-top: 14px;
+  padding-block: 10px;
+  border-top: 1px solid var(--border);
+}
+.pmCatalog button {
+  justify-content: flex-start;
+}
+.pmEnvName .pmLocation small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pmTools {
+  flex: none;
+  gap: 2px;
+}
+.pmEnvName {
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  text-align: left;
+  height: auto;
+  padding: 4px 6px;
+  gap: 10px;
+}
+.pmEnvName .pmLocation {
+  display: grid;
+  gap: 3px;
+}
+.pmEnvName .pmLocation > span {
+  font-weight: 500;
+}
+.pmFind {
+  margin: 16px 0;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pmFind input {
+  min-width: 115px;
+  height: 27px;
+}
+.pmTarget {
+  margin-inline-start: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 100%;
+}
+.pmTarget select {
+  min-width: 0;
+  max-width: 200px;
+}
+.pmInventory .pmEnvironment .codicon-star-full,
+.pmEnvironment .codicon-star-full {
+  color: var(--vscode-charts-yellow, var(--vscode-focusBorder));
+}
+@media (max-width: 670px) {
+  .pmCatalog {
+    margin: 0;
+    padding-block: 3px;
+    flex-wrap: wrap;
+  }
+  .pmCatalog button {
+    gap: 5px;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 480px) {
+  .pmEnvironment {
+    flex-wrap: wrap;
+  }
+  .pmEnvironment .pmEnvName {
+    flex-basis: 100%;
+  }
+  .pmEnvironment .pmTools {
+    margin-inline-start: 25px;
+  }
+  .pmTarget {
+    margin: 0;
+  }
+  .pmSectionTitle button {
+    white-space: normal;
+    text-align: left;
+    height: auto;
+    min-height: 24px;
+  }
+}

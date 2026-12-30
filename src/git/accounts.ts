@@ -106,8 +106,38 @@ export class Accounts {
     await this.ctx.globalState.update('git.accounts', [...this.sources, source])
     return source
   }
+  private pending = Promise.resolve()
+  private lastGrantWrite?: { records: Binding[]; expires: number }
+  private get records() {
+    return this.ctx.globalState.get<Binding[]>('git.bindings', [])
+  }
+  // VS Code can deliver the preceding Memento snapshot after update() resolves.
+  // Never authorize from a stale snapshot or overwrite unrelated grants with it.
+  private settling(scope?: string) {
+    const last = this.lastGrantWrite
+    if (!last || Date.now() >= last.expires) return false
+    // A stale read grant must not prevent use of an unchanged push grant.
+    const snapshot = (rows: Binding[]) => JSON.stringify(scope ? rows.find((b) => b.scope === scope) : rows)
+    return snapshot(this.records) !== snapshot(last.records)
+  }
+  private async waitForBindings(scope?: string) {
+    while (this.settling(scope)) await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  private updateBindings(update: (current: Binding[]) => Binding[]) {
+    const task = this.pending.then(async () => {
+      await this.waitForBindings()
+      const next = update(this.records)
+      await this.ctx.globalState.update('git.bindings', next)
+      this.lastGrantWrite = { records: next, expires: Date.now() + 1000 }
+      await this.waitForBindings()
+    })
+    this.pending = task.catch(() => {})
+    return task
+  }
   get bindings() {
-    return this.ctx.globalState.get<Binding[]>('git.bindings', []).map((b) => ({
+    // Keep the list stable during a delayed echo. grant() separately checks live storage for this scope.
+    const rows = this.settling() ? this.lastGrantWrite!.records : this.records
+    return rows.map((b) => ({
       ...b,
       source:
         b.source.type === 'agent'
@@ -129,10 +159,7 @@ export class Accounts {
       'git.accounts',
       old ? this.sources.map((s) => (s.id === key ? source : s)) : [...this.sources, source],
     )
-    await this.ctx.globalState.update(
-      'git.bindings',
-      this.bindings.filter((b) => b.source.id !== key),
-    )
+    await this.updateBindings((rows) => rows.filter((b) => b.source.id !== key))
     return source
   }
   async remove(id: string) {
@@ -147,16 +174,10 @@ export class Accounts {
       'git.accounts',
       this.sources.filter((t) => t.id !== id),
     )
-    await this.ctx.globalState.update(
-      'git.bindings',
-      this.bindings.filter((b) => b.source.id !== id),
-    )
+    await this.updateBindings((rows) => rows.filter((b) => b.source.id !== id))
   }
   async revoke(scope: string) {
-    await this.ctx.globalState.update(
-      'git.bindings',
-      this.bindings.filter((b) => b.scope !== scope),
-    )
+    await this.updateBindings((rows) => rows.filter((b) => b.scope !== scope))
   }
   async url(
     repo: Repository,
@@ -191,6 +212,7 @@ export class Accounts {
     ])
   }
   private grant(scope: string) {
+    if (this.settling(scope)) return
     return this.bindings.find(
       (b) => b.scope === scope && b.approved && (b.inherited === undefined || b.inherited === this.policy(b)),
     )
@@ -344,7 +366,10 @@ export class Accounts {
             ...request.github,
           })
         : undefined
-    if (!select && !github && !selected && this.grant(scope)) return
+    if (!select && !github && !selected) {
+      await this.waitForBindings(scope)
+      if (this.grant(scope)) return
+    }
     const policy = this.policy(loc)
     if (
       !loc.host &&
@@ -412,8 +437,11 @@ export class Accounts {
     if (!decision) throw new v.CancellationError()
     signal?.throwIfAborted()
     if (push && decision !== once) {
-      const others = this.askPush.filter((s) => s !== scope)
-      await this.ctx.globalState.update('git.askPush', decision === ask ? [...others, scope] : others)
+      // Avoid a redundant Memento write immediately before storing the grant.
+      if (this.askPush.includes(scope) !== (decision === ask)) {
+        const others = this.askPush.filter((s) => s !== scope)
+        await this.ctx.globalState.update('git.askPush', decision === ask ? [...others, scope] : others)
+      }
       if (decision === ask) await this.revoke(scope)
     }
     if (decision !== remember) return binding
@@ -424,12 +452,11 @@ export class Accounts {
     await this.remember(binding)
   }
   private async remember(binding: Binding) {
-    await this.ctx.globalState.update('git.bindings', [
-      binding,
-      ...this.bindings.filter((b) => b.scope !== binding.scope),
-    ])
+    await this.updateBindings((rows) => [binding, ...rows.filter((b) => b.scope !== binding.scope)])
   }
   async login(scope: string, background: boolean, signal?: AbortSignal, once?: Binding): Promise<Login> {
+    if (!once && this.lastGrantWrite?.records.some((b) => b.scope === scope))
+      await this.waitForBindings(scope)
     const binding = once ?? this.grant(scope)
     if (!binding || scope !== (await this.scope(binding, binding.remote, binding.url, binding.push)))
       throw Error(tr('Authorization expired'))

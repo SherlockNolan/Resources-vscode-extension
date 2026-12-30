@@ -10,7 +10,7 @@
 
 **Resources everywhere. Managed in one place.**
 
-[![Project version](https://img.shields.io/badge/version-v0.24.0-2f80ed)](CHANGELOG.md#0240)
+[![Project version](https://img.shields.io/badge/version-v0.25.0-2f80ed)](CHANGELOG.md#0250)
 [![Install Resources from Visual Studio Marketplace](https://img.shields.io/badge/VS%20Marketplace-Install-0078D4)](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20Linux-0078D4)](#platform-support)
 [![Resources Noncommercial License](https://img.shields.io/badge/license-Resources%20Noncommercial-A42E2B)](LICENSE)
@@ -34,6 +34,14 @@ Review a local Git commit, edit `train.py` on `lab-gpu`, check which GPUs are fr
 **Try it offline.** Run **Resources: Quick Start** from the Command Palette for six interactive examples. The tour uses sample data and leaves your hosts disconnected. Choose **Read the user guide** in the tour to open the illustrated guide bundled with the extension. The interface follows the VS Code display language and supports English and Simplified Chinese.
 
 Already in a Remote-SSH, WSL or Dev Container window? Files uses the current connection. Install the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) there for Monitor and Git. For Windows SSH, select the host in Files. For WSL and running Docker containers, use [Connect to Environment](docs/getting-started.md#wsl-and-containers).
+
+## Set up a workspace for each task
+
+Open **Resources: Resources Manager · Workspace Profiles…**. In **All Resources**, pick a known environment to browse its folders or scan a specific directory for Git repositories. Adding a folder or repository links its environment to the profile. You can also add an environment on its own.
+
+**Switch Workspace Profile…** opens the chosen profile. By default, Resources connects its linked environments and starts Monitor as each becomes available. Returning to another profile keeps existing connections and stops only the automatic monitoring of environments you leave behind. You can [configure these choices independently](docs/settings.md#connection-and-monitoring).
+
+Browsing profiles and restoring editor tabs leave other machines offline. A profile can also keep [saved searches, commands and port forwards](docs/files.md#manage-profiles) together. You decide when to run them.
 
 ## Files and Explorer
 
@@ -87,11 +95,11 @@ The [illustrated workflow](docs/README.md#example-workflow) uses sample data and
 
 | Target | Files and Git | Monitor | Terminal |
 | --- | --- | --- | --- |
-| Local Windows x64 or Linux | Yes | On demand | Local shell |
-| Linux over SSH | Yes | On demand | SSH in the selected folder |
-| Windows x64 over SSH | OpenSSH SFTP and Git for Windows | On demand, with collector approval | PowerShell |
-| WSL on Windows | Linux tools in the distribution | On demand | Distribution shell |
-| Running Linux containers | Docker CLI on this computer or a connected Linux SSH host | On demand | Container shell |
+| Local Windows x64 or Linux | Yes | Yes | Local shell |
+| Linux over SSH | Yes | Yes | SSH in the selected folder |
+| Windows x64 over SSH | OpenSSH SFTP and Git for Windows | With collector approval | PowerShell |
+| WSL on Windows | Linux tools in the distribution | Yes | Distribution shell |
+| Running Linux containers | Docker CLI on this computer or a connected Linux SSH host | Yes | Container shell |
 | Current VS Code WSL or Dev Container folder | VS Code Files and Remote Helper for Git | With Remote Helper | VS Code remote terminal |
 
 Files uses SFTP on Linux SSH hosts. Git runs on the machine that holds the repository. The [getting started guide](docs/getting-started.md#requirements) covers shell, authentication, and GPU dependencies.

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { tr } from '../src/i18n'
 import { localAddress, targetAddress, type Server, type Snapshot, type Tunnel } from '../src/tunnels/types'
 import { Button, icon, persist, saved, send, useMessages } from './common'
+import { ScopeSelect } from './resourceControls'
 import { TunnelForm, type Editor } from './tunnelForm'
 import { atPointer, Menu, MenuItem, MoreMenu, type MenuTarget } from './menu'
 import './tunnels.css'
@@ -166,7 +167,7 @@ function TunnelRow({
 }
 
 export function TunnelsPage() {
-  const [{ servers, tunnels }, update] = useState<Snapshot>({ servers: [], tunnels: [] })
+  const [{ servers, tunnels, scope }, update] = useState<Snapshot>({ servers: [], tunnels: [] })
   const [ready, loaded] = useState(false)
   const [filter, select] = useState<string>(saved.filter || '')
   const [query, search] = useState('')
@@ -255,6 +256,7 @@ export function TunnelsPage() {
       style={{ '--tn-widths': widths.map((w) => w + 'px').join(' ') } as React.CSSProperties}
     >
       <header className="tn-header row">
+        {scope && <ScopeSelect scope={scope} />}
         <select value={filter} aria-label={tr('Server')} onChange={(e) => focus(e.target.value)}>
           <option value="">{tr('All Servers')}</option>
           {[...connected, ...servers.filter((s) => !s.online)].map((s) => (

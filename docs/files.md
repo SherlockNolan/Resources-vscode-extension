@@ -35,17 +35,23 @@ A profile can group folders from several machines without changing your VS Code 
    - Clear the field to switch drives or servers. Your selections carry over. Choose **OK** or press `Ctrl+Enter` to add them to the profile.
    - Use a folder’s context menu to add it directly, or choose **Add Current Folder to Resources Workspace** in a Files tab.
 3. Run **Resources: Group and Sort…** to group roots by host or show a flat list. Drag one project root onto another to reorder the shortcuts. Removing a project from the profile keeps the folder on disk.
-4. Use **Resources: Switch Workspace Profile…** to change sets. Resources saves your folders and the Git repositories you open in each profile. After restarting VS Code, choose a profile from **Resources Workspace** or **Resources Repositories**. The picker lists the last selection first. Offline shortcuts stay available until you choose to connect.
+4. Use **Resources: Switch Workspace Profile…** to change sets. Resources saves your folders and the Git repositories you open in each profile. After restarting VS Code, choose a profile from **Resources Workspace** or **Resources Repositories**. The picker lists the last selection first. The last profile stays inactive until you open it. Opening a profile connects all linked environments by default.
 
 ### Manage profiles
 
-From **Switch Workspace Profile…**, choose **Manage Workspace Profiles…**. You can also run **Resources: Manage Workspace Profiles…** from the Command Palette. Selecting a name in the editor lets you review or edit that profile without activating it. Choose **Switch to Profile** to use it.
+From **Switch Workspace Profile…**, choose **Manage Workspace Profiles…**. You can also run **Resources: Resources Manager · Workspace Profiles…** from the Command Palette. Selecting a name in the editor lets you review or edit that profile without activating it. Choose **Switch to Profile** to use it.
 
+Use **All Resources** to check the environments this computer knows about. The list includes local, SSH, remembered WSL and container targets, and the current VS Code remote window. Select a name to see known folders, repositories and port forwards. **Scan Folder…** looks for repositories under a directory you choose on an available environment.
+
+- Each folder and saved repository links its environment automatically. Use the pin action on an automatic link to keep that environment even if you later remove its last folder or repository.
+- Adding a saved port forward links its host. Selecting a rule opens the tunnels panel. A saved search reopens its filters for review. A command snippet offers **Run** in the current profile. Opening the profile leaves all three idle.
 - Click **Folders** or **Saved Git Repositories** to collapse or expand each list. Each profile remembers its layout. Counts and **Add** stay visible.
 - Use **New Profile** to start empty or the copy icon to duplicate the folders, saved repositories and preferences. Edits are saved automatically. The last remaining profile cannot be deleted.
 - Use **Add** in **Folders** for local and SSH folders. In **Saved Git Repositories**, select recent repositories or browse to folders containing a `.git` directory or file. A saved offline path does not connect its server.
 - Drag a row or focus it and press `Alt+Up/Down` to reorder. Moving a folder switches project sorting to manual. With grouping on, reorder folders within each server.
 - Removing an entry only changes the profile. Auto discovery can still find repositories inside the profile’s folders. Turn off **Auto Discover Repositories** to skip that scan for this profile. The Git settings still apply when discovery is enabled.
+
+**Resource Scope** filters lists by **Current Workspace**, **All Resources**, **Connected Only**, or **Favorites**. Change it in Resources Locations, the Files location menu, Monitor, Resources Repositories, the terminal picker, Search, or SSH Tunnels. Each area remembers its choice for this window. Search and Go to File share a choice and start with the combined VS Code and Resources workspace folders. A Files tab searches only the directory it displays.
 
 **Favorites** are shared across profiles. **Recent** keeps up to 30 folders. Switching hosts in the browser tries the last folder for that host, then falls back to its home directory.
 

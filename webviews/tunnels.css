@@ -310,3 +310,16 @@
     width: 84px;
   }
 }
+
+.tn-header .resourceScope {
+  flex: 0 0 clamp(154px, 16vw, 185px);
+  max-width: 100%;
+}
+@media (max-width: 670px) {
+  .tn-header:has(.resourceScope) {
+    flex-wrap: wrap;
+  }
+  .tn-header:has(.resourceScope) .tn-search {
+    flex: 1 1 130px;
+  }
+}

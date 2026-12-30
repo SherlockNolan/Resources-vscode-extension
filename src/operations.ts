@@ -1,3 +1,4 @@
+import type { ResourceCatalog } from './core/resources'
 import { workspace } from './remote/client'
 import { tr } from './i18n'
 import * as v from 'vscode'
@@ -21,6 +22,7 @@ export class Operations {
   constructor(
     private connections: Connections,
     private ctx: v.ExtensionContext,
+    private resources?: ResourceCatalog,
   ) {
     ctx.subscriptions.push(this.output)
   }
@@ -137,9 +139,10 @@ export class Operations {
     terminal.show()
   }
   async batch(preset?: { command: string; cwd: string }) {
+    const visible = this.resources?.visible('terminal')
     const options = this.connections
       .online()
-      .filter((s) => !s.windows)
+      .filter((s) => !s.windows && (!visible || visible(s.host)))
       .map((s) => s.host)
     if (!options.length) throw new Error(tr('No connected servers'))
     const selected = await v.window.showQuickPick(options, {

@@ -56,7 +56,7 @@ export class Tunnels {
             const [local, target, remote] = value.split(':')
             rule = {
               ...clean({ host, local: Number(local), target, remote: Number(remote), name: '' }),
-              id: randomUUID(),
+              id: 'legacy-' + JSON.stringify([host, value]),
             }
           } else {
             const old = value as Rule

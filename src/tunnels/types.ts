@@ -14,7 +14,7 @@ export interface Tunnel extends Rule {
   error?: string
 }
 export type Server = { host: string; online: boolean; connecting: boolean; configured: boolean }
-export type Snapshot = { servers: Server[]; tunnels: Tunnel[] }
+export type Snapshot = { scope?: import('../types').ResourceScope; servers: Server[]; tunnels: Tunnel[] }
 export const localAddress = (port: number) => '127.0.0.1:' + port
 export const targetAddress = (r: Draft) =>
   (r.target.includes(':') ? '[' + r.target + ']' : r.target) + ':' + r.remote

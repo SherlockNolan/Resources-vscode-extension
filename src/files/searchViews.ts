@@ -3,7 +3,7 @@ import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { tr } from '../i18n'
 import { type Connections, safely } from '../core/connections'
-import type { Entry, Location, SearchOptions } from '../types'
+import { resourceScopes, type Entry, type Location, type SearchOptions } from '../types'
 import { Discovery, type Sink } from './discovery'
 import { emptyQuery, type Query, type Scope } from './query'
 import { basename, contains, parent, paths, type Storage } from './storage'
@@ -65,14 +65,20 @@ export function registerSearch(
   )
   const views = new Set<() => void>()
   const state = ctx.globalState
-  const roots = (extra?: Location): Scope[] => {
-    const list: Location[] = [...tree.projectRoots(), ...tree.profiles.active.roots]
-    for (const folder of v.workspace.workspaceFolders ?? []) {
-      try {
-        list.push(provider.locate(folder.uri))
-      } catch {
-        /* Unsupported file provider */
-      }
+  const catalog = tree.resources
+  const roots = (extra?: Location, background = false): Scope[] => {
+    const scope = background ? 'workspace' : catalog.scope('search')
+    const saved =
+      scope === 'workspace' ? tree.profiles.active.roots : tree.profiles.all.flatMap((p) => p.roots)
+    let list: Location[] = [...catalog.workspaceRoots(), ...saved]
+    if (scope === 'connected') list = list.filter((x) => tree.online(x))
+    if (scope === 'favorites') {
+      const starred = new Set(catalog.favorites)
+      list = [
+        ...catalog.pins,
+        ...list.filter((x) => starred.has(x.host)),
+        ...catalog.recentRepos.flatMap((r) => (r.pin && r.loc ? [r.loc] : [])),
+      ]
     }
     if (extra) list.push(extra)
     return [
@@ -133,7 +139,7 @@ export function registerSearch(
         q,
         { ...sink, large, excluded: excluded.length ? skip : undefined },
         task.signal,
-        roots().some((r) => contains(r, root)),
+        roots(undefined, true).some((r) => contains(r, root)),
         mode,
         limit,
       )
@@ -144,13 +150,23 @@ export function registerSearch(
     }
   }
   let fingerprint = '',
+    indexFingerprint = '',
     timer: NodeJS.Timeout | undefined
   const changed = (force = false) => {
-    const all = roots()
-    const stamp = JSON.stringify([tree.profiles.active.id, all.map((r) => [r.id, r.online]).sort()])
+    const all = roots(undefined, true)
+    const stamp = JSON.stringify([
+      tree.profiles.active.id,
+      catalog.scope('search'),
+      roots()
+        .map((r) => [r.id, r.online])
+        .sort(),
+    ])
     if (!force && stamp === fingerprint) return
     fingerprint = stamp
     for (const f of views) f()
+    const backgroundStamp = JSON.stringify([tree.profiles.active.id, all.map((x) => [x.id, x.online])])
+    if (!force && backgroundStamp === indexFingerprint) return
+    indexFingerprint = backgroundStamp
     if (timer) clearTimeout(timer)
     for (const ctrl of running.values()) ctrl.abort()
     running.clear()
@@ -209,7 +225,12 @@ export function registerSearch(
       changed(true)
     }
   }
-  const open = (extra?: Location, initial?: { q: Query; ids?: string[] }) => {
+  const open = (
+    extra?: Location,
+    initial?: { q: Query; ids?: string[] },
+    saveTo?: string,
+    presetRoots: Location[] = [],
+  ) => {
     const panel = v.window.createWebviewPanel(
       'personalResources.searchPage',
       tr('Resources Search'),
@@ -217,14 +238,29 @@ export function registerSearch(
       { retainContextWhenHidden: true },
     )
     panel.iconPath = v.Uri.joinPath(ctx.extensionUri, 'resources', 'search.svg')
-    bind(panel, false, extra, initial)
+    bind(panel, false, extra, initial, saveTo, presetRoots)
   }
   function bind(
     view: v.WebviewPanel | v.WebviewView,
     sidebar: boolean,
     extra?: Location,
     initial?: { q: Query; ids?: string[] },
+    saveTo?: string,
+    presetRoots: Location[] = [],
   ) {
+    const originalScope = catalog.scope('search')
+    const originalProfile = tree.profiles.active.id
+    const offered = () => {
+      const includeSaved =
+        catalog.scope('search') === originalScope && tree.profiles.active.id === originalProfile
+      const list = roots(includeSaved ? extra : undefined)
+      if (!includeSaved) return list
+      for (const loc of presetRoots) {
+        const id = locationId(loc)
+        if (!list.some((r) => r.id === id)) list.push({ ...loc, id, online: tree.online(loc) })
+      }
+      return list
+    }
     const web = view.webview
     let control: AbortController | undefined
     let hits: Entry[] = []
@@ -232,7 +268,16 @@ export function registerSearch(
     const update = () => {
       control?.abort()
       hits = []
-      post('scopes', { roots: roots(extra), profile: tree.profiles.active.name, initial })
+      const available = offered()
+      post('scopes', {
+        roots: available,
+        profile: tree.profiles.title(tree.profiles.all.find((x) => x.id === saveTo)),
+        scope: catalog.scope('search'),
+        initial: initial && {
+          q: initial.q,
+          ids: initial.ids?.filter((id) => available.some((r) => r.id === id)),
+        },
+      })
       initial = undefined
     }
     views.add(update)
@@ -242,6 +287,30 @@ export function registerSearch(
           switch (m.type) {
             case 'ready':
               update()
+              break
+            case 'scope':
+              catalog.filter('search', m.scope)
+              break
+            case 'saveSearch': {
+              const profile = tree.profiles.all.find((x) => x.id === saveTo) ?? tree.profiles.active
+              const selected = offered()
+                .filter((x) => Array.isArray(m.ids) && m.ids.includes(x.id))
+                .map(({ host, path }) => ({ host, path }))
+              if (!selected.length) break
+              const name = await v.window.showInputBox({
+                title: tr('Save Search'),
+                prompt: tr('Stored locally with search terms and selected folders. Omit secrets.'),
+              })
+              if (name?.trim())
+                await catalog.save('searches', profile.id, {
+                  name: name.trim(),
+                  query: query(m.q),
+                  roots: selected,
+                })
+              break
+            }
+            case 'savedSearches':
+              await pickSearch()
               break
             case 'cache':
               await clear()
@@ -273,7 +342,7 @@ export function registerSearch(
               const signal = control.signal
               hits = []
               post('begin')
-              const selected = roots(extra).filter((r) => m.ids?.includes(r.id))
+              const selected = offered().filter((r) => m.ids?.includes(r.id))
               const seen = new Set<string>()
               await Promise.all(
                 selected.map(async (root) => {
@@ -325,7 +394,27 @@ export function registerSearch(
     let redraw: NodeJS.Timeout | undefined,
       partial = false
     picker.matchOnDescription = true
-    picker.title = tr('Go to File · Resources')
+    const labels = {
+      all: tr('All Resources'),
+      workspace: tr('Current Workspace'),
+      connected: tr('Connected Only'),
+      favorites: tr('Favorites'),
+    }
+    picker.title = tr('Go to File · Resources') + ' · ' + labels[catalog.scope('search')]
+    picker.buttons = [{ iconPath: new v.ThemeIcon('filter'), tooltip: tr('Resource Scope') }]
+    picker.onDidTriggerButton(() => {
+      picker.hide()
+      safely(
+        (async () => {
+          const chosen = await v.window.showQuickPick(
+            resourceScopes.map((value) => ({ label: labels[value], value })),
+            { title: tr('Resource Scope') },
+          )
+          if (chosen) catalog.filter('search', chosen.value)
+          await quick()
+        })(),
+      )
+    })
     picker.placeholder = tr('Type a file name or path')
     picker.busy = true
     const cancel = () => picker.hide()
@@ -394,7 +483,31 @@ export function registerSearch(
       }
     }
   }
-  register('searchAll', () => open())
+  async function pickSearch(key?: string, profileId?: string) {
+    const profile = tree.profiles.all.find((p) => p.id === profileId) ?? tree.profiles.active
+    const presets = catalog.library('searches').filter((x) => profile.searches?.includes(x.id))
+    if (!presets.length) {
+      await v.window.showInformationMessage(tr('No saved searches in this profile.'))
+      return
+    }
+    const id =
+      key ??
+      (
+        await v.window.showQuickPick(
+          presets.map((x) => ({ label: x.name, id: x.id })),
+          { title: tr('Saved Searches') },
+        )
+      )?.id
+    const item = presets.find((x) => x.id === id)
+    if (item)
+      open(undefined, { q: query(item.query), ids: item.roots.map(locationId) }, profileId, item.roots)
+  }
+  register('openSavedSearch', pickSearch)
+  register('searchAll', (profileId?: string) => {
+    const p = tree.profiles.all.find((x) => x.id === profileId)
+    if (p) open(undefined, { q: emptyQuery, ids: p.roots.map(locationId) }, p.id, p.roots)
+    else open()
+  })
   register('searchSidebar', () => v.commands.executeCommand(id + 'searchView.focus'))
   register('quickFile', quick)
   register('searchCache', clear)
@@ -432,6 +545,9 @@ export function registerSearch(
     }),
     tree.projects.onDidChangeTreeData!(() => changed()),
     sessions.onChange(() => changed()),
+    catalog.subscribe((area) => {
+      if (!area || area === 'search' || area === 'git') changed()
+    }),
     {
       dispose: () => {
         clearTimeout(timer)

@@ -39,7 +39,18 @@ export type Action =
   | 'search'
   | 'reveal'
 export type HostStatus = 'Not Connected' | 'Connecting' | 'Connected' | 'Disconnected'
+export const resourceScopes = ['workspace', 'all', 'connected', 'favorites'] as const
+export type ResourceScope = (typeof resourceScopes)[number]
+export type ResourceModule = 'files' | 'monitor' | 'git' | 'search' | 'terminal' | 'tunnels'
+export type EnvironmentKind = 'local' | 'ssh' | 'wsl' | 'docker'
 export interface HostInfo {
+  kind?: EnvironmentKind
+  name?: string
+  owner?: string
+  favorite?: boolean
+  missing?: boolean
+  included?: boolean
+  outside?: boolean
   workspace?: boolean
   host: string
   platform?: 'windows' | 'linux'
@@ -85,6 +96,7 @@ export interface QuickAccess {
   favorites: Location[]
 }
 export interface FilePage {
+  scope?: ResourceScope
   folder: Location
   items: Entry[]
   roots: Entry[]
@@ -202,6 +214,9 @@ export interface Details {
   ss?: boolean
 }
 export interface MonitorPage {
+  scope?: ResourceScope
+  canWSL?: boolean
+  profile?: string
   tunnels?: number
   host?: string
   hosts: HostInfo[]

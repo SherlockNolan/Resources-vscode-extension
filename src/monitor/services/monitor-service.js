@@ -121,9 +121,9 @@ class MonitorService {
     if (intervalChanged) this.scheduler.setRefreshInterval(runtimeConfig.refreshInterval * 1000);
   }
   readSnapshot() { return this.snapshotStore.read(); }
-  dispose() {
+  dispose({ keepRunner = false } = {}) {
     this.scheduler.dispose();
-    this.commandRunner.dispose();
+    if (!keepRunner) this.commandRunner.dispose();
   }
 }
 

@@ -13,7 +13,7 @@
     "url": "https://github.com/SherlockNolan/Resources-vscode-extension/issues"
   },
   "description": "Files and Git over SSH with on-demand Windows and Linux monitoring on local and remote hosts",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -569,6 +569,24 @@
         "icon": "$(folder-library)"
       },
       {
+        "command": "personalResources.filesScope",
+        "title": "%filesScope.title%",
+        "category": "Resources",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "personalResources.gitScope",
+        "title": "%gitScope.title%",
+        "category": "Resources",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "personalResources.terminalScope",
+        "title": "%terminalScope.title%",
+        "category": "Resources",
+        "icon": "$(filter)"
+      },
+      {
         "command": "personalResources.manageProfiles",
         "title": "%manageProfiles.title%",
         "category": "Resources",
@@ -722,6 +740,16 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "personalResources.filesScope",
+          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "group": "navigation@5"
+        },
+        {
+          "command": "personalResources.gitScope",
+          "when": "view == personalResources.git.repos",
+          "group": "navigation@8"
+        },
         {
           "command": "personalResources.connectEnvironment",
           "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
@@ -1981,6 +2009,34 @@
             }
           ],
           "markdownDescription": "%git.authorization.markdownDescription%"
+        },
+        "personalResources.profiles.autoConnect": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%profiles.autoConnect.description%"
+        },
+        "personalResources.profiles.autoMonitor": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%profiles.autoMonitor.description%"
+        },
+        "personalResources.profiles.onSwitch": {
+          "type": "string",
+          "default": "stopMonitoring",
+          "scope": "application",
+          "description": "%profiles.onSwitch.description%",
+          "enum": [
+            "stopMonitoring",
+            "keep",
+            "disconnect"
+          ],
+          "enumDescriptions": [
+            "%profiles.onSwitch.stopMonitoring%",
+            "%profiles.onSwitch.keep%",
+            "%profiles.onSwitch.disconnect%"
+          ]
         },
         "personalResources.remote.autoMonitor": {
           "type": "boolean",

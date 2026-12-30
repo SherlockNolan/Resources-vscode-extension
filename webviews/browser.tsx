@@ -1,5 +1,7 @@
 import { tr, displayLanguage } from '../src/i18n'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { groups, scopeLabel } from './resourceControls'
+import { resourceScopes, type ResourceScope } from '../src/types'
 import { AddressInput } from './address'
 import { FileNavigation } from './fileNavigation'
 import { atPointer, Menu, MenuItem, type MenuTarget } from './menu'
@@ -111,6 +113,7 @@ export function Browser() {
   const [navigation, setNavigation] = useState<{ rows: FolderRow[]; reveal: number }>({ rows: [], reveal: 0 })
   const [navWidth, setNavWidth] = useState<number>(saved.navWidth || 226)
   const [navHidden, setNavHidden] = useState(false)
+  const [scope, setScope] = useState<ResourceScope>()
   const [hosts, setHosts] = useState<HostInfo[]>([])
   const [offline, setOffline] = useState<Location>()
   const [history, setHistory] = useState<Location[]>(saved.history || [])
@@ -199,6 +202,7 @@ export function Browser() {
         break
       case 'hosts':
         setHosts(m.hosts)
+        setScope(m.scope)
         break
       case 'fileRoots':
         setLocalRoots(m.roots)
@@ -207,6 +211,7 @@ export function Browser() {
         setOffline(m.folder)
         setBusy(false)
         setHosts(m.hosts)
+        setScope(m.scope)
         break
       case 'searchProgress':
         setPage((prev) => prev && { ...prev, query: m.text, items: m.items, directory: undefined })
@@ -232,6 +237,7 @@ export function Browser() {
         const next = m.page as FilePage
         setOffline(undefined)
         setHosts(next.hosts)
+        setScope(next.scope)
         setPage(next)
         setLocalRoots(next.roots)
         setBusy(next.directory?.loading ?? false)
@@ -395,6 +401,8 @@ export function Browser() {
       value={'host:' + (folder?.host || '')}
       onChange={(e) => {
         const value = e.target.value
+        if (value.startsWith('scope:')) return send('scope', { scope: value.slice(6) })
+        if (value === 'manager' || value === 'discover') return send(value)
         const drive = localDrives.find((loc) => driveValue(loc) === value)
         if (drive) {
           go(drive)
@@ -419,13 +427,29 @@ export function Browser() {
           ))}
         </optgroup>
       )}
-      {hosts.map((h) => (
-        <option key={h.host} value={'host:' + h.host}>
-          {h.host}
-          {h.workspace ? ' · VS Code' : ''}
-          {h.status === 'Connected' ? '' : tr(' · Connect')}
-        </option>
+      {groups(hosts).map((g) => (
+        <optgroup key={g.kind} label={g.title}>
+          {g.rows.map((h) => (
+            <option key={h.host} value={'host:' + h.host}>
+              {h.name || h.host}
+              {h.workspace ? ' · VS Code' : ''}
+              {h.status === 'Connected' ? '' : tr(' · Connect')}
+            </option>
+          ))}
+        </optgroup>
       ))}
+      {scope && (
+        <optgroup label={tr('Resource Scope')}>
+          {resourceScopes.map((s) => (
+            <option key={s} value={'scope:' + s}>
+              {s === scope ? '✓ ' : ''}
+              {scopeLabel(s)}
+            </option>
+          ))}
+          <option value="discover">{tr('Connect to Environment…')}</option>
+          <option value="manager">{tr('Resources Manager')}</option>
+        </optgroup>
+      )}
     </select>
   )
   if (!page || !folder || offline)

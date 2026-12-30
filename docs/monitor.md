@@ -2,7 +2,7 @@
 
 [User guide](README.md) · [Refresh settings](settings.md#connection-and-monitoring) · [Missing metrics](troubleshooting.md#monitoring)
 
-Open **Monitor** in the Activity Bar. Choose **Local · Windows**, **Local · Linux**, or an SSH alias to start sampling. To keep the monitor beside your code, choose **Open in Editor** and move the tab to another editor group.
+Open **Monitor** in the Activity Bar. Choose **Local · Windows**, **Local · Linux**, an SSH alias, a WSL distribution, or a Docker container to start sampling. Use **WSL** or **Docker** in Monitor to discover targets directly. To choose a container on another machine, first connect its Linux SSH host. To keep the monitor beside your code, choose **Open in Editor** and move the tab to another editor group.
 
 <p align="center">
   <img src="images/monitor.png" width="414" alt="Overview on lab-gpu with GPU selection active. GPUs 2 and 3 are idle, and the data volume is 91 percent full.">
@@ -18,6 +18,8 @@ In a trusted Remote-SSH folder, choose **Install Remote Helper** in Monitor if t
 
 The helper starts monitoring the current host by default. Disable `personalResources.remote.autoMonitor` to start manually. Stopping collection on a host marked **VS Code** keeps the window and its SSH connection open.
 
+Opening a [Resources profile](files.md#workspace-profiles) starts monitoring its available members by default. Turn off `personalResources.profiles.autoMonitor` for manual sampling. With automatic connection disabled, Monitor waits until you connect each member.
+
 Click the machine name at the top to switch targets. Each active target keeps up to 30 minutes of samples in memory. Choose **1 min**, **5 min**, **10 min**, or **30 min** to change the time span behind the cards.
 
 | Action | Effect |
@@ -25,10 +27,10 @@ Click the machine name at the top to switch targets. Each active target keeps up
 | Show the target in a focused VS Code window | Refresh every second by default |
 | Switch away, hide the panel, or unfocus the window | Continue sampling every 5 seconds by default |
 | **Pause Refreshing** | Suspend sampling and retain the current view. Select **Resume Refreshing** to continue. |
-| **Stop Monitoring** on the local machine | End local collection |
+| **Stop Monitoring** | End collection while keeping file access, terminals and port forwards available |
 | **Disconnect** on a server connected through Resources | Close the remote session, including any shared Linux Files connection |
 
-Set the foreground refresh interval from the Monitor toolbar. Use **Monitor Settings** beside the dropdown to enter a custom interval, set the background refresh interval, or change how many minutes of history are kept and shown. To stop sampling while keeping remote files open, use **Pause Refreshing**. Reloading VS Code clears the session history.
+Set the foreground refresh interval from the Monitor toolbar. Use **Monitor Settings** beside the dropdown to enter a custom interval, set the background refresh interval, or change how many minutes of history are kept and shown. To suspend sampling temporarily, use **Pause Refreshing**. Reloading VS Code clears the session history.
 
 ## Read the overview
 

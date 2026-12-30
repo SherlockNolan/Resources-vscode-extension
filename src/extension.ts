@@ -4,6 +4,8 @@ import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { chooseEnvironment } from './core/environments'
+import { ProfileRuntime } from './core/profileRuntime'
+import { resourceScopes, type ResourceModule } from './types'
 import { TabLabels } from './core/tabLabels'
 import { Connections, report, safely, settings } from './core/connections'
 import { configPath, message, Session } from './core/ssh'
@@ -151,12 +153,61 @@ export async function activate(ctx: v.ExtensionContext) {
   )
   const tree = new Tree(sessions, storage, ctx, transfers, directories)
   const provider = new RemoteFiles(storage, () => sessions.online().map((s) => s.host), refresh)
-  const ops = new Operations(sessions, ctx)
-  const tunnelPanel = new TunnelPanel(ctx, sessions, render, () => {
+  const resources = tree.resources
+  resources.workspaceRoots = () =>
+    (v.workspace.workspaceFolders ?? []).flatMap((f) => {
+      try {
+        return [provider.locate(f.uri)]
+      } catch {
+        return []
+      }
+    })
+  await resources.initialize()
+  const ops = new Operations(sessions, ctx, resources)
+  const tunnelPanel = new TunnelPanel(ctx, sessions, render, resources, () => {
     for (const board of boards) send(board)
   })
+  resources.tunnels = () => tunnelPanel.tunnels.list()
   const tabLabels = new TabLabels(ctx)
-  const git = new Git(ctx, sessions, storage, provider, ops, render, refresh, tree.profiles, tabLabels)
+  const git = new Git(
+    ctx,
+    sessions,
+    storage,
+    provider,
+    ops,
+    render,
+    refresh,
+    tree.profiles,
+    tabLabels,
+    resources,
+  )
+  const runtime = new ProfileRuntime(
+    resources,
+    (s) => startMonitor(s, 'profile'),
+    (host) => {
+      const list: string[] = []
+      for (const t of transfers.items)
+        if (
+          (t.host === host || t.hosts?.includes(host)) &&
+          (t.status === 'Queued' || t.status === 'In Progress')
+        )
+          list.push(tr('Transfer') + ' · ' + t.name)
+      for (const label of git.runner.pendingWrites(host)) list.push('Git · ' + label)
+      for (const t of resources.tunnels())
+        if (t.host === host && !['Failed', 'Stopped'].includes(t.phase))
+          list.push(tr('Port Forward') + ' · ' + (t.name || t.remote))
+      const count = sessions.all.get(host)?.children.size
+      if (count) list.push(tr('Open terminals: {0}', count))
+      for (const doc of v.workspace.textDocuments) {
+        if (!doc.isDirty || doc.uri.scheme !== scheme) continue
+        try {
+          if (provider.locate(doc.uri).host === host) list.push(tr('Unsaved') + ' · ' + doc.uri.path)
+        } catch {}
+      }
+      return list
+    },
+  )
+  ctx.subscriptions.push(runtime)
   const clipboard = new FileClipboard(storage, ctx.globalStorageUri.fsPath, report)
   ctx.subscriptions.push(clipboard)
   const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh, clipboard)
@@ -300,7 +351,13 @@ export async function activate(ctx: v.ExtensionContext) {
         tab.roots = undefined
         tab.folder = loc
         tabLabels.update(tab.panel, loc)
-        void web.postMessage({ type: 'offline', host: loc.host, hosts: sessions.list(), folder: loc })
+        void web.postMessage({
+          type: 'offline',
+          host: loc.host,
+          hosts: resources.hosts('files', loc.host),
+          scope: resources.scope('files'),
+          folder: loc,
+        })
         return
       }
       if (!query) {
@@ -327,7 +384,8 @@ export async function activate(ctx: v.ExtensionContext) {
         ...directoryPage(tab),
         roots,
         favorites: tree.pins,
-        hosts: sessions.list(),
+        hosts: resources.hosts('files', loc.host),
+        scope: resources.scope('files'),
         hidden: tree.hidden,
         query: query?.text,
         tasks: transfers.items.slice(0, 30),
@@ -494,6 +552,18 @@ export async function activate(ctx: v.ExtensionContext) {
             case 'loadMore':
               if (tab.panel.visible && tab.directoryShown) await tab.directory?.listing.next()
               break
+            case 'scope':
+              resources.filter('files', m.scope)
+              break
+            case 'manager':
+              await v.commands.executeCommand(id + 'manageProfiles')
+              break
+            case 'discover': {
+              const host = await chooseEnvironment(sessions, undefined, false)
+              if (!host) break
+              m.host = host
+              m.type = 'connect'
+            }
             case 'switchHost':
             case 'connect': {
               const revision = tab.serial
@@ -563,10 +633,10 @@ export async function activate(ctx: v.ExtensionContext) {
       Array.from(boards).some((board) => board.target.visible && board.host === session.host)
     return monitorSetting(fg ? 'interval' : 'backgroundInterval')
   }
-  function startMonitor(session: Session) {
+  function startMonitor(session: Session, source: NonNullable<Session['monitorSource']> = 'manual') {
     if (needsHelper(session.host)) return
     session.setHistoryMinutes(monitorSetting('monitor.historyMinutes'))
-    session.startMonitor(interval(session))
+    session.startMonitor(interval(session), source)
   }
   function cadence() {
     for (const s of sessions.monitored()) {
@@ -589,7 +659,10 @@ export async function activate(ctx: v.ExtensionContext) {
     const page: MonitorPage = {
       host: board.host,
       tunnels: board.host ? tunnelPanel.tunnels.count(board.host) : 0,
-      hosts: sessions.monitorList(),
+      hosts: resources.hosts('monitor', board.host),
+      scope: resources.scope('monitor'),
+      canWSL: process.platform === 'win32',
+      profile: tree.profiles.title(),
       model: s?.model,
       points,
       details: s?.details,
@@ -673,14 +746,30 @@ export async function activate(ctx: v.ExtensionContext) {
             indicators()
             return
           }
-          if (m.type === 'choose') {
-            const s = await sessions.chooseMonitor(m.host)
+          if (m.type === 'scope') return resources.filter('monitor', m.scope)
+          if (m.type === 'manager') return v.commands.executeCommand(id + 'manageProfiles')
+          if (m.type === 'favorite' && typeof m.host === 'string') return resources.favorite(m.host)
+          if (
+            m.type === 'addEnvironment' &&
+            typeof m.host === 'string' &&
+            (!m.host || sessions.aliases.includes(m.host))
+          )
+            return resources.link(tree.profiles.active.id, 'environments', m.host, true)
+          if (m.type === 'choose' || m.type === 'discover') {
+            const host =
+              m.type === 'discover'
+                ? await chooseEnvironment(sessions, m.kind === 'wsl' ? 'wsl' : 'docker', false)
+                : m.host
+            if (typeof host !== 'string') return
+            const wasRunning = sessions.monitor(host)?.monitoring
+            const s = await sessions.chooseMonitor(host)
             if (s) {
               board.lastSent = undefined
               board.host = s.host
               if ('title' in target && 'onDidChangeViewState' in target)
                 target.title = 'Monitor · ' + (s.host || tr('Local'))
               startMonitor(s)
+              if (!wasRunning && s.monitoring) s.monitorSource = 'manual'
               cadence()
               send(board)
             }
@@ -717,8 +806,10 @@ export async function activate(ctx: v.ExtensionContext) {
             return
           }
           if (m.type === 'full') return showMonitor(board.host)
-          if (m.type === 'disconnect') {
-            sessions.closeMonitor(m.host)
+          if (m.type === 'stopMonitor' || m.type === 'disconnect') {
+            if (typeof m.host !== 'string') return
+            if (m.type === 'stopMonitor' || !m.host || m.host === native?.host) sessions.closeMonitor(m.host)
+            else sessions.close(m.host)
             return
           }
           const session = sessions.monitor(board.host)
@@ -801,7 +892,7 @@ export async function activate(ctx: v.ExtensionContext) {
       if (e.affectsConfiguration('personalResources.sshConfig')) safely(sessions.load())
       if (native?.info && e.affectsConfiguration('personalResources.remote.autoMonitor')) {
         const s = sessions.get(native.host)
-        if (settings().get('remote.autoMonitor', true)) startMonitor(s)
+        if (settings().get('remote.autoMonitor', true)) startMonitor(s, 'native')
         else s.stopWorkspaceMonitor()
       }
       if (e.affectsConfiguration(directoryPageSetting)) refresh()
@@ -820,10 +911,30 @@ export async function activate(ctx: v.ExtensionContext) {
       indicators()
       for (const tab of tabs)
         if (tab.panel.visible && tab.ready) {
-          void tab.panel.webview.postMessage({ type: 'hosts', hosts: sessions.list() })
+          void tab.panel.webview.postMessage({
+            type: 'hosts',
+            hosts: resources.hosts('files', tab.folder.host),
+            scope: resources.scope('files'),
+          })
           const loc = tab.directory?.listing.location ?? tab.folder
           if (host && loc.host === host) safely(loadTab(tab, 'refresh', loc))
         }
+    }),
+    resources.subscribe((area) => {
+      if (!area || area === 'files') {
+        // Profile commands own workspace reveals. Rebuilding that tree here races the pending selection.
+        tree.refreshLocations()
+        for (const tab of tabs)
+          if (tab.ready && tab.panel.visible) {
+            void tab.panel.webview.postMessage({
+              type: 'hosts',
+              hosts: resources.hosts('files', tab.folder.host),
+              scope: resources.scope('files'),
+            })
+            updateNavigation(tab)
+          }
+      }
+      if (!area || area === 'monitor') for (const board of boards) send(board)
     }),
     sessions.onFrame((host) => {
       for (const b of boards) if (b.host === host) send(b)
@@ -836,6 +947,23 @@ export async function activate(ctx: v.ExtensionContext) {
       if (tab.panel.visible)
         void tab.panel.webview.postMessage({ type: 'tasks', tasks: transfers.items.slice(0, 30) })
   })
+  async function pickScope(area: ResourceModule) {
+    const labels = {
+      workspace: tr('Current Workspace'),
+      all: tr('All Resources'),
+      connected: tr('Connected Only'),
+      favorites: tr('Favorites'),
+    }
+    const selected = await v.window.showQuickPick(
+      resourceScopes.map((scope) => ({
+        scope,
+        label: (resources.scope(area) === scope ? '$(check) ' : '') + labels[scope],
+      })),
+      { title: tr('Resource Scope') },
+    )
+    if (selected) resources.filter(area, selected.scope)
+  }
+  for (const area of ['files', 'git', 'terminal'] as const) register(area + 'Scope', () => pickScope(area))
   register('connectEnvironment', (kind?: unknown) =>
     chooseEnvironment(sessions, kind === 'wsl' || kind === 'docker' ? kind : undefined),
   )
@@ -852,8 +980,32 @@ export async function activate(ctx: v.ExtensionContext) {
   })
   register('config', () => v.commands.executeCommand('vscode.open', v.Uri.file(configPath(sessions.config))))
   register('interactive', async (arg?: Item | string) => {
-    const host = selectHost(arg) || (await sessions.choose(false))
-    if (host && sessions.targets.has(host)) {
+    let host = selectHost(arg)
+    if (host === undefined) {
+      const visible = resources.visible('terminal')
+      const choice = await v.window.showQuickPick(
+        [
+          { label: '$(filter) ' + tr('Resource Scope'), host: undefined },
+          ...resources
+            .environments()
+            .filter((e) => visible(e.host))
+            .map((e) => ({
+              label: e.name || e.host,
+              host: e.host,
+              description: e.local ? tr('Local') : tr(e.status),
+            })),
+        ],
+        { title: tr('Open Terminal') },
+      )
+      if (!choice) return
+      if (choice.host === undefined) {
+        await pickScope('terminal')
+        return v.commands.executeCommand(id + 'interactive')
+      }
+      host = choice.host
+    }
+    if (host === '') return v.window.createTerminal({ cwd: v.Uri.file(homedir()) }).show()
+    if (host && (sessions.targets.has(host) || native?.host === host)) {
       const s = await sessions.connect(host)
       if (s) ops.terminal({ host, path: s.home })
     } else if (host) ops.terminal({ host, path: '/' }, true)
@@ -982,7 +1134,7 @@ export async function activate(ctx: v.ExtensionContext) {
     const available = await native.connect()
     const s = sessions.attach()
     if (s && available) {
-      if (settings().get('remote.autoMonitor', true) && !s.monitoring) startMonitor(s)
+      if (settings().get('remote.autoMonitor', true) && !s.monitoring) startMonitor(s, 'native')
       await git.syncWorkspace()
     }
     refresh()
@@ -1048,7 +1200,7 @@ export async function activate(ctx: v.ExtensionContext) {
     )
     safely(offer())
   }
-  registerProfileManager(ctx, panel, render, sidebar, tree.profiles, storage, () =>
+  registerProfileManager(ctx, panel, render, sidebar, tree.profiles, storage, resources, browse, () =>
     git.recent.flatMap((x) => (x.loc ? [x.loc] : [])),
   )
   registerQuickStart(ctx, panel, render)

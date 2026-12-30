@@ -3,6 +3,7 @@ import type { ProfileSection as Section } from '../src/files/profiles'
 import type { ProfileState, ManagedProfile } from '../src/files/profileManager'
 import { tr } from '../src/i18n'
 import { Button, Checkbox, icon, send, useMessages, persist, saved } from './common'
+import { References, InventoryPage } from './managedResources'
 import './profiles.css'
 
 type Run = (type: string, args?: object) => void
@@ -14,7 +15,7 @@ function Locations({
   toggle,
 }: {
   profile: ManagedProfile
-  section: Section
+  section: 'roots' | 'repositories'
   run: Run
   collapsed: boolean
   toggle: () => void
@@ -114,6 +115,11 @@ function Locations({
                         </span>
                       )}
                       <Button
+                        name="go-to-file"
+                        title={tr('Open')}
+                        click={() => run('location', { section, key, action: 'open' })}
+                      />
+                      <Button
                         name="close"
                         title={tr('Remove {0} from profile', name)}
                         click={() => run('remove', { section, key })}
@@ -187,6 +193,7 @@ function Preferences({ profile: p, run }: { profile: ManagedProfile; run: Run })
 export function ProfileManager() {
   const [data, setData] = useState<ProfileState>()
   const [selected, select] = useState<string | undefined>(saved.profile)
+  const [inventory, setInventory] = useState(false)
   const [busy, setBusy] = useState(false)
   const [folds, setFolds] = useState<Record<string, Section[]>>({})
   const choose = (id: string) => {
@@ -217,21 +224,45 @@ export function ProfileManager() {
       setFolds({ ...folds, [p.id]: next })
       send('collapse', { id: p.id, section, collapsed: !collapsed })
     }
+    if (section !== 'roots' && section !== 'repositories') {
+      return (
+        data.inventory && (
+          <References
+            p={p}
+            inventory={data.inventory}
+            section={section}
+            run={run}
+            collapsed={collapsed}
+            toggle={toggle}
+          />
+        )
+      )
+    }
     return <Locations profile={p} section={section} run={run} collapsed={collapsed} toggle={toggle} />
   }
   return (
     <main className="pm" aria-busy={busy}>
       <nav aria-label={tr('Workspace Profiles')}>
         <h2>{tr('Workspace Profiles')}</h2>
-        <button className="primary" disabled={busy} onClick={() => run('new')}>
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() => {
+            setInventory(false)
+            run('new')
+          }}
+        >
           {tr('New Profile')}
         </button>
         <div className="pmList">
           {data.profiles.map((item) => (
             <button
               key={item.id}
-              aria-pressed={item.id === p.id}
-              onClick={() => choose(item.id)}
+              aria-pressed={!inventory && item.id === p.id}
+              onClick={() => {
+                setInventory(false)
+                choose(item.id)
+              }}
               title={item.name}
             >
               {icon('folder-library')}
@@ -244,34 +275,64 @@ export function ProfileManager() {
             </button>
           ))}
         </div>
+        {data.inventory && (
+          <div className="pmList pmCatalog">
+            <button aria-pressed={inventory} onClick={() => setInventory(true)}>
+              {icon('server-environment')}
+              <span>{tr('All Resources')}</span>
+            </button>
+            <button onClick={() => run('accounts')}>
+              {icon('account')}
+              <span>{tr('Accounts and Access')}</span>
+            </button>
+            <button onClick={() => run('settings')}>
+              {icon('settings-gear')}
+              <span>{tr('Settings')}</span>
+            </button>
+          </div>
+        )}
       </nav>
-      <div className="pmBody" key={p.id}>
-        <div className="pmContent">
-          <header className="pmHeading">
-            <h1 title={p.name}>{p.name}</h1>
-            <Button name="edit" title={tr('Rename Workspace Profile')} click={() => run('rename')} />
-            <Button name="copy" title={tr('Duplicate Profile')} click={() => run('copy')} />
-            <Button
-              name="trash"
-              title={tr('Delete Profile')}
-              disabled={data.profiles.length <= 1}
-              click={() => run('delete')}
-            />
-            {active ? (
-              <span className="pmActive">
-                {icon('check')}
-                {tr('Active')}
-              </span>
-            ) : (
-              <button className="primary" disabled={busy} onClick={() => run('select')}>
-                {tr('Switch to Profile')}
-              </button>
-            )}
-          </header>
-          {locations('roots')}
-          {locations('repositories')}
-          <Preferences profile={p} run={run} />
-        </div>
+      <div className="pmBody" key={inventory ? 'catalog' : p.id}>
+        {inventory && data.inventory ? (
+          <InventoryPage
+            p={p}
+            run={run}
+            inventory={data.inventory}
+            profiles={data.profiles}
+            select={choose}
+          />
+        ) : (
+          <div className="pmContent">
+            <header className="pmHeading">
+              <h1 title={p.name}>{p.name}</h1>
+              <Button name="edit" title={tr('Rename Workspace Profile')} click={() => run('rename')} />
+              <Button name="copy" title={tr('Duplicate Profile')} click={() => run('copy')} />
+              <Button
+                name="trash"
+                title={tr('Delete Profile')}
+                disabled={data.profiles.length <= 1}
+                click={() => run('delete')}
+              />
+              {active ? (
+                <span className="pmActive">
+                  {icon('check')}
+                  {tr('Active')}
+                </span>
+              ) : (
+                <button className="primary" disabled={busy} onClick={() => run('select')}>
+                  {tr('Switch to Profile')}
+                </button>
+              )}
+            </header>
+            {locations('environments')}
+            {locations('roots')}
+            {locations('repositories')}
+            {locations('tunnels')}
+            {locations('snippets')}
+            {locations('searches')}
+            <Preferences profile={p} run={run} />
+          </div>
+        )}
       </div>
     </main>
   )

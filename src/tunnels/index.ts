@@ -1,5 +1,6 @@
 import * as v from 'vscode'
 import { tr } from '../i18n'
+import type { ResourceCatalog } from '../core/resources'
 import type { Connections } from '../core/connections'
 import { message, sshExe } from '../core/ssh'
 import { confirm } from '../operations'
@@ -19,6 +20,7 @@ export class TunnelPanel implements v.WebviewViewProvider {
     private ctx: v.ExtensionContext,
     private sessions: Connections,
     private render: (web: v.Webview, root: v.Uri, kind: string) => void,
+    private resources: ResourceCatalog,
     private countsChanged: () => void,
   ) {
     this.tunnels = new Tunnels(
@@ -32,7 +34,13 @@ export class TunnelPanel implements v.WebviewViewProvider {
     ctx.subscriptions.push(
       this.status,
       this.tunnels,
-      sessions.onChange(() => this.tunnels.sync()),
+      sessions.onChange(() => {
+        this.tunnels.sync()
+        this.publish()
+      }),
+      resources.subscribe((area) => {
+        if (!area || area === 'tunnels') this.publish()
+      }),
       v.window.registerWebviewViewProvider(viewId, this, {
         webviewOptions: { retainContextWhenHidden: true },
       }),
@@ -45,6 +53,7 @@ export class TunnelPanel implements v.WebviewViewProvider {
       )
       return
     }
+    if (host && !this.resources.visible('tunnels')(host)) this.resources.filter('tunnels', 'all')
     this.focus = { host, add }
     await v.commands.executeCommand(viewId + '.focus')
     this.publish()
@@ -68,11 +77,16 @@ export class TunnelPanel implements v.WebviewViewProvider {
     this.render(view.webview, this.ctx.extensionUri, 'tunnels')
   }
   private snapshot(): Snapshot {
-    const tunnels = this.tunnels.list()
+    const scope = this.resources.scope('tunnels')
+    const visible = this.resources.visible('tunnels')
+    const rules = this.resources.profiles.active.tunnels ?? []
+    const tunnels = this.tunnels
+      .list()
+      .filter((r) => visible(r.host) && (scope !== 'workspace' || rules.includes(r.id)))
     const hosts = new Set([...this.sessions.aliases, ...tunnels.map((r) => r.host)])
     const peer = this.sessions.workspace
     if (peer && peer.kind !== 'ssh-remote') hosts.delete(peer.host)
-    const servers = Array.from(hosts, (host) => {
+    const servers = [...hosts].filter(visible).map((host) => {
       const session = this.sessions.monitor(host)
       return {
         host,
@@ -81,7 +95,7 @@ export class TunnelPanel implements v.WebviewViewProvider {
         configured: this.sessions.aliases.includes(host),
       }
     })
-    return { servers, tunnels }
+    return { servers, tunnels, scope }
   }
   private publish() {
     if (!this.ready || !this.view?.visible) return
@@ -106,7 +120,7 @@ export class TunnelPanel implements v.WebviewViewProvider {
       ].join('\n')
       this.status.show()
     } else this.status.hide()
-    this.publish()
+    this.resources.changed('tunnels')
     this.countsChanged()
   }
   private async handle(web: v.Webview, m: any) {
@@ -116,6 +130,8 @@ export class TunnelPanel implements v.WebviewViewProvider {
         this.ready = true
         this.publish()
         return
+      case 'scope':
+        return this.resources.filter('tunnels', m.scope)
       case 'refresh':
         await this.sessions.load()
         return
@@ -131,7 +147,10 @@ export class TunnelPanel implements v.WebviewViewProvider {
         return web.postMessage({ type, request, port })
       }
       case 'save': {
+        const profile = this.resources.profiles.opened
         const saved = await this.tunnels.save(m.draft, id, m.start === true)
+        if (!id && profile) await this.resources.link(profile.id, 'tunnels', saved, true)
+        this.resources.changed('tunnels')
         return web.postMessage({ type: 'saved', request, id: saved })
       }
       case 'rename':
@@ -144,8 +163,11 @@ export class TunnelPanel implements v.WebviewViewProvider {
             r.host + ' · ' + targetAddress(r) + ' · ' + r.name,
             tr('Delete Rule'),
           )
-        )
+        ) {
           await this.tunnels.run(id, type)
+          await this.resources.unlinkAll('tunnels', id)
+          this.resources.changed('tunnels')
+        }
         return
       }
       case 'stop':

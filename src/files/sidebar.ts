@@ -365,6 +365,8 @@ export class FilesSidebar {
     const choices = this.profiles.all.map((p) => ({
       label: (p.id === active?.id ? '$(check) ' : '$(folder-library) ') + this.profiles.title(p),
       description:
+        tr('{0} environments', this.tree.resources.members(p).size) +
+        ' · ' +
         tr('{0} folders', p.roots.length) +
         ' · ' +
         tr('{0} saved repositories', this.profiles.repositories(p.id).length),

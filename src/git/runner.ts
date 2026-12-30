@@ -223,6 +223,11 @@ export class Runner {
       this.pump()
     }
   }
+  pendingWrites(host: string) {
+    return [...this.tasks.values()]
+      .filter((t) => t.loc.host === host && t.opt.write && !t.canceled)
+      .map((t) => t.info.label)
+  }
   private tasks = new Map<number, Task>()
   private archive = new Map<number, () => Promise<unknown>>()
   history: Activity[] = []

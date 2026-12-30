@@ -101,6 +101,7 @@ async function test() {
         if (side) await page.setViewportSize({ width: 310, height: 650 })
         await send({
           type: 'scopes',
+          scope: 'workspace',
           profile: 'Research',
           roots: [
             { host: '', path: 'D:/Projects', id: 'local', online: true },
@@ -120,6 +121,12 @@ async function test() {
           await input.fill('trainer')
         }
         await page.locator('.rs-run .codicon-case-sensitive').click()
+        assert.equal(await page.evaluate(() => window.calls.some((m) => m.type === 'run')), false)
+        await page.locator('.rs-scopeTools .codicon-save').click()
+        const savedQuery = await page.evaluate(() => window.calls.at(-1))
+        assert.equal(savedQuery.type, 'saveSearch')
+        assert.ok(savedQuery.q.caseSensitive)
+        assert.deepEqual(savedQuery.ids, ['local', 'remote'])
         assert.equal(await page.evaluate(() => window.calls.some((m) => m.type === 'run')), false)
         await input.press('Enter')
         const sent = await page.evaluate(() => window.calls.find((m) => m.type === 'run'))
@@ -294,7 +301,7 @@ async function test() {
         await rows.last().dragTo(rows.first())
         assert.equal((await latest()).key, roots[2].key)
         await reset()
-        await page.locator('section').nth(1).locator('li button').first().click()
+        await page.locator('#repositories li .codicon-close').first().click()
         assert.deepEqual(await latest(), {
           type: 'remove',
           id: 'train',
@@ -336,6 +343,86 @@ async function test() {
           .locator('..')
           .isDisabled()
           .then((x) => assert.ok(x))
+        const catalog = {
+          profiles: [
+            base,
+            {
+              ...training,
+              environments: ['WSL:Ubuntu'],
+              linked: ['GPU-01', 'GPU-02', ''],
+              searches: ['test'],
+            },
+          ],
+          selection: 'train',
+          inventory: {
+            canWSL: true,
+            roots,
+            repositories: training.repositories,
+            environments: [
+              { host: '', local: true, name: label('Local', '本机'), status: 'Connected' },
+              { host: 'GPU-01', kind: 'ssh', name: 'GPU-01', status: 'Connected', monitoring: true },
+              { host: 'GPU-02', kind: 'ssh', name: 'GPU-02', status: 'Not Connected' },
+              { host: 'WSL:Ubuntu', kind: 'wsl', name: 'Ubuntu', status: 'Not Connected' },
+              {
+                host: 'Docker:1',
+                kind: 'docker',
+                name: 'runner · GPU-01 · 56ab543',
+                status: 'Not Connected',
+              },
+            ],
+            tunnels: [],
+            snippets: [],
+            searches: [{ key: 'test', name: 'Benchmarks', detail: 'bench*' }],
+          },
+        }
+        await page.setViewportSize({ width: 1110, height: 780 })
+        await reset(catalog)
+        await page.locator('#environments .pmEnvName').first().waitFor()
+        assert.equal(await page.locator('#environments li').count(), 4)
+        await snap('manager-profile')
+        await page.locator('#environments .codicon-pin').first().click()
+        assert.deepEqual(await latest(), {
+          type: 'reference',
+          id: 'train',
+          section: 'environments',
+          key: 'GPU-01',
+          action: 'add',
+        })
+        await reset(catalog)
+        const beforeBrowse = await latest()
+        await page.locator('.pmCatalog button').first().click()
+        await page.locator('.pmInventory').waitFor()
+        assert.equal(await page.locator('.pmInventory .pmEnvName').count(), 5)
+        assert.equal(await page.locator('.pmInventory .codicon-repo').count(), 0)
+        await snap('manager-inventory')
+        await page.locator('.pmFind input').fill('gpu-01')
+        assert.equal(await page.locator('.pmEnvName').count(), 2)
+        await page.locator('.pmEnvName').filter({ hasText: 'GPU-01' }).first().click()
+        await page.locator('.pmInventory .codicon-repo').waitFor()
+        assert.ok(!(await page.locator('.pmInventory').innerText()).includes('benchmarks'))
+        assert.deepEqual(await latest(), beforeBrowse)
+        await page.locator('.pmInventory header .codicon-search').click()
+        assert.deepEqual(await latest(), {
+          type: 'reference',
+          id: 'train',
+          section: 'environments',
+          key: 'GPU-01',
+          action: 'scan',
+        })
+        await reset(catalog)
+        await page.locator('#pmTarget').selectOption('default')
+        await page.locator('.pmInventory .codicon-star-empty').click()
+        assert.deepEqual(await latest(), {
+          type: 'reference',
+          id: 'default',
+          section: 'environments',
+          key: 'GPU-01',
+          action: 'favorite',
+        })
+        await reset(catalog)
+        await page.setViewportSize({ width: 360, height: 650 })
+        await snap('manager-detail-narrow')
+        assert.ok(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth))
       } else if (kind === 'quickStart') {
         const button = (name) => page.getByRole('button', { name, exact: true })
         const next = button(label('Next', '下一步'))
@@ -856,6 +943,28 @@ async function test() {
         assert.ok(await up.isDisabled())
         assert.equal(await page.evaluate(() => window.calls.filter((m) => m.type === 'connect').length), 0)
       } else {
+        await send({
+          type: 'monitor',
+          page: {
+            host: '',
+            scope: 'all',
+            canWSL: true,
+            hosts: [
+              ...hosts,
+              { host: 'WSL:Ubuntu', name: 'Ubuntu', kind: 'wsl', status: 'Not Connected' },
+              { host: 'Docker:1', name: 'runner · demo-1 · 56ab543', kind: 'docker', status: 'Connected' },
+            ],
+          },
+        })
+        await page.locator('.envDiscover .codicon-terminal-linux').click()
+        assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'discover', kind: 'wsl' })
+        assert.equal(await page.locator('.envGroup').count(), 3)
+        await snap('manager-monitor')
+        await page.locator('.resourceScope').selectOption('connected')
+        assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), {
+          type: 'scope',
+          scope: 'connected',
+        })
         await send({ type: 'monitor', page: { host: '', hosts } })
         await page.getByText('demo-1', { exact: true }).click()
         assert.equal(await page.evaluate(() => window.calls.find((m) => m.type === 'choose').host), 'demo-1')

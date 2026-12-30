@@ -182,6 +182,7 @@ export class Session extends EventEmitter {
   private sftp?: Sftp
   private sftpProgram?: string
   private probe = new AbortController()
+  monitorSource?: 'manual' | 'profile' | 'native'
   private monitor: any
   private transport: any
   readonly children = new Set<{ dispose(): unknown }>()
@@ -275,6 +276,7 @@ export class Session extends EventEmitter {
       this.paused = true
       this.syncWorkspace()
       this.monitor = undefined
+      this.monitorSource = undefined
       this.paused = false
       this.emit('state')
     }
@@ -467,12 +469,25 @@ export class Session extends EventEmitter {
     while (expired < this.points.length && this.points[expired].t < cutoff) expired++
     if (expired) this.points.splice(0, expired)
   }
-  startMonitor(interval: number) {
+  stopMonitoring() {
+    if (this.workspace) return this.stopWorkspaceMonitor()
+    const collector = this.monitor
+    if (!collector) return
+    this.monitor = undefined
+    this.monitorSource = undefined
+    this.paused = false
+    // The SSH transport also serves file operations and must outlive the collector.
+    if (this.windows) collector.dispose()
+    else collector.dispose({ keepRunner: true })
+    this.emit('state')
+  }
+  startMonitor(interval: number, source: NonNullable<Session['monitorSource']> = 'manual') {
     if (!this.online) throw new Error(tr('Connect to the server first'))
     if (this.monitor) {
       this.setInterval(interval)
       return
     }
+    this.monitorSource = source
     this.interval = interval
     if (this.workspace) {
       if (!this.workspace.info)
@@ -493,11 +508,12 @@ export class Session extends EventEmitter {
     }
     if (this.windows) {
       if (this.mode !== 'ssh') this.state = 'Connecting'
-      this.monitor = new WindowsCollector(
+      const collector = new WindowsCollector(
         this.host ? monitorSsh(this.host, this.config) : undefined,
         this.approve,
         interval,
         (frame) => {
+          if (this.monitor !== collector || this.disposed) return
           const view = windowsModel(frame, this.details)
           this.error = ''
           this.warnings = []
@@ -510,11 +526,14 @@ export class Session extends EventEmitter {
           this.record(view)
         },
         (event, error) => {
-          if (this.disposed) return
+          if (this.monitor !== collector || this.disposed) return
           this.error = error?.message || ''
           if (this.mode === 'ssh') {
             this.warnings = this.error ? [this.error] : []
-            if (event !== 'lost') this.monitor = undefined
+            if (event !== 'lost') {
+              this.monitor = undefined
+              this.monitorSource = undefined
+            }
             this.emit('state')
             return
           }
@@ -523,6 +542,7 @@ export class Session extends EventEmitter {
           else this.emit('finished', error)
         },
       )
+      this.monitor = collector
       this.monitor.start()
       this.emit('state')
       return
@@ -531,7 +551,7 @@ export class Session extends EventEmitter {
     const ssh = this.mode === 'ssh'
     const systemInfo = ssh ? new RemoteSystemInfo({ commandRunner: remote, fileReader: remote }) : null
     if (systemInfo) systemInfo.isolated = () => this.details.isolated
-    this.monitor = new MonitorService({
+    const collector = new MonitorService({
       runtimeConfig: { ...DEFAULT_CONFIG, refreshInterval: interval },
       statusBarAvailable: false,
       commandRunner: remote,
@@ -539,8 +559,11 @@ export class Session extends EventEmitter {
       systemInfo,
       isSsh: ssh,
       sshConnectionInfo: ssh ? () => remote.sshConnections : null,
-      onSnapshot: (s: any) => this.sample(s),
+      onSnapshot: (s: any) => {
+        if (this.monitor === collector && !this.disposed) this.sample(s)
+      },
     })
+    this.monitor = collector
     this.monitor.start()
     this.emit('state')
   }

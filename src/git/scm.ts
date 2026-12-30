@@ -295,6 +295,7 @@ export class RepoTree implements v.TreeDataProvider<Node> {
     private online: (h: string) => boolean,
     private recent: () => Node[],
     private repos: Map<string, Repository>,
+    private visible: () => (host: string) => boolean = () => () => true,
   ) {}
   refresh() {
     this.changes.fire()
@@ -304,9 +305,11 @@ export class RepoTree implements v.TreeDataProvider<Node> {
   }
   getChildren(node?: Node): Node[] {
     if (!node)
-      return [...new Set([...(workspace ? [workspace.host] : []), '', ...this.hosts()])].map((host) => ({
-        host,
-      }))
+      return [...new Set([...(workspace ? [workspace.host] : []), '', ...this.hosts()])]
+        .filter(this.visible())
+        .map((host) => ({
+          host,
+        }))
     return node.loc
       ? []
       : this.recent()
