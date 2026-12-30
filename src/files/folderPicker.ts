@@ -138,17 +138,23 @@ export async function pickWorkspaceFolders(
   }
 
   const browsing = () => isPath(text) && pendingHost === undefined
-  const setFocus = (choice: Choice | undefined) => {
-    focused = choice
-    // Preview the first match while Space still belongs to the path input.
+  function syncHighlight() {
     const highlighted = focused ?? preview
+    if (picker.activeItems[0] === highlighted) return
     picker.activeItems = highlighted ? [highlighted] : []
+  }
+  function setKeyboardFocus(choice: Choice | undefined) {
+    focused = choice
     // Keep Space out of the input on ".." too. Only folder rows can be toggled.
     const candidateFocused = browsing() && !!choice
     if (candidateFocused !== folderFocused) {
       folderFocused = candidateFocused
       void v.commands.executeCommand('setContext', focusContext, candidateFocused)
     }
+  }
+  function setFocus(choice: Choice | undefined) {
+    setKeyboardFocus(choice)
+    syncHighlight()
   }
   const sameRow = (a: Choice, b: Choice) =>
     a.action === b.action &&
@@ -200,6 +206,7 @@ export async function pickWorkspaceFolders(
   }
 
   function syncChecks() {
+    if (!selected.size && !picker.selectedItems.length) return
     picker.selectedItems = browsing()
       ? picker.items.filter(
           (choice) => choice.action === 'folder' && choice.folder && selected.has(locationId(choice.folder)),
@@ -247,8 +254,9 @@ export async function pickWorkspaceFolders(
   }
 
   async function update(value: string) {
-    const wasBrowsing = browsing()
     text = value
+    // Typing must release Space immediately, even while a remote listing is pending.
+    setKeyboardFocus(undefined)
     pendingHost = undefined
     pendingKey = undefined
     target = undefined
@@ -283,19 +291,22 @@ export async function pickWorkspaceFolders(
         if (!closed && loading) picker.busy = true
       }, 300)
     }
-    if (!wasBrowsing) render()
     const result = await address.suggest(folder, value, hidden, true).catch(() => undefined)
     if (closed || id !== request) return
     stopLoading()
     const next = (result?.choices ?? []).map(({ path }) => row({ host: typed.host, path }))
     if (result && !result.prefix) next.unshift({ label: '..', action: 'parent', alwaysShow: true })
-    // Replacing identical items clears Quick Pick's checked rows and selection badge.
-    if (next.length !== candidates.length || next.some((item, i) => !sameRow(item, candidates[i]))) {
+    // Switch to multi-select with the results, without an intermediate empty list.
+    if (
+      !picker.canSelectMany ||
+      next.length !== candidates.length ||
+      next.some((item, i) => !sameRow(item, candidates[i]))
+    ) {
       candidates = next
       render()
     } else {
       syncHeader()
-      if (focused) setFocus(undefined)
+      syncHighlight()
     }
     const key = pendingKey
     pendingKey = undefined
@@ -437,6 +448,15 @@ export async function pickWorkspaceFolders(
   const subscriptions = [
     picker.onDidChangeValue((value) => {
       if (value !== text) update(value)
+    }),
+    picker.onDidChangeActive((items) => {
+      // Native filtering can clear the active row before or after the value event.
+      // A pending edit will choose its own match. Only repair a late clear.
+      if (items.length || loading || picker.value !== text || !browsing() || !(focused ?? preview)) return
+      const id = request
+      setImmediate(() => {
+        if (!closed && id === request && !picker.activeItems.length) syncHighlight()
+      })
     }),
     picker.onDidChangeSelection(checked),
     picker.onDidAccept(() => {

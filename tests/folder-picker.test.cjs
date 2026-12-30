@@ -21,7 +21,7 @@ const bundle = buildSync({
   write: false,
 }).outputFiles[0].text
 
-async function setup({ system = false, initial, onRead } = {}) {
+async function setup({ system = false, initial, onRead, extraFolders = [] } = {}) {
   const events = new EventEmitter()
   const connections = []
   const reads = []
@@ -35,6 +35,7 @@ async function setup({ system = false, initial, onRead } = {}) {
   }
   let selectedItems = []
   let items = []
+  const renders = []
   const picker = {
     busy: false,
     value: '',
@@ -50,6 +51,7 @@ async function setup({ system = false, initial, onRead } = {}) {
       return items
     },
     set items(value) {
+      renders.push(value)
       items = value
       if (this.canSelectMany && selectedItems.length) {
         selectedItems = []
@@ -60,6 +62,7 @@ async function setup({ system = false, initial, onRead } = {}) {
     onDidTriggerItemButton: subscribe('itemButton'),
     onDidAccept: subscribe('accept'),
     onDidChangeValue: subscribe('value'),
+    onDidChangeActive: subscribe('active'),
     onDidChangeSelection: subscribe('selection'),
     onDidHide: subscribe('hide'),
     show() {
@@ -91,6 +94,12 @@ async function setup({ system = false, initial, onRead } = {}) {
       await onRead?.(folder)
       const system = folder.host ? path.posix : path
       yield [
+        ...extraFolders.map((name) => ({
+          ...folder,
+          path: system.join(folder.path, name),
+          name,
+          directory: true,
+        })),
         { ...folder, path: system.join(folder.path, '.hidden'), name: '.hidden', directory: true },
         { ...folder, path: system.join(folder.path, 'project'), name: 'project', directory: true },
         { ...folder, path: system.join(folder.path, 'project.txt'), name: 'project.txt', directory: false },
@@ -159,7 +168,14 @@ async function setup({ system = false, initial, onRead } = {}) {
   const finish = () => events.emit('accept')
   const button = (tooltip) => events.emit('button', picker.buttons.find((item) => item.tooltip === tooltip))
   const listed = (folder) => waitFor(() => picker.items.some((item) => item.folder?.path === folder))
-  return { picker, result, waitFor, listed, type, select, finish, key, check, button, connections, contexts, dialogs, reads }
+  const clearActive = () => {
+    picker.activeItems = []
+    events.emit('active', [])
+  }
+  return {
+    picker, result, waitFor, listed, type, select, finish, key, check, button,
+    connections, contexts, dialogs, reads, renders, clearActive,
+  }
 }
 
 test('location filters stay on the available drives, shortcuts and servers until explicitly opened', async () => {
@@ -200,6 +216,50 @@ test('cached typing keeps identical rows, checks and toolbar without flashing th
   assert.deepEqual(await ui.result, [local(project)])
 })
 
+test('full paths retain the first matching folder through native multi-select refiltering', async () => {
+  const ui = await setup({ extraFolders: ['Design Patterns', 'Desktop'] })
+  const base = path.join(drives[1], 'Code')
+  const folder = path.join(base, 'Design Patterns')
+  ui.type(path.join(base, 'desi'))
+  await ui.listed(folder)
+  const rows = ui.picker.items
+  assert.equal(rows.length, 1)
+  ui.clearActive()
+  assert.deepEqual(ui.picker.activeItems, [])
+  ui.type(path.join(base, 'desig'))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(ui.picker.activeItems[0], rows[0])
+  ui.type(path.join(base, 'Design '))
+  await new Promise((resolve) => setImmediate(resolve))
+  ui.clearActive()
+  await ui.waitFor(() => ui.picker.activeItems[0] === rows[0])
+  assert.equal(ui.picker.items, rows)
+  assert.equal(ui.reads.length, 1)
+  ui.key('toggleFolderSelection')
+  assert.equal(ui.picker.selectedItems.length, 0)
+  ui.key('nextFolderCandidate')
+  ui.key('toggleFolderSelection')
+  ui.finish()
+  assert.deepEqual(await ui.result, [local(folder)])
+})
+
+test('opening a path does not render an empty list before the first result', async () => {
+  const ui = await setup()
+  await ui.listed(drives[0])
+  ui.renders.length = 0
+  ui.type(path.join(drives[0], 'pro'))
+  await ui.listed(path.join(drives[0], 'project'))
+  assert.deepEqual(
+    ui.renders.map((rows) => rows.length),
+    [1],
+  )
+  ui.type(path.join(drives[0], 'missing'))
+  await ui.waitFor(() => !ui.picker.items.length)
+  assert.deepEqual(ui.picker.activeItems, [])
+  ui.picker.hide()
+  await ui.result
+})
+
 test('a slow listing keeps previous rows, delays progress and applies Tab to the new matches', async () => {
   let release
   const gate = new Promise((resolve) => {
@@ -212,7 +272,9 @@ test('a slow listing keeps previous rows, delays progress and applies Tab to the
   ui.type('/fast/')
   await ui.listed('/fast/data')
   const rows = ui.picker.items
+  ui.key('nextFolderCandidate')
   ui.type('/slow/pr')
+  assert.deepEqual(ui.contexts.at(-1), ['personalResources.addFolderCandidateFocused', false])
   ui.key('completeFolderPath')
   assert.equal(ui.picker.items, rows)
   assert.equal(ui.picker.busy, false)
