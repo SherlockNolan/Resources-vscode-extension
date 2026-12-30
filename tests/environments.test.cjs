@@ -91,7 +91,7 @@ test(
     const root = fs.mkdtempSync(path.resolve('.test-output/env-'))
     t.after(() => fs.rmSync(root, { recursive: true, force: true }))
     const runtime = { target, launch: (argv) => ({ exe: sh, args: argv.slice(1) }) }
-    const s = new Session('Docker:local:dev', '', 'ssh', undefined, undefined, runtime)
+    const s = new Session('Docker:local:dev', '', 'ssh', undefined, undefined, runtime, 'never')
     t.after(() => s.dispose())
     s.transport.requireLinux = false // Git Bash in the Windows test harness.
     await s.connect()

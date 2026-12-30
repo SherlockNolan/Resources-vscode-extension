@@ -15,13 +15,14 @@ function assertPoolSize(maxConnections) {
 }
 
 class SshTransport {
-  constructor({ host, configFile = null, spawnProcess = spawn, onState = () => {}, requireLinux = true,
+  constructor({ host, configFile = null, spawnProcess = spawn, createHelper, onState = () => {}, requireLinux = true,
     shouldReconnect = () => true, retryDelayMilliseconds = 10000, maxConnections = SSH_POOL_SIZE.default,
     connectionTimeoutMilliseconds = DEFAULT_CONNECTION_TIMEOUT_MILLISECONDS,
     onResidualProcesses = () => {}, onWarning = () => {}, onLog = () => {} }) {
     if (!host || /[\s\0]/.test(host) || host.startsWith('-')) throw new Error('Invalid SSH host alias');
     assertPoolSize(maxConnections);
     Object.assign(this, { host, spawnProcess, onWarning, requireLinux, shouldReconnect, retryDelayMilliseconds, maxConnections, connectionTimeoutMilliseconds });
+    this.createHelper = createHelper;
     this.stateListeners = new Set([onState]);
     this.configFile = configFile ? expandHome(configFile) : null;
     this.channels = new Set();
@@ -52,7 +53,8 @@ class SshTransport {
   }
 
   get ready() { return [...this.channels].some((channel) => channel.ready); }
-  get connectionLimit() { return this.idle ? 1 : this.maxConnections; }
+  get helper() { return this.createHelper && [...this.channels].find(channel => channel.ready); }
+  get connectionLimit() { return this.idle || this.createHelper ? 1 : this.maxConnections; }
   get sshConnections() {
     const connections = [...this.channels].filter((channel) => channel.ready && channel.connection).map((channel) => channel.connection);
     return [...new Map(connections.map((connection) => [JSON.stringify(connection), connection])).values()];
@@ -72,7 +74,7 @@ class SshTransport {
 
   openChannel() {
     const generation = this.generation;
-    const channel = new SshChannel({
+    const options = {
       host: this.host, configFile: this.configFile, spawnProcess: this.spawnProcess, requireLinux: this.requireLinux,
       connectionTimeoutMilliseconds: this.connectionTimeoutMilliseconds,
       onInterrupted: (process) => {
@@ -86,7 +88,8 @@ class SshTransport {
         if (wasReady && !intentional && !this.closed && !this.ready) this.disconnect(error);
         else queueMicrotask(() => this.drain());
       },
-    });
+    };
+    const channel = this.createHelper ? this.createHelper(options) : new SshChannel(options);
     this.channels.add(channel);
     const opening = channel.connect().then(() => {
       if (this.closed || channel.closed || generation !== this.generation) throw new Error('SSH connection closed');
@@ -145,6 +148,11 @@ class SshTransport {
     if (this.closed) return Promise.reject(new Error('SSH transport disposed'));
     if (Date.now() < this.retryAfter) return Promise.reject(this.lastError || new Error('SSH reconnect waiting'));
     const timeout = Number.isFinite(options.timeoutMilliseconds) ? options.timeoutMilliseconds : DEFAULT_COMMAND_TIMEOUT_MILLISECONDS;
+    if (this.createHelper) {
+      const helper = this.helper;
+      if (!helper) return Promise.reject(new Error('Remote Helper disconnected'));
+      return helper.execFile(command, args, { ...options, timeoutMilliseconds: timeout });
+    }
     const id = ++this.sequence;
     return new Promise((resolve, reject) => {
       const onAbort = () => cancel(options.signal.reason || new Error('SSH command cancelled'));
@@ -187,7 +195,8 @@ class SshTransport {
   }
 
   drain() {
-    if (this.closed || Date.now() < this.retryAfter) return;
+    // Helper requests share one channel and do not enter the shell dispatcher queue.
+    if (this.createHelper || this.closed || Date.now() < this.retryAfter) return;
     let surplus = [...this.channels].filter(channel => !channel.closed).length - this.connectionLimit;
     for (const channel of this.channels) {
       if (surplus <= 0) break;

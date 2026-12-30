@@ -1,3 +1,11 @@
+import type { HelperMode } from '../remote/mode'
+import {
+  SessionChannel,
+  HelperUnavailable,
+  sessionCommand,
+  sshSessionCommand,
+  type ChannelOptions,
+} from '../remote/sessionChannel'
 import type { WorkspaceClient } from '../remote/client'
 import { tr } from '../i18n'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -193,6 +201,7 @@ export class Session extends EventEmitter {
     private readonly approve: Approve = async () => false,
     readonly workspace?: WorkspaceClient,
     readonly runtime?: Runtime,
+    readonly helperMode: HelperMode = 'auto',
   ) {
     super()
     if (workspace) {
@@ -224,8 +233,29 @@ export class Session extends EventEmitter {
     if (!host || host.startsWith('-') || /[\s\0]/.test(host)) throw new Error(tr('Invalid SSH host alias'))
     this.details.platform = mode === 'windows' ? 'windows' : 'linux'
     if (this.windows) return
+    this.setupTransport(this.helperMode !== 'never')
+  }
+  get helper(): SessionChannel | undefined {
+    return this.transport?.helper
+  }
+  private setupTransport(useHelper: boolean) {
+    const { host, config, runtime } = this
     this.transport = new SshTransport({
       host,
+      createHelper: useHelper
+        ? (options: ChannelOptions) => {
+            const cmd = runtime
+              ? runtime.launch(sessionCommand)
+              : {
+                  exe: sshExe,
+                  args: [
+                    ...this.args('-T', '-a', '-o', 'ClearAllForwardings=yes', '-o', 'BatchMode=yes'),
+                    sshSessionCommand,
+                  ],
+                }
+            return new SessionChannel(cmd, options)
+          }
+        : undefined,
       configFile: config ? configPath(config) : null,
       requireLinux: !!runtime,
       spawnProcess: (_: string, args: string[], options: object) => {
@@ -240,14 +270,20 @@ export class Session extends EventEmitter {
     this.transport.onDidChangeState((state: string, err?: Error) => {
       if (this.disposed) return
       if (state === 'connected') {
+        if (this.helper) {
+          this.details.platform = this.helper.windows ? 'windows' : 'linux'
+          this.home = this.helper.home
+        }
         this.everConnected = true
         this.state = 'Connected'
         this.error = ''
-        this.capabilities = this.detectCapabilities().catch(() => {
-          this.details.isolated = true
-        })
+        if (!this.windows)
+          this.capabilities = this.detectCapabilities().catch(() => {
+            this.details.isolated = true
+          })
         if (this.monitor && !this.paused) this.monitor.resume({ force: true })
       } else {
+        if (!this.everConnected && err instanceof HelperUnavailable && this.helperMode === 'auto') return
         this.state = state === 'connecting' ? 'Connecting' : 'Disconnected'
         this.error = err?.message || ''
         this.monitor?.pause()
@@ -324,6 +360,25 @@ export class Session extends EventEmitter {
       if (!this.windows) await this.detectCapabilities()
       return
     }
+    if (this.transport.createHelper) {
+      try {
+        await this.transport.connect()
+        await this.capabilities
+        return
+      } catch (error) {
+        // Never retry a login failure, interrupted operation or an already established session.
+        if (this.disposed || this.everConnected || !(error instanceof HelperUnavailable)) throw error
+        if (this.helperMode === 'always')
+          throw new HelperUnavailable(
+            tr(
+              'Cannot start the session helper on {0}. Check that Node.js 18 or later is on the remote PATH, or change Remote Helper Mode.',
+              this.host,
+            ),
+          )
+        this.transport.dispose()
+        this.setupTransport(false)
+      }
+    }
     if (
       detectWindows &&
       !this.runtime &&
@@ -370,6 +425,7 @@ export class Session extends EventEmitter {
   files() {
     if (this.workspace) return this.workspace
     if (!this.online || this.mode !== 'ssh') throw new Error(tr('Connect to {0} first', this.host))
+    if (this.helper) return this.helper.files
     if (this.runtime && !this.sftpProgram) return new LinuxFiles(this)
     return this.sftpChannel()
   }
@@ -490,8 +546,7 @@ export class Session extends EventEmitter {
     this.monitorSource = source
     this.interval = interval
     if (this.workspace) {
-      if (!this.workspace.info)
-        throw Error(tr('Install Resources Remote Helper in this remote window first.'))
+      if (!this.workspace.info) throw Error(this.workspace.unavailable)
       this.monitor = {
         pause: () => this.syncWorkspace(),
         resume: () => this.syncWorkspace(),

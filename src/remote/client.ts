@@ -1,6 +1,8 @@
+import { FileChannel } from './fileChannel'
 import * as v from 'vscode'
 import { createHash, randomUUID } from 'node:crypto'
 import { tr } from '../i18n'
+import { helperMode } from './mode'
 import { agentFingerprints } from './agent'
 import type { Location } from '../types'
 import {
@@ -40,6 +42,12 @@ export function detectWorkspace(ctx: v.ExtensionContext) {
   return client
 }
 export class WorkspaceClient {
+  readonly mode = helperMode()
+  get unavailable() {
+    return this.mode === 'never'
+      ? tr('Remote Helper is disabled. Change Remote Helper Mode and reload the window.')
+      : tr('Install Resources Remote Helper in this remote window first.')
+  }
   info?: WorkspaceInfo
   private readonly channel = randomUUID()
   private pending = new Map<string, RemoteRequest>()
@@ -93,7 +101,7 @@ export class WorkspaceClient {
   }
   async connect() {
     if (this.info) return true
-    if (!v.workspace.isTrusted) return false
+    if (this.mode === 'never' || !v.workspace.isTrusted) return false
     return (this.connecting ??= this.request<WorkspaceInfo>({ type: 'hello', channel: this.channel })
       .then((info) => {
         if (info?.protocol !== protocol) return false
@@ -112,8 +120,7 @@ export class WorkspaceClient {
   ): Promise<T> {
     signal?.throwIfAborted()
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
-    if (req.type !== 'hello' && !this.info)
-      throw Error(tr('Install Resources Remote Helper in this remote window first.'))
+    if (this.mode === 'never' || (req.type !== 'hello' && !this.info)) throw Error(this.unavailable)
     const id = randomUUID()
     const cancel = () => {
       this.pending.delete(id)
@@ -153,17 +160,12 @@ export class WorkspaceClient {
       signal,
     )
   }
-  private io<T = any>(method: string, ...args: unknown[]) {
-    return this.request<T>({ type: 'fs', method, args })
-  }
-  private attrs(st: { mode: number; size: number; mtimeMs: number; directory: boolean; link: boolean }) {
-    return { ...st, isDirectory: () => st.directory, isSymbolicLink: () => st.link }
-  }
+  private files = new FileChannel((req) => this.request(req))
   private async fallback(path: string) {
     const stat = await v.workspace.fs.stat(this.uri(path))
     const directory = !!(stat.type & v.FileType.Directory),
       link = !!(stat.type & v.FileType.SymbolicLink)
-    return this.attrs({
+    return this.files.attrs({
       mode: directory ? 0o040755 : 0o100644,
       size: stat.size,
       mtimeMs: stat.mtime,
@@ -174,6 +176,7 @@ export class WorkspaceClient {
   async *directory(path: string, signal?: AbortSignal) {
     signal?.throwIfAborted()
     if (!this.info) {
+      if (this.mode === 'always') throw Error(this.unavailable)
       const names = await v.workspace.fs.readDirectory(this.uri(path))
       for (let i = 0; i < names.length; i += 32) {
         signal?.throwIfAborted()
@@ -189,28 +192,17 @@ export class WorkspaceClient {
       }
       return
     }
-    const id = await this.io('opendir', path)
-    try {
-      while (true) {
-        signal?.throwIfAborted()
-        const results = await this.io<{ filename: string; attrs: any }[]>('readdir', id)
-        if (!results.length) break
-        yield results
-          .filter((r) => r.attrs)
-          .map(({ filename, attrs }) => ({ filename, attrs: this.attrs(attrs) }))
-      }
-    } finally {
-      await this.io('close', id)
-    }
+    yield* this.files.directory(path, signal)
   }
   async call<T = void>(method: string, ...args: any[]): Promise<T> {
-    const [key, value, start, size, offset] = args
+    const [key, value] = args
+    if (!this.info && this.mode === 'always') throw Error(this.unavailable)
     const fs = v.workspace.fs
     let result
     switch (method) {
       case 'stat':
       case 'lstat':
-        result = this.info ? this.attrs(await this.io(method, key)) : await this.fallback(key)
+        result = this.info ? await this.files.call<T>(method, key) : await this.fallback(key)
         break
       case 'mkdir':
         await fs.createDirectory(this.uri(key))
@@ -223,16 +215,8 @@ export class WorkspaceClient {
       case 'rmdir':
         await fs.delete(this.uri(key), { recursive: false, useTrash: false })
         break
-      case 'readData': {
-        const bytes = Buffer.from(await this.io('read', key, size, offset), 'base64')
-        result = bytes.copy(value, start)
-        break
-      }
-      case 'writeData':
-        await this.io('write', key, value.subarray(start, start + size).toString('base64'), offset)
-        break
       default:
-        result = await this.io(method, ...args)
+        return this.files.call<T>(method, ...args)
     }
     return result as T
   }

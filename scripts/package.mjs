@@ -2,6 +2,7 @@ import { createVSIX } from '@vscode/vsce'
 import { readFile, access, cp, copyFile, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 for (const file of [
+  'session-worker.mjs',
   'resources-monitor.exe',
   'resources-monitor-source.tar.gz',
   'git-editor.js',

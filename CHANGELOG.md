@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 新增 `personalResources.remote.helperMode`。默认 Auto 在 SSH、WSL 和容器直连时优先使用会话内的临时 Helper，在 VS Code 远程窗口复用 Remote Helper。可选择始终要求或禁用 Helper。
+
 ## 0.25.1
 
 - 工作区组合分为「资源」「快捷入口」「偏好设置」。打开组合页先看环境、文件夹和 Git 仓库，端口转发、常用命令和保存的搜索移至「快捷入口」。

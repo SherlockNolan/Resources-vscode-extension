@@ -187,6 +187,15 @@ function Processes({ rows, gpu, clear }: { rows: ProcessRow[]; gpu?: number; cle
 }
 function HelperSetup({ host, helper }: { host: string; helper: NonNullable<MonitorPage['helper']> }) {
   const { state, error } = helper
+  if (state === 'disabled')
+    return (
+      <div className="resourcesEmptyState monitorHelper">
+        <p>{tr('Remote Helper is disabled. Change Remote Helper Mode and reload the window.')}</p>
+        <button type="button" onClick={() => send('helperSettings')}>
+          {tr('Remote helper settings')}
+        </button>
+      </div>
+    )
   const reload = state === 'reload'
   const installing = state === 'installing'
   const untrusted = state === 'untrusted'

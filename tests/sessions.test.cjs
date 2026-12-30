@@ -36,7 +36,7 @@ function fakeProcess(pass) {
 test('a failed first login never retries, and a dropped session retries only until disposed', async (t) => {
   const tries = []
   const make = (host) => {
-    const s = new Session(host, '')
+    const s = new Session(host, '', 'ssh', undefined, undefined, undefined, 'never')
     t.after(() => s.dispose())
     s.detectCapabilities = async () => {}
     s.transport.retryDelayMilliseconds = 15

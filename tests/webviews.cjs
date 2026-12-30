@@ -1201,6 +1201,10 @@ async function test() {
           name: label('Installing Remote Helper…', '正在安装远程辅助扩展…'),
         })
         const start = page.getByRole('button', { name: label('Start Monitoring demo-1', '开始监控 demo-1') })
+        await setup({ state: 'disabled' })
+        await page.getByRole('button', { name: label('Remote helper settings', '远程 Helper 设置') }).click()
+        assert.equal(await install.count(), 0)
+        assert.ok(await page.evaluate(() => window.calls.some((m) => m.type === 'helperSettings')))
         await setup({ state: 'required' })
         await install.waitFor()
         assert.equal(await start.count(), 0)

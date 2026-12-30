@@ -1,3 +1,4 @@
+import { buildSessionHelper } from './build-session-helper.mjs'
 import { build } from 'esbuild'
 import { build as vite } from 'vite'
 import { mkdir, copyFile, cp, writeFile, readFile } from 'node:fs/promises'
@@ -45,6 +46,7 @@ await build({
 for (const name of ['LICENSE', 'ThirdPartyNotices.txt']) {
   await copyFile('node_modules/monaco-editor/' + name, 'dist/monaco-' + name)
 }
+await buildSessionHelper('dist/session-worker.mjs')
 await build({
   entryPoints: ['src/extension.ts'],
   outfile: 'dist/extension.js',

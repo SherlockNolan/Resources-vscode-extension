@@ -226,5 +226,5 @@ export interface MonitorPage {
   warnings?: string[]
   refreshSeconds?: number
   historyMinutes?: number
-  helper?: { state: 'required' | 'installing' | 'reload' | 'untrusted'; error?: string }
+  helper?: { state: 'required' | 'installing' | 'reload' | 'untrusted' | 'disabled'; error?: string }
 }

@@ -17,9 +17,10 @@ export async function onWindows(s: Session, code: string, args: string[], signal
     code +
     ' } ' +
     params
-  if (s.workspace)
+  const helper = s.workspace ?? s.helper
+  if (helper)
     return (
-      await s.workspace.exec(
+      await helper.exec(
         'powershell.exe',
         ['-NoLogo', '-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
         { signal },
