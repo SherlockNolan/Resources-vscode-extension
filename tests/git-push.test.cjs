@@ -7,7 +7,7 @@ const path = require('node:path')
 const os = require('node:os')
 const bundle = buildSync({
   stdin: {
-    contents: ['push', 'accounts', 'runner', 'repository', 'github', 'publish', 'pushModel']
+    contents: ['dialog', 'push', 'accounts', 'runner', 'repository', 'github', 'publish', 'pushModel']
       .map((x) => "export * from './src/git/" + x + "'")
       .join(';'),
     resolveDir: process.cwd(),
@@ -72,7 +72,9 @@ function setup() {
     mod.exports,
     mock,
   )
-  const { Runner, Accounts } = mod.exports
+  const { Runner, Accounts, gitDialogs } = mod.exports
+  gitDialogs.standalone = ({ kind, title, detail, buttons }) =>
+    (kind === 'error' ? ui.showErrorMessage : ui.showWarningMessage)(title, { detail }, ...buttons)
   const runner = new Runner(() => assert.fail('No SSH'))
   const ctx = {
     globalState: {
@@ -134,6 +136,98 @@ function setup() {
     data,
   }
 }
+
+test('Git reviews stay in the requesting view, serialize and reject stale, foreign or invalid replies', async () => {
+  const { GitDialogHost, gitDialogs } = setup()
+  const sent = [],
+    other = []
+  const host = (log) =>
+    new GitDialogHost({
+      postMessage: async (m) => {
+        log.push(m)
+        return true
+      },
+    })
+  const a = host(sent),
+    b = host(other)
+  const ask = (view, signal) =>
+    gitDialogs.run(view.present, () =>
+      gitDialogs.ask(
+        {
+          kind: 'access',
+          title: 'Confirm',
+          detail: 'https://demo:secret@example.invalid/repo',
+          buttons: ['Once', 'Remember'],
+        },
+        signal,
+      ),
+    )
+  const ready = { type: 'ready' }
+  const reply = (id, choice) => ({ type: 'gitDialogReply', id, choice })
+  const first = ask(a)
+  assert.equal(sent.length, 0)
+  a.receive(ready)
+  b.receive(ready)
+  const second = ask(a),
+    third = ask(b)
+  assert.equal(sent.length, 1)
+  assert.equal(other.length, 1)
+  assert.doesNotMatch(sent[0].detail, /secret/)
+  b.receive(reply(sent[0].id, 1))
+  assert.equal(other.length, 1)
+  a.receive(reply(sent[0].id, 0))
+  assert.equal(await first, 'Once')
+  assert.equal(sent[1].type, 'gitDialogClose')
+  const next = sent[2].id
+  a.receive(reply(sent[0].id, 1))
+  a.receive(reply(next, 99))
+  assert.equal(await second, undefined)
+  b.dispose()
+  assert.equal(await third, undefined)
+  const canceled = new AbortController()
+  const request = ask(a, canceled.signal)
+  canceled.abort()
+  await assert.rejects(request, { name: 'AbortError' })
+  assert.equal(sent.at(-1).type, 'gitDialogClose')
+  const stale = ask(a)
+  a.receive(ready)
+  assert.equal(await stale, undefined)
+  const detached = new GitDialogHost({
+    postMessage: async () => {
+      throw Error('detached')
+    },
+  })
+  detached.receive(ready)
+  assert.equal(await ask(detached), undefined)
+})
+
+test('Queued Git credentials keep their dialog owner when another view releases a repository', async () => {
+  const { runner, gitDialogs } = setup()
+  const loc = { host: '', path: process.cwd() }
+  let release
+  const pending = new Promise((resolve) => {
+    release = resolve
+  })
+  const owners = []
+  const run = (name, login) =>
+    gitDialogs.run(
+      async () => {
+        owners.push(name)
+      },
+      () => runner.run(loc, ['--version'], { login }),
+    )
+  const first = run('first', async () => {
+    await pending
+    return {}
+  })
+  const second = run('second', async () => {
+    await gitDialogs.ask({ kind: 'access', title: 'Test', detail: '', buttons: ['Allow'] })
+    return {}
+  })
+  release()
+  await Promise.all([first, second])
+  assert.deepEqual(owners, ['second'])
+})
 
 test('Push uses system Git on local Auto, verifies the exact ref and protects a lease with the expected SHA', async () => {
   const { run, repo, logins, seen, git } = setup()
@@ -267,7 +361,6 @@ test('Asynchronous fork creation, syncing and pull request target the verified p
   assert.equal(urls.origin, 'https://github.com/maya/demo.git')
   assert.equal(requests[3][1], '/repos/org/demo/forks')
   data.set('git.accounts', [{ type: 'github', name: 'maya', accountId: '1', id: 'linked' }])
-  ui.showWarningMessage = async () => 'Allow and Remember'
   responses.push({ login: 'maya' }, dest, {})
   await run('syncFork')
   assert.deepEqual(

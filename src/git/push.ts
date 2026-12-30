@@ -1,4 +1,5 @@
 import * as v from 'vscode'
+import { gitDialogs } from './dialog'
 import { tr } from '../i18n'
 import { ask, confirm, pick, type Accounts } from './accounts'
 import { checkedURL, command, type CommandFeedback } from './runner'
@@ -231,17 +232,16 @@ export async function pushAction(
         protected: 'The remote rejected this push. Check branch protection and repository rules.',
       }[cause]
       if (cause === 'permission' || cause === 'login') feedback.progress?.('Waiting for authorization')
-      const result = await v.window.showErrorMessage(
-        tr(reason),
+      const result = await gitDialogs.ask(
         {
-          modal: true,
+          kind: 'error',
+          title: tr(reason),
           detail:
             plan.url + '\n' + branch + ' → ' + plan.remote + '/' + plan.branch + '\n\n' + message.slice(-700),
+          buttons: [...options, details],
         },
-        ...options,
-        details,
+        signal,
       )
-      signal?.throwIfAborted()
       if (result === details) {
         hooks.failed?.()
         await hooks.activity()

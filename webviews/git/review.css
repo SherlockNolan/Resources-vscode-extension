@@ -1,0 +1,109 @@
+.greview {
+  --review-line: var(--vscode-contrastBorder, var(--border));
+  width: min(456px, calc(100vw - 24px));
+  overflow-wrap: anywhere;
+}
+.greview[open] {
+  display: flex;
+  flex-direction: column;
+}
+.greview header,
+.greview footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.greview header {
+  padding-bottom: 8px;
+}
+.greview header > .codicon {
+  color: var(--vscode-textLink-foreground, var(--accent));
+  font-size: 18px;
+}
+.greview[data-kind='error'] header > .codicon {
+  color: var(--vscode-errorForeground);
+}
+.greview h2 {
+  margin: 0;
+  font: inherit;
+  font-size: 1.08em;
+  font-weight: 600;
+  flex: 1;
+}
+.greviewBody {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 16px 14px;
+}
+#greview-detail,
+.greview pre {
+  white-space: pre-wrap;
+  user-select: text;
+}
+#greview-detail {
+  color: var(--muted);
+  line-height: 1.65;
+}
+.greview pre {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  background: var(--vscode-textCodeBlock-background, var(--surface));
+  font: 0.96em/1.5 var(--vscode-editor-font-family, monospace);
+  border: 1px solid var(--review-line);
+  border-radius: 3px;
+}
+.greviewChoices {
+  margin-top: 12px;
+  border-top: 1px solid var(--review-line);
+}
+.greview button {
+  white-space: normal;
+}
+.greviewChoices button {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  text-align: left;
+  border-radius: 0;
+}
+.greviewChoices button:hover {
+  background: var(--hover);
+}
+.greviewChoices button:focus-visible {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+.greview footer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--review-line);
+}
+.greviewCancel {
+  padding: 4px 12px;
+  color: var(--vscode-button-secondaryForeground, inherit);
+  background: var(--vscode-button-secondaryBackground, var(--hover));
+}
+.greviewCancel:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground, var(--hover));
+}
+.greview footer button {
+  border-color: var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+}
+@media (max-height: 300px) {
+  .greview header,
+  .greview footer {
+    padding-block: 6px;
+  }
+  .greviewBody {
+    padding-bottom: 6px;
+  }
+  .greview h2 {
+    font-size: 1em;
+  }
+  .greview[open] {
+    display: block;
+    overflow: auto;
+  }
+}

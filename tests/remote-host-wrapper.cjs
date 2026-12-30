@@ -88,12 +88,6 @@ exports.activate = async (ctx) => {
       workspaceFolders: [{ uri, index: 0, name: 'fixture' }],
     }),
     window: shadow(v.window, {
-      showWarningMessage: async (title, options, button) => {
-        prompts.push({ title, detail: options?.detail })
-        // A real modal yields to the host before the next Memento update.
-        await new Promise((resolve) => setTimeout(resolve, 150))
-        return button
-      },
       showQuickPick: async (options) => options.find((o) => o.item?.type === 'server'),
     }),
   })
@@ -111,5 +105,11 @@ exports.activate = async (ctx) => {
       .getConfiguration('personalResources')
       .update('remote.helperMode', process.env.RESOURCES_TEST_HELPER_MODE, v.ConfigurationTarget.Global)
   const app = await load(path.join(__dirname, 'ui.cjs'), ui).activate(ctx)
+  app.git.showCommandDialog = async ({ title, detail, buttons }) => {
+    prompts.push({ title, detail })
+    // Reviewing access yields to the host before the next Memento update.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    return buttons[0]
+  }
   return { app, repo, uri, helperInstalls, prompts }
 }

@@ -1,3 +1,4 @@
+import { gitDialogs } from './dialog'
 import { tr } from '../i18n'
 import * as v from 'vscode'
 import { randomUUID } from 'node:crypto'
@@ -57,7 +58,7 @@ export const pick = async (title: string, items: string[], signal?: AbortSignal)
   return item
 }
 export const confirm = async (title: string, detail: string, button = tr('Continue')) => {
-  if (!(await v.window.showWarningMessage(title, { modal: true, detail }, button)))
+  if ((await gitDialogs.ask({ kind: 'confirm', title, detail, buttons: [button] })) !== button)
     throw new v.CancellationError()
 }
 export class Accounts {
@@ -433,7 +434,7 @@ export class Accounts {
       : push && select
         ? [remember, ask]
         : [remember]
-    const decision = await v.window.showWarningMessage(title, { modal: true, detail }, ...buttons)
+    const decision = await gitDialogs.ask({ kind: 'access', title, detail, buttons }, signal)
     if (!decision) throw new v.CancellationError()
     signal?.throwIfAborted()
     if (push && decision !== once) {

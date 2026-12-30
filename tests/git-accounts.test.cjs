@@ -6,7 +6,10 @@ const path = require('node:path')
 
 // Exercise the extension's real account and network selection code without signing in or contacting a host.
 const bundle = buildSync({
-  entryPoints: ['src/git/accounts.ts'],
+  stdin: {
+    contents: "export * from './src/git/accounts';export * from './src/git/dialog'",
+    resolveDir: process.cwd(),
+  },
   external: ['vscode'],
   bundle: true,
   platform: 'node',
@@ -57,6 +60,8 @@ function fixture() {
     mod,
     mod.exports,
   )
+  mod.exports.gitDialogs.standalone = ({ title, detail, buttons }) =>
+    vscode.window.showWarningMessage(title, { detail }, ...buttons)
   const ctx = {
     globalState: { get: (k, d) => state.get(k) ?? d, update: async (k, v) => state.set(k, v) },
     secrets: { get: async () => 'user-token' },
@@ -129,7 +134,8 @@ test('Canceling a push closes the account picker and leaves credentials unused',
 test('Priority sorts compatible accounts. Named GCM grants stay separate from read access and pinned after reorder', async () => {
   const { accounts, repo, choices, vscode } = fixture()
   await accounts.move(gcm.id, github.id)
-  vscode.window.showWarningMessage = async () => 'Allow and Remember'
+  vscode.window.showWarningMessage = async (_title, _options, ...buttons) =>
+    buttons.includes('Allow and Remember') ? 'Allow and Remember' : buttons[0]
   const push = () => accounts.network(repo, 'push', 'origin')
   assert.equal((await push()).user, 'local')
   assert.equal(await accounts.network(repo, 'fetch', 'origin', [], true), undefined)

@@ -1301,6 +1301,95 @@ async function checkWorktrees(page, ui, send, snap) {
   await send({ type: 'state', state })
   await page.locator('.ginspector .monaco-diff-editor').waitFor()
 }
+async function checkReviews(page, send, ui, snap, kind) {
+  const initial = page.viewportSize()
+  const prompt = {
+    type: 'gitDialog',
+    id: 'approval',
+    kind: 'confirm',
+    title: ui('Publish to GitHub', '发布到 GitHub'),
+    detail:
+      'Lab-GPU · /home/lab/training\nmaya → maya/training · ' +
+      ui('Private', '私有') +
+      '\nfeature/amp → origin/feature/amp\n' +
+      ui('Set as upstream', '设为上游'),
+    buttons: [ui('Create and Push', '创建并推送')],
+  }
+  const box = page.locator('dialog.greview[open]')
+  const last = () => page.evaluate(() => window.calls.filter((m) => m.type === 'gitDialogReply').at(-1))
+  await send(prompt)
+  await box.waitFor()
+  assert.ok(await box.locator('.greviewCancel').evaluate((el) => el === document.activeElement))
+  await page.keyboard.press('Escape')
+  await box.waitFor({ state: 'detached' })
+  assert.equal((await last()).id, prompt.id)
+  assert.equal((await last()).choice, undefined)
+  if (kind !== 'git') return
+  await send({ ...prompt, id: 'publish' })
+  await box.waitFor()
+  await snap('git-review-publish')
+  await box.locator('.primary').click()
+  assert.deepEqual(await last(), { type: 'gitDialogReply', id: 'publish', choice: 0 })
+  const retry = {
+    ...prompt,
+    id: 'retry',
+    kind: 'error',
+    title: ui('Authentication failed.', '身份验证失败。'),
+    detail:
+      "https://github.com/lab/training.git\nfeature/amp → origin/feature/amp\n\nfatal: Authentication failed for 'https://github.com/lab/training.git/'",
+    buttons: [
+      ui('Sign in Again', '重新登录'),
+      ui('Switch Account', '切换账号'),
+      ui('Show Details', '查看详情'),
+    ],
+  }
+  await send(retry)
+  await box.locator('pre').waitFor()
+  await send({ type: 'gitDialogClose', id: 'publish' })
+  await snap('git-review-retry')
+  await box.locator('.greviewChoices button').nth(1).click()
+  assert.deepEqual(await last(), { type: 'gitDialogReply', id: 'retry', choice: 1 })
+  await page.setViewportSize({ width: 320, height: 210 })
+  await send({
+    ...prompt,
+    id: 'access',
+    kind: 'access',
+    detail: '<b>lab</b>\n' + '/long'.repeat(60),
+    buttons: [
+      ui('Only this time', '仅本次使用'),
+      ui('Allow and Remember', '授权并记住'),
+      ui('Ask every time', '每次询问'),
+    ],
+  })
+  await box.waitFor()
+  assert.equal(await box.locator('b').count(), 0)
+  assert.ok(await box.evaluate((el) => el.scrollWidth <= el.clientWidth && el.offsetHeight <= innerHeight))
+  await send({ type: 'gitDialogClose', id: 'access' })
+  await box.waitFor({ state: 'detached' })
+  assert.equal((await last()).id, 'retry')
+  await page.setViewportSize(initial)
+  const dark = await page.addStyleTag({ content: style })
+  await send({
+    ...prompt,
+    id: 'grant',
+    kind: 'access',
+    title: ui('Allow push access?', '允许推送吗？'),
+    detail: 'Lab-GPU · /home/lab/training\norigin · https://github.com/lab/training.git',
+    buttons: [
+      ui('Only this time', '仅本次使用'),
+      ui('Allow and Remember', '授权并记住'),
+      ui('Ask every time', '每次询问'),
+    ],
+  })
+  await box.waitFor()
+  await snap('git-review-access')
+  await page.mouse.click(2, 2)
+  await box.waitFor({ state: 'detached' })
+  assert.equal((await last()).id, 'grant')
+  assert.equal((await last()).choice, undefined)
+  await dark.evaluate((el) => el.remove())
+}
+
 async function checkPush(page, send, ui, snap) {
   const main = page.locator('.gpush button').first()
   await send({ type: 'state', state: { ...state, remotes: ['origin', 'fork'], upstream: 'origin/main', ahead: '+3 -1' } })
@@ -1849,6 +1938,11 @@ async function main() {
               'body{background:white;--vscode-editor-background:white;--vscode-sideBar-background:#f8f8f8;--vscode-foreground:#333;--vscode-panel-border:#ddd;--vscode-input-background:white;--vscode-input-border:#ccc;--vscode-dropdown-background:white}',
           })
           await checkHistoryLayout(page, 1290)
+          const reviewTheme = await page.addStyleTag({
+            content: 'body{--vscode-errorForeground:#c42b1c;--vscode-widget-shadow:#0003}',
+          })
+          await checkReviews(page, send, ui, snap, kind)
+          await reviewTheme.evaluate((el) => el.remove())
           await checkPush(page, send, ui, snap)
           await checkMenus(page, ui, snap)
           await checkSelection(page, language)
@@ -2249,6 +2343,7 @@ async function main() {
           await revoke.waitFor()
           await fits(320)
         }
+        if (kind !== 'git') await checkReviews(page, send, ui, snap, kind)
         console.log(kind + ' ' + language + ' OK')
         await page.close()
       }

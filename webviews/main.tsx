@@ -11,6 +11,7 @@ import { TunnelsPage } from './tunnels'
 import { QuickStart } from './quickStart'
 import { Workbench } from './git/workbench'
 import { Activities } from './git/parts'
+import { GitReviews } from './git/review'
 import { AccountsPage } from './git/accounts'
 const kind = document.body.dataset.view
 // Keyboard scrolling can start in a pane that isn't under the pointer.
@@ -34,11 +35,20 @@ createRoot(document.getElementById('root')!).render(
   ) : kind === 'quickStart' ? (
     <QuickStart />
   ) : kind === 'git' ? (
-    <Workbench />
+    <>
+      <GitReviews />
+      <Workbench />
+    </>
   ) : kind === 'gitActivity' ? (
-    <Activities />
+    <>
+      <GitReviews />
+      <Activities />
+    </>
   ) : kind === 'gitAccounts' ? (
-    <AccountsPage />
+    <>
+      <GitReviews />
+      <AccountsPage />
+    </>
   ) : kind === 'files' ? (
     <Browser />
   ) : kind === 'tunnels' ? (
