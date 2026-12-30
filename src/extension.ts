@@ -435,8 +435,10 @@ export async function activate(ctx: v.ExtensionContext) {
     })
     panel.onDidChangeViewState(() => {
       sidebar.schedule()
-      if (panel.visible && tab.ready) safely(loadTab(tab, 'refresh'))
-      else if (!panel.visible) {
+      if (panel.visible && tab.ready) {
+        if (resources.scope('files') === 'all') resources.discover()
+        safely(loadTab(tab, 'refresh'))
+      } else if (!panel.visible) {
         tab.serial++
         tab.abort?.abort()
         address.clear()
@@ -452,6 +454,7 @@ export async function activate(ctx: v.ExtensionContext) {
           switch (m.type) {
             case 'ready':
               tab.ready = true
+              if (panel.visible && resources.scope('files') === 'all') resources.discover()
               await loadTab(tab, 'initial')
               if (search) void web.postMessage({ type: 'focusSearch', content: search === 'contents' })
               break
@@ -553,6 +556,7 @@ export async function activate(ctx: v.ExtensionContext) {
               if (tab.panel.visible && tab.directoryShown) await tab.directory?.listing.next()
               break
             case 'scope':
+              if (m.scope === 'all') resources.discover()
               resources.filter('files', m.scope)
               break
             case 'manager':
@@ -661,6 +665,7 @@ export async function activate(ctx: v.ExtensionContext) {
       tunnels: board.host ? tunnelPanel.tunnels.count(board.host) : 0,
       hosts: resources.hosts('monitor', board.host),
       scope: resources.scope('monitor'),
+      discovery: { ...sessions.discovery.status },
       canWSL: process.platform === 'win32',
       profile: tree.profiles.title(),
       model: s?.model,
@@ -720,18 +725,17 @@ export async function activate(ctx: v.ExtensionContext) {
   function bindBoard(target: View, host = native?.host) {
     const board: Board = { target, host, ready: false }
     boards.add(board)
+    const visible = () => {
+      if (target.visible && board.ready && resources.scope('monitor') === 'all') resources.discover()
+      cadence()
+      send(board)
+    }
     if ('onDidChangeVisibility' in target) {
       visibleMonitor = board
-      target.onDidChangeVisibility(() => {
-        cadence()
-        send(board)
-      })
+      target.onDidChangeVisibility(visible)
     } else {
       target.iconPath = v.Uri.joinPath(ctx.extensionUri, 'resources', 'monitor.svg')
-      target.onDidChangeViewState(() => {
-        cadence()
-        send(board)
-      })
+      target.onDidChangeViewState(visible)
     }
     target.onDidDispose(() => {
       boards.delete(board)
@@ -744,17 +748,24 @@ export async function activate(ctx: v.ExtensionContext) {
           if (m.type === 'ready') {
             board.lastSent = undefined
             board.ready = true
-            send(board)
+            visible()
             indicators()
             return
           }
-          if (m.type === 'scope') return resources.filter('monitor', m.scope)
-          if (m.type === 'manager') return v.commands.executeCommand(id + 'manageProfiles')
+          if (m.type === 'scope') {
+            if (m.scope === 'all') resources.discover()
+            return resources.filter('monitor', m.scope)
+          }
+          if (m.type === 'refreshEnvironments' && (m.kind === 'docker' || m.kind === 'wsl')) {
+            resources.discover(m.kind)
+            return send(board)
+          }
+          if (m.type === 'manager') return v.commands.executeCommand(id + 'manageProfiles', 'environments')
           if (m.type === 'favorite' && typeof m.host === 'string') return resources.favorite(m.host)
           if (
             m.type === 'addEnvironment' &&
             typeof m.host === 'string' &&
-            (!m.host || sessions.aliases.includes(m.host))
+            (!m.host || sessions.aliases.includes(m.host) || sessions.discovery.lookup(m.host))
           )
             return resources.link(tree.profiles.active.id, 'environments', m.host, true)
           if (m.type === 'choose' || m.type === 'discover') {
@@ -1009,7 +1020,7 @@ export async function activate(ctx: v.ExtensionContext) {
       host = choice.host
     }
     if (host === '') return v.window.createTerminal({ cwd: v.Uri.file(homedir()) }).show()
-    if (host && (sessions.targets.has(host) || native?.host === host)) {
+    if (host && (sessions.targets.has(host) || sessions.discovery.lookup(host) || native?.host === host)) {
       const s = await sessions.connect(host)
       if (s) ops.terminal({ host, path: s.home })
     } else if (host) ops.terminal({ host, path: '/' }, true)

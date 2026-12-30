@@ -308,6 +308,7 @@ export function ProfileManager() {
     persist({ profile: selected, catalogClosed: closed, sidebarWidth })
   }, [selected, closed, sidebarWidth])
   useMessages((m) => {
+    if (m.type === 'showEnvironments') return setInventory(true)
     if (m.type !== 'profiles') return
     setBusy(false)
     setData(m)

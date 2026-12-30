@@ -111,6 +111,9 @@ async function test() {
           ],
         })
         await page.locator('.rs-scopes summary').waitFor()
+        await page.locator('.rs-scopeTools .resourceScope').click()
+        await page.locator('.resourceDropdownMenu [role=menuitem]').click()
+        assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'manager' })
         if (side) await page.locator('.rs-scopes summary').click()
         await page.locator('.rs-scopes>div').last().locator('label').first().click()
         const input = page.locator('.rs-run input')
@@ -1260,15 +1263,106 @@ async function test() {
             ],
           },
         })
-        await page.locator('.envDiscover .codicon-terminal-linux').click()
+        await page.setViewportSize({ width: 365, height: 610 })
+        const scopeMenu = page.locator('.resourceScope')
+        const last = () => page.evaluate(() => window.calls.at(-1))
+        const wsl = page.locator('[aria-controls=env-wsl]')
+        await wsl.waitFor()
+        assert.equal(await page.locator('.chooser header .tool').count(), 3)
+        assert.equal(await page.locator('.envFilter .tool,.envDiscover').count(), 0)
+        assert.equal(await scopeMenu.evaluate((el) => el.offsetHeight), 26)
+        const add = page.locator('h4:has([aria-controls=env-wsl]) .tool:has(.codicon-add)')
+        await page.mouse.move(0, 0)
+        assert.equal(await add.evaluate((el) => getComputedStyle(el).opacity), '0')
+        await wsl.click()
+        assert.ok(await page.locator('#env-wsl').isHidden())
+        const filter = page.locator('.chooser input')
+        await filter.fill('Ubuntu')
+        assert.equal(await page.locator('.envGroup').count(), 1)
+        assert.ok(await page.locator('#env-wsl').isVisible())
+        await filter.press('Escape')
+        assert.ok(await page.locator('#env-wsl').isHidden())
+        await wsl.click()
+        await add.hover()
+        assert.equal(await add.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
+        await add.click()
         assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'discover', kind: 'wsl' })
         assert.equal(await page.locator('.envGroup').count(), 3)
         await snap('manager-monitor')
-        await page.locator('.resourceScope').selectOption('connected')
+        await scopeMenu.press('ArrowDown')
+        const menu = page.locator('.resourceDropdownMenu')
+        await menu.waitFor()
+        assert.equal(await menu.locator('[aria-checked=true] .codicon-check').count(), 1)
+        assert.equal(
+          Math.round((await menu.boundingBox()).width),
+          Math.round((await scopeMenu.boundingBox()).width),
+        )
+        await snap('monitor-scope-menu')
+        await page.keyboard.press('Escape')
+        assert.ok(await scopeMenu.evaluate((el) => document.activeElement === el))
+        await scopeMenu.click()
+        await menu.getByRole('menuitem', { name: label('Manage Environments…', '管理环境…') }).click()
+        assert.deepEqual(await last(), { type: 'manager' })
+        await scopeMenu.press('Enter')
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('Enter')
         assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), {
           type: 'scope',
           scope: 'connected',
         })
+        await send({
+          type: 'monitor',
+          page: {
+            host: '',
+            scope: 'workspace',
+            canWSL: true,
+            hosts: [
+              { host: '', local: true, platform: 'windows', status: 'Not Connected' },
+              { host: 'unrelated', outside: true, status: 'Not Connected' },
+            ],
+          },
+        })
+        await page.locator('#env-local').waitFor()
+        assert.equal(await page.locator('.envGroup').count(), 1)
+        await snap('monitor-scope-workspace')
+        const lightScope = await page.addStyleTag({
+          content: `body {
+            background: #f8f8f8; --vscode-foreground: #3b3b3b; --vscode-descriptionForeground: #616161;
+            --vscode-dropdown-background: white; --vscode-dropdown-border: #cecece; --vscode-dropdown-foreground: #3b3b3b;
+            --vscode-input-background: white; --vscode-input-border: #cecece; --vscode-input-foreground: #3b3b3b;
+            --vscode-menu-background: white; --vscode-menu-foreground: #3b3b3b;
+            --vscode-list-activeSelectionBackground: #005fb8; --vscode-focusBorder: #005fb8;
+            --vscode-list-hoverBackground: #efefef; --vscode-panel-border: #ddd;
+          }`,
+        })
+        await scopeMenu.press('Space')
+        await menu.waitFor()
+        assert.equal(await scopeMenu.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)')
+        await snap('monitor-scope-light')
+        await page.keyboard.press('Escape')
+        await lightScope.evaluate((el) => el.remove())
+        await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+        await scopeMenu.press('ArrowDown')
+        await menu.waitFor()
+        assert.equal(await menu.locator('[aria-checked=true]:focus').count(), 1)
+        await page.keyboard.press('Escape')
+        await page.emulateMedia({ forcedColors: 'none', reducedMotion: 'no-preference' })
+        await send({
+          type: 'monitor',
+          page: {
+            host: '',
+            scope: 'all',
+            canWSL: true,
+            discovery: { docker: 'unavailable' },
+            hosts: [{ host: 'docker', kind: 'docker', stopped: true, status: 'Not Connected' }],
+          },
+        })
+        await page.locator('#env-docker [role=status]').waitFor()
+        assert.ok(await page.locator('#env-docker button.grow').isDisabled())
+        await page.locator('[aria-controls=env-docker]').hover()
+        await page.locator('h4:has([aria-controls=env-docker]) .codicon-refresh').click()
+        assert.deepEqual(await last(), { type: 'refreshEnvironments', kind: 'docker' })
+        await page.setViewportSize({ width: 1120, height: 690 })
         await send({ type: 'monitor', page: { host: '', hosts } })
         await page.getByText('demo-1', { exact: true }).click()
         assert.equal(await page.evaluate(() => window.calls.find((m) => m.type === 'choose').host), 'demo-1')

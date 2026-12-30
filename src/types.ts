@@ -43,7 +43,12 @@ export const resourceScopes = ['workspace', 'all', 'connected', 'favorites'] as 
 export type ResourceScope = (typeof resourceScopes)[number]
 export type ResourceModule = 'files' | 'monitor' | 'git' | 'search' | 'terminal' | 'tunnels'
 export type EnvironmentKind = 'local' | 'ssh' | 'wsl' | 'docker'
+export type DiscoveryStatus = 'loading' | 'unavailable' | 'remote'
+export type DiscoveryState = Partial<Record<'docker' | 'wsl', DiscoveryStatus>>
+
 export interface HostInfo {
+  dev?: boolean
+  stopped?: boolean
   kind?: EnvironmentKind
   name?: string
   owner?: string
@@ -216,6 +221,7 @@ export interface Details {
 export interface MonitorPage {
   scope?: ResourceScope
   canWSL?: boolean
+  discovery?: DiscoveryState
   profile?: string
   tunnels?: number
   host?: string

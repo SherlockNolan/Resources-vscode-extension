@@ -3,7 +3,12 @@ import { createPortal } from 'react-dom'
 import { icon } from './common'
 import './menu.css'
 
-export type MenuTarget = { anchor: HTMLElement; point?: { x: number; y: number }; keyboard?: boolean }
+export type MenuTarget = {
+  matchWidth?: boolean
+  anchor: HTMLElement
+  point?: { x: number; y: number }
+  keyboard?: boolean
+}
 export function atPointer(e: React.MouseEvent): MenuTarget {
   e.preventDefault()
   e.stopPropagation()
@@ -87,8 +92,15 @@ export function Menu({
     const panel = ref.current!
     const place = () => {
       const box = anchor.getBoundingClientRect()
+      if (target.matchWidth) panel.style.width = Math.max(box.width, 160) + 'px'
       const { width, height } = panel.getBoundingClientRect()
-      const x = point ? (point.x + width > innerWidth - 4 ? point.x - width : point.x) : box.right - width
+      const x = point
+        ? point.x + width > innerWidth - 4
+          ? point.x - width
+          : point.x
+        : target.matchWidth
+          ? box.left
+          : box.right - width
       const below = point?.y ?? box.bottom,
         above = point?.y ?? box.top
       const y = below + height > innerHeight - 4 && above > innerHeight - below ? above - height : below
@@ -99,7 +111,11 @@ export function Menu({
     const resize = new ResizeObserver(place)
     resize.observe(panel)
     const first = target.keyboard ? panel.querySelector<HTMLButtonElement>(enabled) : null
-    const focusTarget = first ?? panel
+    const checked =
+      target.matchWidth && target.keyboard
+        ? panel.querySelector<HTMLButtonElement>('button[aria-checked="true"]:not(:disabled)')
+        : null
+    const focusTarget = checked ?? first ?? panel
     focusTarget.focus({ preventScroll: true })
     const outside = (e: Event) => {
       const node = e.target as Node

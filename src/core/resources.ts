@@ -85,6 +85,8 @@ export class ResourceCatalog {
     ])
   }
   async favorite(host: string) {
+    if (host && !this.sessions.aliases.includes(host))
+      await this.sessions.discovery.remember(host, this.sessions)
     if (host && !this.sessions.aliases.includes(host) && !this.favorites.includes(host)) return
     const set = new Set(this.favorites)
     if (set.has(host)) set.delete(host)
@@ -103,6 +105,7 @@ export class ResourceCatalog {
     if (!p) return
     const values = new Set(p[field] ?? [])
     if (values.has(key) === add) return
+    if (add && field === 'environments') await this.sessions.discovery.remember(key, this.sessions)
     if (add) values.add(key)
     else values.delete(key)
     await this.profiles.update({ [field]: [...values] }, id)
@@ -168,6 +171,7 @@ export class ResourceCatalog {
         !!(area === 'monitor' || area === 'tunnels' ? this.sessions.monitor(h) : this.sessions.all.get(h))
           ?.online
     const current = this.members(this.profiles.active)
+    if (this.sessions.workspace) current.add(this.sessions.workspace.host)
     const include =
       scope === 'favorites'
         ? new Set([
@@ -215,10 +219,19 @@ export class ResourceCatalog {
       return { ...info, name, kind, owner, included: members.has(host), favorite: fav.has(host) }
     })
   }
+  discover(kind?: 'wsl' | 'docker') {
+    this.sessions.discovery.request(() => {
+      this.changed('files')
+      this.changed('monitor')
+    }, kind)
+  }
+  inventory() {
+    return this.sessions.discovery.merge(this.environments(), this.sessions.targets)
+  }
   hosts(area: 'files' | 'monitor', current?: string) {
     const visible = this.visible(area)
     const files = area === 'files' ? new Map(this.sessions.list().map((h) => [h.host, h])) : undefined
-    return this.environments().flatMap((info) => {
+    return this.inventory().flatMap((info) => {
       if (files && info.local) return []
       if (!files && info.local && !['win32', 'linux'].includes(process.platform)) return []
       const outside = !visible(info.host)

@@ -412,9 +412,10 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
         .map((loc) => ({ label: basename(loc), kind: recent ? 'visit' : 'pin', loc, parent }))
     }
     if (parent.kind === 'ssh' || parent.kind === 'wsl' || parent.kind === 'docker') {
+      if (parent.kind !== 'ssh' && this.resources.scope('files') === 'all') this.resources.discover()
       const rows = this.resources
         .hosts('files')
-        .filter((h) => this.sessions.group(h.host) === parent.kind)
+        .filter((h) => !h.stopped && h.kind === parent.kind)
         .map((h): Item => {
           const connected = this.sessions.all.get(h.host)?.online
           return {

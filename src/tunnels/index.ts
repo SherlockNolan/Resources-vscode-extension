@@ -130,6 +130,8 @@ export class TunnelPanel implements v.WebviewViewProvider {
         this.ready = true
         this.publish()
         return
+      case 'manager':
+        return v.commands.executeCommand('personalResources.manageProfiles', 'environments')
       case 'scope':
         return this.resources.filter('tunnels', m.scope)
       case 'refresh':

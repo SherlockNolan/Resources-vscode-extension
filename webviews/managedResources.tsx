@@ -2,10 +2,10 @@ import React, { useState } from 'react'
 import { tr } from '../src/i18n'
 import type { Reference } from '../src/files/profiles'
 import type { Inventory, ManagedProfile } from '../src/files/profileManager'
-import type { ManagedEnvironment } from '../src/core/environments'
+import type { HostInfo } from '../src/types'
 import { icon, Button } from './common'
 import { MenuItem, MoreMenu } from './menu'
-import { environmentIcon, groups } from './resourceControls'
+import { environmentIcon, groups, groupMessage } from './resourceControls'
 
 type Run = (type: string, args?: object) => void
 type Props = { inventory: Inventory; p: ManagedProfile; run: Run }
@@ -68,7 +68,7 @@ function EnvironmentRow({
 }: {
   p?: ManagedProfile
   run: Run
-  h: ManagedEnvironment
+  h: HostInfo
   details?: () => void
   summary?: boolean
 }) {
@@ -225,7 +225,7 @@ export function References({
   const rows =
     section === 'environments'
       ? [...new Set([...(p.environments ?? []), ...(p.linked ?? [])])].map((host) => {
-          const h: ManagedEnvironment = inventory.environments.find((e) => e.host === host) ?? {
+          const h: HostInfo = inventory.environments.find((e) => e.host === host) ?? {
             host,
             status: 'Disconnected',
             missing: true,
@@ -272,19 +272,6 @@ export function References({
   )
 }
 
-function groupMessage(kind: string, count: number, state?: Inventory['discovery']['docker']) {
-  if (state === 'loading') return tr('Loading…')
-  if (state === 'remote') return tr('Automatic discovery only checks local Docker engines.')
-  if (state === 'unavailable')
-    return kind === 'wsl'
-      ? tr('Cannot list WSL distributions. Check WSL and refresh.')
-      : tr('Cannot reach Docker. Check the local engine and refresh.')
-  if (count) return
-  if (kind === 'ssh') return tr('No SSH hosts configured.')
-  if (kind === 'wsl') return tr('No WSL distributions found.')
-  return tr('No containers found.')
-}
-
 export function InventoryPage({
   inventory,
   run,
@@ -314,7 +301,6 @@ export function InventoryPage({
         ),
     }
   }
-  const order = ['current', 'starred', 'local', 'ssh', 'wsl', 'docker']
   const visible = groups(
     inventory.environments.filter((x) =>
       [x.host, x.name, x.kind ?? (x.local ? 'local' : 'ssh'), x.owner, x.dev ? 'Dev Container' : '']
@@ -323,7 +309,7 @@ export function InventoryPage({
         .includes(query),
     ),
     query ? [] : inventory.canWSL ? ['ssh', 'wsl', 'docker'] : ['ssh', 'docker'],
-  ).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+  )
   return (
     <div className="pmContent pmInventory">
       <div className="pmTop">

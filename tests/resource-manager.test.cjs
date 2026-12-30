@@ -78,6 +78,7 @@ function fixture(opts = {}) {
     listeners = new Set(),
     notify = (host) => listeners.forEach((l) => l(host))
   const sessions = {
+    discovery: new EnvironmentDiscovery(),
     aliases: ['A', 'B', 'C', 'D', 'box', 'WSL', 'remote'],
     all,
     targets: new Map([
@@ -230,6 +231,49 @@ test('discovery is transient, independent by provider and stable across duplicat
     discovery.merge(known, new Map()).map((x) => x.host),
     ['VSCode-WSL:Ubuntu', 'WSL:Debian'],
   )
+})
+
+test('Monitor, Files and manager share local inventory without enrolling idle targets or bypassing scopes', async (t) => {
+  const { cat, sessions, p, events } = fixture()
+  const target = { kind: 'docker', owner: '', id: 'f'.repeat(64), name: 'sandbox', context: 'default' }
+  const alias = 'Docker:local:sandbox:ffffffffffff'
+  let calls = 0
+  sessions.discovery = new EnvironmentDiscovery(async (kind) => {
+    if (kind !== 'docker') return []
+    calls++
+    return [{ target }]
+  })
+  t.after(() => {
+    vscode.workspace.isTrusted = true
+  })
+  vscode.workspace.isTrusted = false
+  cat.discover()
+  assert.equal(calls, 0)
+  vscode.workspace.isTrusted = true
+  cat.discover()
+  cat.discover()
+  await tick()
+  cat.discover()
+  assert.equal(calls, 1)
+  assert.equal(cat.inventory().filter((x) => x.host === alias).length, 1)
+  assert.ok(cat.hosts('monitor').some((x) => x.host === alias))
+  assert.ok(cat.hosts('files').some((x) => x.host === alias))
+  assert.ok(!sessions.aliases.includes(alias))
+  for (const scope of ['connected', 'favorites', 'workspace']) {
+    cat.filter('monitor', scope)
+    assert.ok(!cat.hosts('monitor').some((x) => x.host === alias))
+  }
+  sessions.remember = async (t) => {
+    sessions.targets.set(alias, t)
+    sessions.aliases.push(alias)
+  }
+  await cat.link(p.active.id, 'environments', alias, true)
+  assert.equal(cat.hosts('monitor').filter((x) => x.host === alias).length, 1)
+  assert.equal(sessions.targets.get(alias), target)
+  cat.discover('docker')
+  await tick()
+  assert.equal(calls, 2)
+  assert.deepEqual(events, [])
 })
 
 test('manager reads shell settings live and only adds catalog items to a chosen profile', async (t) => {

@@ -455,10 +455,10 @@ export function Browser() {
       {groups(hosts).map((g) => (
         <optgroup key={g.kind} label={g.title}>
           {g.rows.map((h) => (
-            <option key={h.host} value={'host:' + h.host}>
+            <option key={h.host} disabled={h.stopped} value={'host:' + h.host}>
               {h.name || h.host}
               {h.workspace ? ' · VS Code' : ''}
-              {h.status === 'Connected' ? '' : tr(' · Connect')}
+              {h.stopped ? ' · ' + tr('Stopped') : h.status === 'Connected' ? '' : tr(' · Connect')}
             </option>
           ))}
         </optgroup>

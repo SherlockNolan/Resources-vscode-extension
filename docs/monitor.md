@@ -2,7 +2,11 @@
 
 [User guide](README.md) · [Refresh settings](settings.md#connection-and-monitoring) · [Missing metrics](troubleshooting.md#monitoring)
 
-Open **Monitor** in the Activity Bar. Choose **Local · Windows**, **Local · Linux**, an SSH alias, a WSL distribution, or a Docker container to start sampling. Use **WSL** or **Docker** in Monitor to discover targets directly. To choose a container on another machine, first connect its Linux SSH host. To keep the monitor beside your code, choose **Open in Editor** and move the tab to another editor group.
+Open **Monitor** in the Activity Bar. Choose **Local · Windows**, **Local · Linux**, an SSH alias, a WSL distribution, or a Docker container to start sampling. To keep the monitor beside your code, choose **Open in Editor** and move the tab to another editor group.
+
+The scope menu offers **Current Workspace**, **All Environments**, **Connected Only** and **Favorites**. Choose **Manage Environments…** at the bottom of the menu to open the environment manager. Filtering temporarily expands matching groups. Press Esc to clear the filter and restore the previous folds.
+
+In a trusted window, **All Environments** lists installed WSL distributions on Windows and containers on the active local Docker engine. Hover over a group heading or focus it with the keyboard to refresh the list or choose a target with **+**. To choose a container on another machine, first connect its Linux SSH host. Discovery alone does not start monitoring. Stopped containers must be started externally before they can be monitored.
 
 <p align="center">
   <img src="images/monitor.png" width="414" alt="Overview on lab-gpu with GPU selection active. GPUs 2 and 3 are idle, and the data volume is 91 percent full.">

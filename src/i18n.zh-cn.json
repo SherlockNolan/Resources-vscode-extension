@@ -11,6 +11,7 @@
   "Scan Folder…": "扫描目录…",
   "Current Workspace": "当前工作区",
   "All Environments": "所有环境",
+  "Manage Environments…": "管理环境…",
   "Git Accounts": "Git 账号",
   "Add New SSH Host…": "添加 SSH 主机…",
   "Select SSH configuration file to update": "选择要更新的 SSH 配置文件",

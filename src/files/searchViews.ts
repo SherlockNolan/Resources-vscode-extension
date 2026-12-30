@@ -288,6 +288,8 @@ export function registerSearch(
             case 'ready':
               update()
               break
+            case 'manager':
+              return v.commands.executeCommand('personalResources.manageProfiles', 'environments')
             case 'scope':
               catalog.filter('search', m.scope)
               break

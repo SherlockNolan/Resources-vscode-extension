@@ -1,9 +1,9 @@
 import { tr } from '../src/i18n'
 import React, { useState, useMemo, useEffect } from 'react'
-import { Button, icon, persist, send, size, useMessages } from './common'
+import { Button, icon, persist, saved, send, size, useMessages } from './common'
 import { processEntries, type ProcessView, type ProcessSort as Sort } from '../src/core/processViews'
 import { monitorSettings } from '../src/monitorSettings'
-import { environmentIcon, groups, ScopeSelect } from './resourceControls'
+import { environmentIcon, groupMessage, groups, ScopeSelect } from './resourceControls'
 import { Overview } from './cards'
 import type { MonitorPage, ProcessRow } from '../src/types'
 
@@ -231,6 +231,8 @@ export function Monitor() {
   const [page, setPage] = useState<MonitorPage>({ hosts: [] })
   const [filter, setFilter] = useState('')
   const [picking, setPicking] = useState(false)
+  const [closed, setClosed] = useState<string[]>(saved.closed ?? [])
+  const [searchClosed, setSearchClosed] = useState<string[]>([])
   const [section, setSection] = useState<'all' | 'process'>('all')
   const [gpu, setGpu] = useState<number>()
   useMessages((m) => {
@@ -250,8 +252,8 @@ export function Monitor() {
   const online = current?.status === 'Connected'
   const p = model?.performance
   useEffect(() => {
-    persist({ host })
-  }, [host])
+    persist({ host, closed })
+  }, [host, closed])
   useEffect(() => {
     setGpu(undefined)
     setPicking(false)
@@ -270,7 +272,29 @@ export function Monitor() {
     <Button name={name} title={title} click={() => send(type, { host })} label={label} />
   )
   const pick = () => send('choose', { host })
-  if (picking || !online || !current)
+  if (picking || !online || !current) {
+    const query = filter.trim().toLowerCase()
+    const folds = query ? searchClosed : closed
+    const toggle = (kind: string) =>
+      (query ? setSearchClosed : setClosed)((prev) =>
+        prev.includes(kind) ? prev.filter((k) => k !== kind) : [...prev, kind],
+      )
+    const visible = groups(
+      hosts.filter(
+        (h) =>
+          !h.outside &&
+          [h.host, h.name, h.kind, h.owner, h.dev ? 'Dev Container' : '', h.local ? localLabel : '']
+            .join(' ')
+            .toLowerCase()
+            .includes(query),
+      ),
+      !query && page.scope === 'all' ? (page.canWSL ? ['wsl', 'docker'] : ['docker']) : [],
+      false,
+    )
+    const update = (text: string) => {
+      setFilter(text)
+      setSearchClosed([])
+    }
     return (
       <main className="monitor chooser">
         <header className="row">
@@ -280,109 +304,128 @@ export function Monitor() {
           {tool('config', 'gear', tr('Open SSH Configuration'))}
           {tool('full', 'open-preview', tr('Open in Editor'))}
         </header>
-        <div className="row envFilter">
-          {page.scope && <ScopeSelect scope={page.scope} />}
-          <Button name="settings-gear" title={tr('Resources Manager')} click={() => send('manager')} />
-        </div>
+        <div className="row envFilter">{page.scope && <ScopeSelect scope={page.scope} />}</div>
         <input
           aria-label={tr('Find environment')}
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={(e) => update(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') update('')
+          }}
           placeholder={tr('Filter environments…')}
         />
-        <div className="row envDiscover">
-          {page.canWSL && (
-            <Button
-              name="terminal-linux"
-              label="WSL"
-              title={tr('Select a WSL distribution')}
-              click={() => send('discover', { kind: 'wsl' })}
-            />
-          )}
-          <Button
-            name="server-environment"
-            label="Docker"
-            title={tr('Select a running container')}
-            click={() => send('discover', { kind: 'docker' })}
-          />
-        </div>
-        {groups(
-          hosts.filter((h) =>
-            [h.host, h.name, h.kind, h.owner].join(' ').toLowerCase().includes(filter.trim().toLowerCase()),
-          ),
-        ).map(({ kind, rows, title }) => (
-          <section key={kind} className="envGroup">
-            <h4>
-              {title}
-              <small>{rows.length}</small>
-            </h4>
-            {rows.map((h) => {
-              const name = h.local ? localLabel : h.name || h.host
-              const busy = h.status === 'Connecting'
-              const connected = h.status === 'Connected'
-              return (
-                <div className="row server" key={h.host}>
-                  <button
-                    className="grow"
-                    disabled={busy}
-                    onClick={() => {
-                      if (h.host === host) setPicking(false)
-                      send('choose', { host: h.host })
-                    }}
-                    title={h.local ? localLabel : h.message || h.host}
-                  >
-                    {icon(environmentIcon(h))}
-                    <span className="grow">{name}</span>
-                    <small className={connected && !h.paused ? 'live' : ''}>
-                      {busy
-                        ? tr('Connecting')
-                        : h.paused
-                          ? tr('Paused')
-                          : h.monitoring
-                            ? tr('Monitoring')
-                            : h.local
-                              ? tr('Start Monitoring')
-                              : h.workspace
-                                ? 'VS Code'
-                                : tr(h.status)}
-                    </small>
-                  </button>
-                  <div className="envActions row">
-                    {page.profile && !h.included && (
-                      <Button
-                        name="folder-library"
-                        title={tr('Add to {0}', page.profile)}
-                        click={() => send('addEnvironment', { host: h.host })}
-                      />
-                    )}
+        {visible.map(({ kind, title, rows }) => {
+          const discover = kind === 'docker' || (kind === 'wsl' && page.canWSL)
+          const status = discover && page.scope === 'all' ? page.discovery?.[kind] : undefined
+          const message = groupMessage(kind, rows.length, status)
+          const expanded = !folds.includes(kind)
+          return (
+            <section key={kind} className="envGroup">
+              <h4 className="row">
+                <button
+                  className="grow"
+                  aria-expanded={expanded}
+                  aria-controls={'env-' + kind}
+                  onClick={() => toggle(kind)}
+                >
+                  {icon('chevron-right')}
+                  <span>{title}</span>
+                  {(!status || rows.length > 0) && <small>{rows.length}</small>}
+                </button>
+                {discover && (
+                  <>
                     <Button
-                      name={h.favorite ? 'star-full' : 'star-empty'}
-                      title={h.favorite ? tr('Remove from Favorites') : tr('Add to Favorites')}
-                      click={() => send('favorite', { host: h.host })}
+                      name="refresh"
+                      title={tr('Refresh {0}', title)}
+                      disabled={status === 'loading'}
+                      click={() => send('refreshEnvironments', { kind })}
                     />
-                    {h.monitoring && (
-                      <Button
-                        name="debug-stop"
-                        title={tr('Stop Monitoring')}
-                        click={() => send('stopMonitor', { host: h.host })}
-                      />
-                    )}
-                    {!h.local && !h.workspace && h.status !== 'Not Connected' && (
-                      <Button
-                        name="debug-disconnect"
-                        title={tr('Disconnect')}
-                        click={() => send('disconnect', { host: h.host })}
-                      />
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </section>
-        ))}
-        {!hosts.length && <p>{tr('No environments in this scope.')}</p>}
+                    <Button
+                      name="add"
+                      title={
+                        kind === 'wsl' ? tr('Select a WSL distribution') : tr('Select a running container')
+                      }
+                      click={() => send('discover', { kind })}
+                    />
+                  </>
+                )}
+              </h4>
+              <div id={'env-' + kind} hidden={!expanded}>
+                {message && <p role="status">{message}</p>}
+                {rows.map((h) => {
+                  const name = h.local ? localLabel : (h.name || h.host) + (h.dev ? ' · Dev Container' : '')
+                  const busy = h.status === 'Connecting'
+                  const connected = h.status === 'Connected'
+                  return (
+                    <div className="row server" key={h.host}>
+                      <button
+                        className="grow"
+                        disabled={busy || h.stopped}
+                        onClick={() => {
+                          if (h.host === host) setPicking(false)
+                          send('choose', { host: h.host })
+                        }}
+                        title={h.local ? localLabel : h.message || h.host}
+                      >
+                        {icon(environmentIcon(h))}
+                        <span className="grow">{name}</span>
+                        <small className={connected && !h.paused ? 'live' : ''}>
+                          {h.stopped
+                            ? tr('Stopped')
+                            : busy
+                              ? tr('Connecting')
+                              : h.paused
+                                ? tr('Paused')
+                                : h.monitoring
+                                  ? tr('Monitoring')
+                                  : h.local
+                                    ? tr('Start Monitoring')
+                                    : h.workspace
+                                      ? 'VS Code'
+                                      : tr(h.status)}
+                        </small>
+                      </button>
+                      <div className="envActions row">
+                        {page.profile && !h.included && (
+                          <Button
+                            name="folder-library"
+                            title={tr('Add to {0}', page.profile)}
+                            click={() => send('addEnvironment', { host: h.host })}
+                          />
+                        )}
+                        <Button
+                          name={h.favorite ? 'star-full' : 'star-empty'}
+                          title={h.favorite ? tr('Remove from Favorites') : tr('Add to Favorites')}
+                          click={() => send('favorite', { host: h.host })}
+                        />
+                        {h.monitoring && (
+                          <Button
+                            name="debug-stop"
+                            title={tr('Stop Monitoring')}
+                            click={() => send('stopMonitor', { host: h.host })}
+                          />
+                        )}
+                        {!h.local && !h.workspace && h.status !== 'Not Connected' && (
+                          <Button
+                            name="debug-disconnect"
+                            title={tr('Disconnect')}
+                            click={() => send('disconnect', { host: h.host })}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        })}
+        {!visible.length && (
+          <p>{query ? tr('No matching environments.') : tr('No environments in this scope.')}</p>
+        )}
       </main>
     )
+  }
   return (
     <main className="monitor">
       <header className="row">

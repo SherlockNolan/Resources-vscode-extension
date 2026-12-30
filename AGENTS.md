@@ -19,6 +19,12 @@
 - 维护旧版时，把已验证的修复合入后续版本的开发分支。发布前核对两条线均包含应有修复。回滚时使用历史发布包。
 - 如果发布 Marketplace 预览版，使用 `vsce --pre-release` 和独立的三段版本号。同一个版本号只用于一个发布渠道。
 
+## Webview 界面规范
+
+- 修改 Webview 前阅读并遵守 [界面规范](docs/ui-guidelines.md) 和 [菜单命名规范](docs/menu-labels.md)。配色和焦点跟随 VS Code 主题，经典与 Modern UI 布局由工作台设置决定。
+- 带操作的下拉菜单复用 `webviews/dropdown.tsx` 的 `Dropdown`。独立的资源范围选择器统一复用 `ScopeSelect`。普通表单下拉框使用共享样式，不重复套框。
+- 列表和分组悬浮时整行高亮，子按钮背景保持透明。右侧操作支持悬浮和键盘聚焦，显示时不得挤动文字。改动后验证窄窗口、中英文、浅色、深色和高对比度主题。
+
 ## Webview 复选框
 
 - 所有表单复选框统一复用 `webviews/common.tsx` 的 `Checkbox` 和 `webviews/style.css` 的共享样式。整卡选择已有可聚焦按钮时，复用 `CheckboxMark`，只保留一个交互入口。原生 Quick Pick 和菜单沿用 VS Code 的勾选语义。

@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { tr } from '../i18n'
 import { aliasOf, containers, distributions, validTarget, RemoteDockerContext, type Target } from './platform'
 import type { Connections } from './connections'
-import type { HostInfo } from '../types'
+import type { DiscoveryState, HostInfo } from '../types'
 
 const localDocker = async (...args: string[]) =>
   (
@@ -17,7 +17,6 @@ const localDocker = async (...args: string[]) =>
 
 type Kind = Target['kind']
 type Found = { target: Target; dev?: boolean; stopped?: boolean }
-export type ManagedEnvironment = HostInfo & { dev?: boolean; stopped?: boolean }
 
 async function discover(kind: Kind): Promise<Found[]> {
   if (kind === 'docker') return containers('', localDocker, true)
@@ -26,13 +25,30 @@ async function discover(kind: Kind): Promise<Found[]> {
     .filter((x) => validTarget(x.target))
 }
 
-// A manager tab owns its discoveries. Listing targets must not register them as saved
+// One cache per VS Code window. Listing targets must not register them as saved
 // environments or trigger connection/monitoring for an open profile.
 export class EnvironmentDiscovery {
   private readonly found = new Map<Kind, Found[]>()
   private readonly targets = new Map<string, Target>()
-  readonly status: Partial<Record<Kind, 'loading' | 'unavailable' | 'remote'>> = {}
+  readonly status: DiscoveryState = {}
+  private readonly scanned = new Map<Kind, number>()
   constructor(private readonly list = discover) {}
+
+  // Automatic scans are shared by the visible pickers. Only an explicit refresh bypasses the TTL.
+  request(changed: () => void, kind?: Kind) {
+    if (!v.workspace.isTrusted) return
+    for (const provider of ['wsl', 'docker'] as const) {
+      if (kind && provider !== kind) continue
+      if (provider === 'wsl' && process.platform !== 'win32') continue
+      if (this.status[provider] === 'loading') continue
+      if (!kind && Date.now() - (this.scanned.get(provider) ?? 0) < 15000) continue
+      void this.refresh(provider).then(changed)
+    }
+  }
+
+  lookup(host: string) {
+    return this.targets.get(host)
+  }
 
   async refresh(kind: Kind) {
     if (this.status[kind] === 'loading') return
@@ -43,10 +59,12 @@ export class EnvironmentDiscovery {
     } catch (error) {
       this.found.delete(kind)
       this.status[kind] = error instanceof RemoteDockerContext ? 'remote' : 'unavailable'
+    } finally {
+      this.scanned.set(kind, Date.now())
     }
   }
-  merge(known: HostInfo[], saved: ReadonlyMap<string, Target>): ManagedEnvironment[] {
-    const rows = new Map<string, ManagedEnvironment>(known.map((h) => [h.host, h]))
+  merge(known: HostInfo[], saved: ReadonlyMap<string, Target>): HostInfo[] {
+    const rows = new Map<string, HostInfo>(known.map((h) => [h.host, h]))
     const ids = new Map<string, string>()
     for (const [key, t] of saved) if (t.kind === 'docker' && !t.owner) ids.set(t.id, key)
     this.targets.clear()

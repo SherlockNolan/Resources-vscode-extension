@@ -2,6 +2,7 @@ import { helperMode } from '../remote/mode'
 import { HelperUnavailable } from '../remote/sessionChannel'
 import type { WorkspaceClient } from '../remote/client'
 import { tr } from '../i18n'
+import { EnvironmentDiscovery } from './environments'
 import * as v from 'vscode'
 import { hosts, Session, message, monitorSsh } from './ssh'
 import { aliasOf, runtimeFor, validTarget, type Target } from './platform'
@@ -17,12 +18,16 @@ export class Connections {
   readonly all = new Map<string, Session>()
   // Local and Windows collectors do not provide a POSIX Files or Git connection.
   private readonly standalone = new Map<string, Session>()
+  readonly discovery = new EnvironmentDiscovery()
   readonly targets = new Map<string, Target>()
   aliases: string[] = []
   group(host: string) {
     if (this.workspace?.host === host && this.workspace.kind !== 'ssh-remote')
       return this.workspace.kind === 'wsl' ? 'wsl' : 'docker'
-    return this.targets.get(host)?.kind ?? 'ssh'
+    return (
+      this.targets.get(host)?.kind ??
+      (this.aliases.includes(host) ? 'ssh' : (this.discovery.lookup(host)?.kind ?? 'ssh'))
+    )
   }
   async remember(target: Target) {
     if (!validTarget(target)) throw Error(tr('Invalid environment'))
@@ -116,6 +121,7 @@ export class Connections {
     return [...this.all.values(), ...this.standalone.values()].filter((s) => s.monitoring && s.online)
   }
   async chooseMonitor(host: string) {
+    if (host && !this.aliases.includes(host)) await this.discovery.remember(host, this)
     if (typeof host !== 'string' || (host !== '' && !this.aliases.includes(host)))
       throw Error(tr('Invalid SSH host alias'))
     const previous = this.monitor(host)
@@ -190,6 +196,7 @@ export class Connections {
   async connect(alias?: string, monitorFallback = false): Promise<Session | undefined> {
     const host = alias || (await this.choose(false))
     if (!host) return
+    if (!this.aliases.includes(host)) await this.discovery.remember(host, this)
     if (!this.aliases.includes(host)) throw new Error(tr('Refresh the SSH configuration'))
     if (this.workspace?.host === host) return this.all.get(host) ?? this.attach()
     const old = this.all.get(host)

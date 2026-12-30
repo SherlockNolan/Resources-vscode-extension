@@ -2,12 +2,12 @@ import * as v from 'vscode'
 import { report } from '../core/connections'
 import { tr } from '../i18n'
 import type { ResourceCatalog } from '../core/resources'
-import { chooseEnvironment, EnvironmentDiscovery, type ManagedEnvironment } from '../core/environments'
+import { chooseEnvironment } from '../core/environments'
 import { configPath } from '../core/ssh'
 import { sshConfiguration } from './sshConfiguration'
 import { targetAddress } from '../tunnels/types'
 import { confirm } from '../operations'
-import type { Location } from '../types'
+import type { DiscoveryState, HostInfo, Location } from '../types'
 import {
   profileSections,
   type Reference,
@@ -28,8 +28,8 @@ export type ManagedProfile = Omit<Profile, 'roots'> & {
 }
 export type Asset = { key: string; name: string; detail: string; host?: string }
 export type Inventory = {
-  environments: ManagedEnvironment[]
-  discovery: EnvironmentDiscovery['status']
+  environments: HostInfo[]
+  discovery: DiscoveryState
   roots: Entry[]
   repositories: Entry[]
   tunnels: Asset[]
@@ -77,10 +77,9 @@ export function registerProfileManager(
   let current: v.WebviewPanel | undefined
   const title = tr('Resources Manager')
   const sessions = resources.sessions
-  let discovery = new EnvironmentDiscovery()
-  const environments = () => discovery.merge(resources.environments(), sessions.targets)
+  const discovery = sessions.discovery
   const inventory = (): Inventory => ({
-    environments: environments(),
+    environments: resources.inventory(),
     discovery: { ...discovery.status },
     roots: resources.folders.map(entry),
     repositories: resources.repositories.map(entry),
@@ -195,7 +194,6 @@ export function registerProfileManager(
         ? await chooseEnvironment(sessions, choice.action === 'wsl' ? 'wsl' : 'docker', false)
         : choice.key
       if (host !== undefined) {
-        if (section === 'environments') await discovery.remember(host, sessions)
         await resources.link(p.id, section, host, true)
       }
     }
@@ -261,10 +259,9 @@ export function registerProfileManager(
         else if (typeof m.key === 'string') {
           if (m.action === 'remove') await resources.link(p.id, section, m.key, false)
           else if (section === 'environments') {
-            const env = environments().find((e) => e.host === m.key)
+            const env = resources.inventory().find((e) => e.host === m.key)
             if (!env || (env.stopped && !['favorite', 'add'].includes(m.action))) return
-            if (['add', 'favorite', 'connect', 'terminal', 'monitor', 'files'].includes(m.action))
-              await discovery.remember(m.key, sessions)
+            if (['terminal', 'monitor'].includes(m.action)) await discovery.remember(m.key, sessions)
             if (m.action === 'add') await resources.link(p.id, section, m.key, true)
             if (m.action === 'favorite') await resources.favorite(m.key)
             if (m.action === 'connect' && m.key) await sessions.connect(m.key)
@@ -390,7 +387,7 @@ export function registerProfileManager(
     if (profiles.opened?.id === id) sidebar.profileChanged()
     return id
   }
-  function bind(panel: v.WebviewPanel) {
+  function bind(panel: v.WebviewPanel, catalog = false) {
     current = panel
     panel.title = title
     let busy = false
@@ -398,14 +395,8 @@ export function registerProfileManager(
       if (current === panel && !busy)
         void panel.webview.postMessage({ type: 'profiles', ...snapshot(), selection })
     }
-    let scannedAt = 0
     const refresh = (kind?: 'docker' | 'wsl') => {
-      if (panel.visible && v.workspace.isTrusted && (kind || Date.now() - scannedAt > 15000)) {
-        if (!kind) scannedAt = Date.now()
-        if (kind !== 'docker' && process.platform === 'win32')
-          void discovery.refresh('wsl').then(() => post())
-        if (kind !== 'wsl') void discovery.refresh('docker').then(() => post())
-      }
+      if (panel.visible) resources.discover(kind)
       post()
     }
     const savedConfig = v.workspace.onDidSaveTextDocument((doc) => {
@@ -423,7 +414,6 @@ export function registerProfileManager(
     panel.onDidDispose(() => {
       if (current === panel) {
         current = undefined
-        discovery = new EnvironmentDiscovery()
       }
       savedConfig.dispose()
       listener.dispose()
@@ -431,7 +421,12 @@ export function registerProfileManager(
       appearance.dispose()
     })
     panel.webview.onDidReceiveMessage(async (m) => {
-      if (m?.type === 'ready') return refresh()
+      if (m?.type === 'ready') {
+        refresh()
+        if (catalog) void panel.webview.postMessage({ type: 'showEnvironments' })
+        catalog = false
+        return
+      }
       if (m?.type === 'refreshEnvironments' && (m.kind === 'docker' || m.kind === 'wsl'))
         return refresh(m.kind)
       if (m?.type === 'collapse') {
@@ -455,9 +450,11 @@ export function registerProfileManager(
     render(panel.webview, ctx.extensionUri, 'profiles')
   }
   ctx.subscriptions.push(
-    v.commands.registerCommand('personalResources.manageProfiles', () =>
-      current ? current.reveal() : bind(create('profileManager', title)),
-    ),
+    v.commands.registerCommand('personalResources.manageProfiles', (page?: string) => {
+      if (!current) return bind(create('profileManager', title), page === 'environments')
+      current.reveal()
+      if (page === 'environments') void current.webview.postMessage({ type: 'showEnvironments' })
+    }),
     v.window.registerWebviewPanelSerializer('personalResources.profileManager', {
       async deserializeWebviewPanel(panel) {
         if (current) {

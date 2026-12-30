@@ -66,11 +66,45 @@ select,
   color: var(--vscode-input-foreground);
   background: var(--vscode-input-background);
 }
-select {
-  padding: 1px 4px;
-  color: var(--vscode-dropdown-foreground);
-  background: var(--vscode-dropdown-background);
-  border-color: var(--vscode-dropdown-border);
+select,
+button.resourceDropdown,
+button.resourceDropdown:hover:not(:disabled) {
+  height: 26px;
+  padding: 0 8px;
+  font: inherit;
+  border-radius: var(--vscode-cornerRadius-small, 3px);
+  color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+  background: var(--vscode-dropdown-background, var(--vscode-input-background));
+  border-color: var(--vscode-contrastBorder, var(--vscode-dropdown-border, var(--border)));
+}
+button.resourceDropdown {
+  display: flex;
+  justify-content: space-between;
+  text-align: left;
+  gap: 6px;
+}
+.resourceDropdown > span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.resourceDropdown .codicon {
+  flex: none;
+}
+.resourceDropdown:is([aria-expanded='true'], :focus-visible) {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.resourcesMenu.resourceDropdownMenu {
+  border-radius: var(--vscode-cornerRadius-small, 3px);
+  color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+  background: var(--vscode-dropdown-listBackground, var(--vscode-dropdown-background, var(--surface)));
+  border-color: var(--vscode-contrastBorder, var(--vscode-dropdown-border, var(--border)));
+}
+.resourcesMenu.resourceDropdownMenu > button {
+  height: max(24px, 1.5em);
+  padding-inline: 24px 6px;
+  border-radius: var(--vscode-cornerRadius-xSmall, 2px);
 }
 input::placeholder {
   color: var(--vscode-input-placeholderForeground);
@@ -827,7 +861,7 @@ footer {
   width: 100%;
 }
 .server button {
-  height: 29px;
+  height: 26px;
 }
 .monitorTools {
   padding: 4px 0 8px;
@@ -1369,7 +1403,6 @@ details summary {
   max-width: 260px;
 }
 .envFilter,
-.envDiscover,
 .rs-scopeTools {
   gap: 4px;
   margin: 5px 0;
@@ -1377,19 +1410,60 @@ details summary {
 .envFilter .resourceScope {
   max-width: none;
 }
-.envGroup h4 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.91em;
+.envGroup h4.row {
+  margin: 5px 0 0;
+  border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--border));
+  font-size: max(11px, 0.9em);
+  color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-foreground));
+  gap: 0;
+}
+.envGroup h4 .grow {
+  height: 26px;
+  padding: 0;
+  gap: 5px;
   text-transform: uppercase;
-  margin: 9px 0 2px;
-  border-top: 1px solid var(--border);
-  padding-top: 7px;
+}
+.envGroup h4 .grow span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.envGroup h4 .codicon-chevron-right {
+  transition: transform 120ms ease;
+}
+.envGroup h4 [aria-expanded='true'] .codicon-chevron-right {
+  transform: rotate(90deg);
 }
 .envGroup h4 small {
   font-weight: 400;
-  color: var(--muted);
+  font-size: 1em;
+}
+.envGroup h4 .tool {
+  padding: 0;
+  min-height: 23px;
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+}
+.envGroup [role='status'] {
+  padding-inline-start: 22px;
+}
+.envGroup h4:hover {
+  background: var(--hover);
+}
+.envGroup :is(h4, .server) button:hover:not(:disabled) {
+  background: transparent;
+}
+@media (hover: hover) and (forced-colors: none) {
+  .envGroup h4:not(:hover, :has(:focus-visible)) .tool {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .envGroup h4 .codicon-chevron-right {
+    transition: none;
+  }
+}
+body.vscode-reduce-motion .envGroup h4 .codicon-chevron-right {
+  transition: none;
 }
 .envGroup .server {
   position: relative;
