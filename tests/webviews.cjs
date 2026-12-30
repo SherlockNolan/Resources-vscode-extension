@@ -242,6 +242,7 @@ async function test() {
         await page.getByRole('button', { name: 'Training', exact: true }).click()
         assert.equal(await folders.getAttribute('aria-expanded'), 'false')
         assert.equal(await repos.getAttribute('aria-expanded'), 'false')
+        await repos.hover()
         await page.locator('section header .tool').nth(1).click()
         assert.deepEqual(await latest(), { type: 'addRepositories', id: 'train' })
         await reset()
@@ -408,7 +409,7 @@ async function test() {
         assert.ok(await aligned(), 'environment names, paths and status columns line up')
         const checkManagerWidth = async (width) => {
           await page.setViewportSize({ width, height: 740 })
-          assert.equal(await page.locator('.pm nav :is(.codicon-account, .codicon-settings-gear)').count(), 0)
+          assert.equal(await page.locator('.pm nav :is(.codicon-account, .codicon-settings-gear)').count(), 2)
           const clipped = await page.evaluate(() =>
             [
               ...document.querySelectorAll(
@@ -431,6 +432,7 @@ async function test() {
           --vscode-editor-background:#fff;--vscode-sideBar-background:#f8f8f8;
           --vscode-panel-border:#e5e5e5;--vscode-button-background:#005fb8;
           --vscode-input-background:#fff;--vscode-input-border:#cecece;
+          --vscode-toolbar-hoverBackground:#cccccc;
           --vscode-textLink-foreground:#005fb8;--vscode-charts-green:#388a34;
           --vscode-list-activeSelectionBackground:#e8ebf6;--vscode-list-hoverBackground:#f2f2f2;
           --vscode-badge-background:#e8e8e8;--vscode-dropdown-background:#fff;
@@ -464,6 +466,49 @@ async function test() {
           await page.locator('.pm nav').evaluate((el) => el.offsetWidth >= 245 && el.offsetWidth <= 255),
         )
         await snap('manager-profile-light')
+        const toolVisibility = (selector) =>
+          page.locator(selector).evaluate((el) => getComputedStyle(el.closest('button')).opacity)
+        assert.equal(await toolVisibility('.pmNavTitle .codicon-add'), '0')
+        const rowHover = async (row, child) => {
+          await row.hover()
+          await row.locator(child).first().hover()
+          assert.deepEqual(
+            await row.evaluate((el) => [
+              getComputedStyle(el).backgroundColor,
+              ...new Set(
+                [...el.querySelectorAll('button')].map((btn) => getComputedStyle(btn).backgroundColor),
+              ),
+            ]),
+            ['rgb(242, 242, 242)', 'rgba(0, 0, 0, 0)'],
+          )
+        }
+        await rowHover(page.locator('.pmNavTitle'), '.codicon-add')
+        assert.equal(await toolVisibility('.pmNavTitle .codicon-add'), '1')
+        assert.equal(await toolVisibility('section:has(#roots) header .codicon-add'), '0')
+        await rowHover(page.locator('section:has(#roots) header'), '.codicon-add')
+        await rowHover(page.locator('#roots li').first(), '.tool')
+        await rowHover(page.locator('section:has(#roots) header'), '.pmSectionTitle button')
+        assert.equal(await toolVisibility('section:has(#roots) header .codicon-add'), '1')
+        const divider = page.locator('.pmDivider')
+        const width = async () => Math.round((await page.locator('.pm nav').boundingBox()).width)
+        const initial = await width()
+        const grip = await divider.boundingBox()
+        await page.mouse.move(grip.x + 3, grip.y + 100)
+        await page.mouse.down()
+        await page.mouse.move(grip.x + 83, grip.y + 100, { steps: 4 })
+        assert.equal(await width(), initial + 80)
+        await page.mouse.up()
+        assert.equal(await width(), initial + 80)
+        await divider.press('ArrowLeft')
+        assert.equal(await width(), initial + 72)
+        await divider.dblclick()
+        assert.equal(await width(), initial)
+        await page.locator('.pmNavFooter .codicon-account').click()
+        assert.deepEqual(await latest(), { type: 'accounts', id: 'train' })
+        await reset(catalog)
+        await page.locator('.pmNavFooter .codicon-settings-gear').click()
+        assert.deepEqual(await latest(), { type: 'settings', id: 'train' })
+        await reset(catalog)
         const profilesToggle = page.locator('[aria-controls="pmProfiles"]')
         await profilesToggle.press('Space')
         assert.ok(await page.locator('.pmList').isHidden())
@@ -489,6 +534,27 @@ async function test() {
         await page.locator('.pmInventory').waitFor()
         await page.mouse.move(0, 0)
         await snap('manager-inventory-light')
+        const sshHeader = page.locator('section:has(#group-ssh) header')
+        assert.equal(await page.locator('.pmInventory h1').innerText(), label('All Environments', '所有环境'))
+        assert.equal(await toolVisibility('.pmInventory .codicon-gear'), '0')
+        await sshHeader.hover()
+        assert.equal(await toolVisibility('.pmInventory .codicon-gear'), '1')
+        assert.equal(
+          await sshHeader.locator('.codicon-add').evaluate((el) => getComputedStyle(el).color),
+          'rgb(59, 59, 59)',
+        )
+        await rowHover(sshHeader, '.codicon-add')
+        await rowHover(sshHeader, '.codicon-gear')
+        await snap('manager-ssh-hover-light')
+        await sshHeader.locator('.codicon-gear').click()
+        assert.deepEqual(await latest(), { type: 'sshConfig', id: 'train' })
+        await reset(catalog)
+        await sshHeader.hover()
+        await sshHeader.locator('.codicon-add').click()
+        assert.deepEqual(await latest(), { type: 'addSshHost', id: 'train' })
+        await reset(catalog)
+        await page.mouse.move(0, 0)
+        assert.equal(await toolVisibility('.pmInventory .codicon-gear'), '0')
         await setAppearance('modern')
         await snap('manager-inventory-modern-light')
         await setAppearance('classic')
@@ -575,7 +641,7 @@ async function test() {
         await snap('manager-inventory')
         const group = (key) => page.locator('[aria-controls="group-' + key + '"]')
         assert.equal(await page.locator('.pmInventory .pmTop select,.pmFind .tool').count(), 0)
-        assert.equal(await page.locator('.pmInventory header .codicon-add').count(), 2)
+        assert.equal(await page.locator('.pmInventory header .codicon-add').count(), 3)
         await group('local').click()
         await waitFolded('group-local')
         await group('local').press('Enter')
@@ -610,9 +676,11 @@ async function test() {
           action: 'scan',
         })
         await reset(catalog)
+        await page.locator('#detail-roots li').first().hover()
         await page.locator('#detail-roots .codicon-add').click()
         assert.deepEqual(await latest(), { type: 'addToProfile', section: 'roots', key: roots[0].key })
         await reset(catalog)
+        await page.locator('.pmSummary').hover()
         await page.locator('.pmInventory .pmSummary .codicon-add').click()
         assert.deepEqual(await latest(), { type: 'addToProfile', section: 'environments', key: 'GPU-01' })
         await reset(catalog)
@@ -639,13 +707,22 @@ async function test() {
         const known = catalog.inventory.environments.slice(0, 3)
         const empty = { ...catalog, inventory: { ...catalog.inventory, environments: known } }
         await reset(empty)
-        await page.locator('#group-docker .pmDiscover').waitFor()
+        await page.locator('#group-docker .pmBlank').waitFor()
+        assert.equal(await page.locator('.pmDivider').isVisible(), false)
+        await reset({ ...empty, inventory: { ...empty.inventory, discovery: { docker: 'unavailable' } } })
+        assert.equal(await group('docker').locator('.pmCount').count(), 0)
+        await group('docker').hover()
+        await page.locator('section:has(#group-docker) header .codicon-refresh').click()
+        assert.deepEqual(await latest(), { type: 'refreshEnvironments', kind: 'docker', id: 'train' })
+        await reset(empty)
         await checkManagerWidth(320)
-        await page.locator('#group-wsl .pmDiscover button').click()
+        await group('wsl').hover()
+        await page.locator('section:has(#group-wsl) header .codicon-add').click()
         assert.deepEqual(await latest(), { type: 'discover', kind: 'wsl', id: 'train' })
         await reset({ ...empty, inventory: { ...empty.inventory, canWSL: false } })
         await group('wsl').waitFor({ state: 'detached' })
-        await page.locator('#group-docker .pmDiscover button').click()
+        await group('docker').hover()
+        await page.locator('section:has(#group-docker) header .codicon-add').click()
         assert.deepEqual(await latest(), { type: 'discover', kind: 'docker', id: 'train' })
       } else if (kind === 'quickStart') {
         const button = (name) => page.getByRole('button', { name, exact: true })

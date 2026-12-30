@@ -395,7 +395,7 @@ export function registerSearch(
       partial = false
     picker.matchOnDescription = true
     const labels = {
-      all: tr('All Resources'),
+      all: tr('All Environments'),
       workspace: tr('Current Workspace'),
       connected: tr('Connected Only'),
       favorites: tr('Favorites'),

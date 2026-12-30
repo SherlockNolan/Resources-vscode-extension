@@ -2,10 +2,12 @@ import * as v from 'vscode'
 import { report } from '../core/connections'
 import { tr } from '../i18n'
 import type { ResourceCatalog } from '../core/resources'
-import { chooseEnvironment } from '../core/environments'
+import { chooseEnvironment, EnvironmentDiscovery, type ManagedEnvironment } from '../core/environments'
+import { configPath } from '../core/ssh'
+import { sshConfiguration } from './sshConfiguration'
 import { targetAddress } from '../tunnels/types'
 import { confirm } from '../operations'
-import type { HostInfo, Location } from '../types'
+import type { Location } from '../types'
 import {
   profileSections,
   type Reference,
@@ -26,7 +28,8 @@ export type ManagedProfile = Omit<Profile, 'roots'> & {
 }
 export type Asset = { key: string; name: string; detail: string; host?: string }
 export type Inventory = {
-  environments: HostInfo[]
+  environments: ManagedEnvironment[]
+  discovery: EnvironmentDiscovery['status']
   roots: Entry[]
   repositories: Entry[]
   tunnels: Asset[]
@@ -74,8 +77,11 @@ export function registerProfileManager(
   let current: v.WebviewPanel | undefined
   const title = tr('Resources Manager')
   const sessions = resources.sessions
+  let discovery = new EnvironmentDiscovery()
+  const environments = () => discovery.merge(resources.environments(), sessions.targets)
   const inventory = (): Inventory => ({
-    environments: resources.environments(),
+    environments: environments(),
+    discovery: { ...discovery.status },
     roots: resources.folders.map(entry),
     repositories: resources.repositories.map(entry),
     tunnels: resources.tunnels().map((t) => ({
@@ -152,7 +158,7 @@ export function registerProfileManager(
         if (!known.has(e.host))
           choices.push({
             label: e.name || e.host,
-            description: e.local ? tr('Local') : tr(e.status),
+            description: e.local ? tr('Local') : e.stopped ? tr('Stopped') : tr(e.status),
             key: e.host,
           })
       if (items.canWSL)
@@ -188,7 +194,10 @@ export function registerProfileManager(
       const host = choice.action
         ? await chooseEnvironment(sessions, choice.action === 'wsl' ? 'wsl' : 'docker', false)
         : choice.key
-      if (host !== undefined) await resources.link(p.id, section, host, true)
+      if (host !== undefined) {
+        if (section === 'environments') await discovery.remember(host, sessions)
+        await resources.link(p.id, section, host, true)
+      }
     }
   }
   async function addFromCatalog(section: ProfileSection, key: string) {
@@ -230,6 +239,17 @@ export function registerProfileManager(
     if (!p) return
     const id = p.id
     switch (m.type) {
+      case 'sshConfig':
+      case 'addSshHost':
+        await sshConfiguration(sessions.config, m.type === 'addSshHost')
+        if (m.type === 'addSshHost') await sessions.load()
+        return
+      case 'settings':
+        await v.commands.executeCommand('workbench.action.openSettings', '@ext:SherlockNolan.resources')
+        return
+      case 'accounts':
+        await v.commands.executeCommand('personalResources.git.accounts')
+        return
       case 'discover':
         await chooseEnvironment(sessions, m.kind === 'wsl' ? 'wsl' : 'docker', false)
         return
@@ -241,8 +261,10 @@ export function registerProfileManager(
         else if (typeof m.key === 'string') {
           if (m.action === 'remove') await resources.link(p.id, section, m.key, false)
           else if (section === 'environments') {
-            const env = resources.environments().find((e) => e.host === m.key)
-            if (!env) return
+            const env = environments().find((e) => e.host === m.key)
+            if (!env || (env.stopped && !['favorite', 'add'].includes(m.action))) return
+            if (['add', 'favorite', 'connect', 'terminal', 'monitor', 'files'].includes(m.action))
+              await discovery.remember(m.key, sessions)
             if (m.action === 'add') await resources.link(p.id, section, m.key, true)
             if (m.action === 'favorite') await resources.favorite(m.key)
             if (m.action === 'connect' && m.key) await sessions.connect(m.key)
@@ -376,22 +398,42 @@ export function registerProfileManager(
       if (current === panel && !busy)
         void panel.webview.postMessage({ type: 'profiles', ...snapshot(), selection })
     }
+    let scannedAt = 0
+    const refresh = (kind?: 'docker' | 'wsl') => {
+      if (panel.visible && v.workspace.isTrusted && (kind || Date.now() - scannedAt > 15000)) {
+        if (!kind) scannedAt = Date.now()
+        if (kind !== 'docker' && process.platform === 'win32')
+          void discovery.refresh('wsl').then(() => post())
+        if (kind !== 'wsl') void discovery.refresh('docker').then(() => post())
+      }
+      post()
+    }
+    const savedConfig = v.workspace.onDidSaveTextDocument((doc) => {
+      if (doc.uri.scheme === 'file' && doc.uri.fsPath === v.Uri.file(configPath(sessions.config)).fsPath)
+        void sessions.load().catch(report)
+    })
     const listener = resources.subscribe(() => post())
     const live = sessions.onChange(() => post())
     const appearance = v.workspace.onDidChangeConfiguration((e) => {
       if ([modernSetting, densitySetting, uppercaseSetting].some((key) => e.affectsConfiguration(key))) post()
     })
     panel.onDidChangeViewState(() => {
-      if (panel.visible) post()
+      if (panel.visible) refresh()
     })
     panel.onDidDispose(() => {
-      if (current === panel) current = undefined
+      if (current === panel) {
+        current = undefined
+        discovery = new EnvironmentDiscovery()
+      }
+      savedConfig.dispose()
       listener.dispose()
       live.dispose()
       appearance.dispose()
     })
     panel.webview.onDidReceiveMessage(async (m) => {
-      if (m?.type === 'ready') return post()
+      if (m?.type === 'ready') return refresh()
+      if (m?.type === 'refreshEnvironments' && (m.kind === 'docker' || m.kind === 'wsl'))
+        return refresh(m.kind)
       if (m?.type === 'collapse') {
         if (profileSections.includes(m.section) && typeof m.collapsed === 'boolean')
           await profiles.setCollapsed(m.id, m.section, m.collapsed).catch(report)

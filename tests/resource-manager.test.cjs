@@ -14,6 +14,8 @@ buildSync({
     contents: [
       'src/files/profiles',
       'src/files/profileManager',
+      'src/files/sshConfiguration',
+      'src/core/environments',
       'src/core/resources',
       'src/core/profileRuntime',
       'src/core/ssh',
@@ -30,7 +32,11 @@ buildSync({
 let config
 const vscode = {
   commands: {},
-  workspace: { isTrusted: true, getConfiguration: () => ({ get: (k, d) => config[k] ?? d }) },
+  workspace: {
+    isTrusted: true,
+    onDidSaveTextDocument: () => ({ dispose() {} }),
+    getConfiguration: () => ({ get: (k, d) => config[k] ?? d }),
+  },
   window: {
     showWarningMessage: (...args) => config.confirm(...args),
     showErrorMessage: (err) => config.errors.push(err),
@@ -41,9 +47,16 @@ const original = Module._load
 Module._load = function (id, ...args) {
   return id === 'vscode' ? vscode : original.call(this, id, ...args)
 }
-const { ProfileRuntime, ResourceCatalog, Profiles, Session, Connections, registerProfileManager } = require(
-  file,
-)
+const {
+  ProfileRuntime,
+  ResourceCatalog,
+  Profiles,
+  Session,
+  Connections,
+  registerProfileManager,
+  EnvironmentDiscovery,
+  sshConfiguration,
+} = require(file)
 Module._load = original
 class State extends Map {
   get(k, d) {
@@ -136,6 +149,89 @@ function fixture(opts = {}) {
   }
   return { state, p, all, sessions, cat, events, runtime, open, add, notify }
 }
+test('native SSH commands take priority and the local chooser supports settings and cancellation', async (t) => {
+  const calls = []
+  const native = ['opensshremotes.openConfigFile', 'opensshremotes.addNewSshHost']
+  let available = native,
+    pick,
+    choices
+  vscode.commands.getCommands = async () => available
+  vscode.commands.executeCommand = async (...args) => calls.push(args)
+  vscode.window.showQuickPick = async (rows) => {
+    choices = rows
+    return rows.find((row) => row.action === pick)
+  }
+  t.after(() => {
+    delete vscode.commands.getCommands
+    delete vscode.commands.executeCommand
+    delete vscode.window.showQuickPick
+  })
+  await sshConfiguration('', false)
+  await sshConfiguration('', true)
+  assert.deepEqual(
+    calls,
+    native.map((k) => [k]),
+  )
+  assert.equal(choices, undefined)
+  available = []
+  await sshConfiguration('', false)
+  assert.deepEqual(
+    choices.map((x) => x.action),
+    ['file', 'file', 'settings', 'help'],
+  )
+  assert.equal(path.basename(choices[0].label), 'config')
+  assert.equal(path.basename(choices[1].label), 'ssh_config')
+  assert.equal(calls.length, 2)
+  pick = 'settings'
+  await sshConfiguration('my-ssh-config', false)
+  assert.equal(choices[0].label, path.resolve('my-ssh-config'))
+  assert.deepEqual(calls.at(-1), ['workbench.action.openSettings', 'personalResources.sshConfig'])
+})
+
+test('discovery is transient, independent by provider and stable across duplicate refreshes', async () => {
+  const calls = [],
+    saved = []
+  const distro = { kind: 'wsl', name: 'Ubuntu' }
+  const target = { kind: 'docker', owner: '', id: 'a'.repeat(64), name: 'dev', context: 'default' }
+  const known = [{ host: 'VSCode-WSL:Ubuntu', kind: 'wsl', workspace: true, status: 'Connected' }]
+  let fail = false
+  const discovery = new EnvironmentDiscovery(async (kind) => {
+    calls.push(kind)
+    if (kind === 'wsl') return [{ target: distro }, { target: { kind: 'wsl', name: 'Debian' } }]
+    await tick()
+    if (fail) throw Error('unavailable')
+    return [{ target, dev: true, stopped: true }]
+  })
+  const pending = discovery.refresh('docker')
+  await discovery.refresh('docker')
+  await discovery.refresh('wsl')
+  assert.equal(discovery.status.docker, 'loading')
+  await pending
+  assert.deepEqual(calls, ['docker', 'wsl'])
+  const sessions = { targets: new Map(), remember: (t) => saved.push(t) }
+  const rows = discovery.merge(known, sessions.targets)
+  assert.deepEqual(
+    rows.map((x) => x.host),
+    ['VSCode-WSL:Ubuntu', 'WSL:Debian', 'Docker:local:dev:aaaaaaaaaaaa'],
+  )
+  assert.ok(rows[2].stopped && rows[2].dev)
+  assert.deepEqual(saved, [])
+  await discovery.remember(rows[1].host, sessions)
+  assert.deepEqual(saved, [{ kind: 'wsl', name: 'Debian' }])
+  const old = { kind: 'docker', host: 'old-name', status: 'Connected' }
+  const merged = discovery.merge([...known, old], new Map([['old-name', target]]))
+  assert.equal(merged.length, 3)
+  assert.equal(merged[1].status, 'Connected')
+  assert.equal(merged[1].stopped, false)
+  fail = true
+  await discovery.refresh('docker')
+  assert.equal(discovery.status.docker, 'unavailable')
+  assert.deepEqual(
+    discovery.merge(known, new Map()).map((x) => x.host),
+    ['VSCode-WSL:Ubuntu', 'WSL:Debian'],
+  )
+})
+
 test('manager reads shell settings live and only adds catalog items to a chosen profile', async (t) => {
   const { p, cat, add, events } = fixture({
     'workbench.colorTheme': 'Light Modern',

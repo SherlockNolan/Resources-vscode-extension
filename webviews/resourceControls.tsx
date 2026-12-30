@@ -6,7 +6,7 @@ import { send } from './common'
 export const scopeLabel = (scope: ResourceScope) =>
   tr(
     {
-      all: 'All Resources',
+      all: 'All Environments',
       connected: 'Connected Only',
       workspace: 'Current Workspace',
       favorites: 'Favorites',
@@ -38,7 +38,10 @@ export function environmentIcon(h: HostInfo) {
         ? 'terminal-linux'
         : 'remote'
 }
-export function groups(hosts: HostInfo[], includeEmpty: readonly ('wsl' | 'docker')[] = []) {
+export function groups<T extends HostInfo>(
+  hosts: T[],
+  includeEmpty: readonly ('wsl' | 'docker' | 'ssh')[] = [],
+) {
   const group = (h: HostInfo) =>
     h.outside ? 'current' : h.favorite ? 'starred' : h.local ? 'local' : (h.kind ?? 'ssh')
   return (['current', 'starred', 'local', 'wsl', 'ssh', 'docker'] as const)

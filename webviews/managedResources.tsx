@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { tr } from '../src/i18n'
 import type { Reference } from '../src/files/profiles'
 import type { Inventory, ManagedProfile } from '../src/files/profileManager'
-import type { HostInfo } from '../src/types'
+import type { ManagedEnvironment } from '../src/core/environments'
 import { icon, Button } from './common'
 import { MenuItem, MoreMenu } from './menu'
 import { environmentIcon, groups } from './resourceControls'
@@ -34,7 +34,7 @@ export function ResourceSection({
 }: {
   section: string
   title: string
-  count: number
+  count?: number
   collapsed: boolean
   toggle: () => void
   tools?: React.ReactNode
@@ -47,7 +47,7 @@ export function ResourceSection({
           <button aria-expanded={!collapsed} aria-controls={section} onClick={toggle}>
             {icon('chevron-right')}
             <span>{title}</span>
-            <span className="pmCount">{count}</span>
+            {count !== undefined && <span className="pmCount">{count}</span>}
           </button>
         </h2>
         {tools}
@@ -68,7 +68,7 @@ function EnvironmentRow({
 }: {
   p?: ManagedProfile
   run: Run
-  h: HostInfo
+  h: ManagedEnvironment
   details?: () => void
   summary?: boolean
 }) {
@@ -79,7 +79,7 @@ function EnvironmentRow({
     if (action === 'add' && !p) run('addToProfile', { section: 'environments', key: host })
     else run('reference', { section: 'environments', key: host, action })
   }
-  const active = !h.missing && (h.local || h.status === 'Connected')
+  const active = !h.missing && !h.stopped && (h.local || h.status === 'Connected')
   const label = h.name ?? (host || tr('Local'))
   const kind = h.workspace
     ? 'VS Code'
@@ -88,9 +88,17 @@ function EnvironmentRow({
       : h.kind === 'wsl'
         ? 'WSL'
         : h.kind === 'docker'
-          ? 'Docker'
+          ? h.dev
+            ? 'Dev Container'
+            : 'Docker'
           : 'SSH'
-  const status = h.missing ? tr('Unavailable') : h.local ? tr('Available') : tr(h.status)
+  const status = h.stopped
+    ? tr('Stopped')
+    : h.missing
+      ? tr('Unavailable')
+      : h.local
+        ? tr('Available')
+        : tr(h.status)
   const linking = !p
     ? tr('Add to Workspace Profile…')
     : linked
@@ -107,15 +115,16 @@ function EnvironmentRow({
         ? []
         : [{ name: linked ? 'pin' : 'add', title: linking, action: 'add' }]),
   ]
-  const actions = h.missing
-    ? []
-    : active
-      ? [
-          { name: 'folder-opened', title: tr('Browse Files'), action: 'files' },
-          { name: 'pulse', title: tr('Monitor'), action: 'monitor' },
-          { name: 'terminal', title: tr('Open Terminal'), action: 'terminal' },
-        ]
-      : [{ name: 'plug', title: tr('Connect'), action: 'connect' }]
+  const actions =
+    h.missing || h.stopped
+      ? []
+      : active
+        ? [
+            { name: 'folder-opened', title: tr('Browse Files'), action: 'files' },
+            { name: 'pulse', title: tr('Monitor'), action: 'monitor' },
+            { name: 'terminal', title: tr('Open Terminal'), action: 'terminal' },
+          ]
+        : [{ name: 'plug', title: tr('Connect'), action: 'connect' }]
   const connecting = h.status === 'Connecting'
   const tools = [...actions, ...extras]
   const state = (
@@ -131,7 +140,7 @@ function EnvironmentRow({
   )
   const meta = (
     <>
-      {(summary || (!h.local && (!details || h.favorite || h.outside))) && (
+      {(summary || h.dev || (!h.local && (!details || h.favorite || h.outside))) && (
         <span className="pmKind">{kind}</span>
       )}
       {linked && (
@@ -158,7 +167,7 @@ function EnvironmentRow({
         <button
           className="pmEnvName"
           title={host || label}
-          disabled={h.missing}
+          disabled={h.missing || (h.stopped && !details)}
           onClick={() => (details ? details() : invoke('files'))}
         >
           {icon(environmentIcon(h))}
@@ -216,7 +225,7 @@ export function References({
   const rows =
     section === 'environments'
       ? [...new Set([...(p.environments ?? []), ...(p.linked ?? [])])].map((host) => {
-          const h: HostInfo = inventory.environments.find((e) => e.host === host) ?? {
+          const h: ManagedEnvironment = inventory.environments.find((e) => e.host === host) ?? {
             host,
             status: 'Disconnected',
             missing: true,
@@ -256,13 +265,24 @@ export function References({
       count={rows.length}
       collapsed={collapsed}
       toggle={toggle}
-      tools={
-        <Button name="add" label={tr('Add')} title={tr('Add to {0}', p.name)} click={() => action('pick')} />
-      }
+      tools={<Button name="add" title={tr('Add to {0}', p.name)} click={() => action('pick')} />}
     >
       {rows.length ? <ul>{rows}</ul> : <p className="pmBlank">{tr(emptyHints[section])}</p>}
     </ResourceSection>
   )
+}
+
+function groupMessage(kind: string, count: number, state?: Inventory['discovery']['docker']) {
+  if (state === 'loading') return tr('Loading…')
+  if (state === 'remote') return tr('Automatic discovery only checks local Docker engines.')
+  if (state === 'unavailable')
+    return kind === 'wsl'
+      ? tr('Cannot list WSL distributions. Check WSL and refresh.')
+      : tr('Cannot reach Docker. Check the local engine and refresh.')
+  if (count) return
+  if (kind === 'ssh') return tr('No SSH hosts configured.')
+  if (kind === 'wsl') return tr('No WSL distributions found.')
+  return tr('No containers found.')
 }
 
 export function InventoryPage({
@@ -294,25 +314,26 @@ export function InventoryPage({
         ),
     }
   }
+  const order = ['current', 'starred', 'local', 'ssh', 'wsl', 'docker']
   const visible = groups(
     inventory.environments.filter((x) =>
-      [x.host, x.name, x.kind ?? (x.local ? 'local' : 'ssh'), x.owner]
+      [x.host, x.name, x.kind ?? (x.local ? 'local' : 'ssh'), x.owner, x.dev ? 'Dev Container' : '']
         .join(' ')
         .toLowerCase()
         .includes(query),
     ),
-    query ? [] : inventory.canWSL ? ['wsl', 'docker'] : ['docker'],
-  ).sort((a, b) => Number(!a.rows.length) - Number(!b.rows.length))
+    query ? [] : inventory.canWSL ? ['ssh', 'wsl', 'docker'] : ['ssh', 'docker'],
+  ).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
   return (
     <div className="pmContent pmInventory">
       <div className="pmTop">
         <header className="pmHeading">
           <div className="pmTitle">
             {current && (
-              <Button name="arrow-left" title={tr('All Resources')} click={() => show(undefined)} />
+              <Button name="arrow-left" title={tr('All Environments')} click={() => show(undefined)} />
             )}
             <h1 title={current?.name ?? current?.host}>
-              {current?.name ?? current?.host ?? tr('All Resources')}
+              {current?.name ?? current?.host ?? tr('All Environments')}
             </h1>
           </div>
         </header>
@@ -414,36 +435,59 @@ export function InventoryPage({
       ) : (
         <>
           {visible.map(({ kind, title, rows }) => {
-            const discover =
-              kind === 'wsl' && inventory.canWSL
-                ? tr('Select a WSL distribution')
-                : kind === 'docker'
-                  ? tr('Select a running container')
-                  : undefined
-            const picker = discover && (
-              <Button
-                name="add"
-                title={discover}
-                label={rows.length ? undefined : discover}
-                click={() => run('discover', { kind })}
-              />
-            )
+            const discover = kind === 'docker' || (kind === 'wsl' && inventory.canWSL)
+            const state = discover ? inventory.discovery?.[kind] : undefined
+            const note = groupMessage(kind, rows.length, state)
             return (
               <ResourceSection
                 key={kind}
                 {...fold('group-' + kind)}
                 title={title}
-                count={rows.length}
-                tools={rows.length > 0 && picker}
+                count={state && !rows.length ? undefined : rows.length}
+                tools={
+                  kind === 'ssh' ? (
+                    <>
+                      <Button
+                        name="gear"
+                        title={tr('Open SSH Configuration')}
+                        click={() => run('sshConfig')}
+                      />
+                      <Button name="add" title={tr('Add New SSH Host…')} click={() => run('addSshHost')} />
+                    </>
+                  ) : (
+                    discover && (
+                      <>
+                        <Button
+                          name="refresh"
+                          title={tr('Refresh {0}', title)}
+                          disabled={state === 'loading'}
+                          click={() => run('refreshEnvironments', { kind })}
+                        />
+                        <Button
+                          name="add"
+                          title={
+                            kind === 'wsl'
+                              ? tr('Select a WSL distribution')
+                              : tr('Select a running container')
+                          }
+                          click={() => run('discover', { kind })}
+                        />
+                      </>
+                    )
+                  )
+                }
               >
-                {rows.length ? (
+                {note && (
+                  <p className="pmBlank" role="status">
+                    {note}
+                  </p>
+                )}
+                {!!rows.length && (
                   <ul>
                     {rows.map((h) => (
                       <EnvironmentRow key={h.host} h={h} run={run} details={() => show(h.host)} />
                     ))}
                   </ul>
-                ) : (
-                  <div className="pmDiscover">{picker}</div>
                 )}
               </ResourceSection>
             )

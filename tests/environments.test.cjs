@@ -44,6 +44,47 @@ test('Docker discovery reads only running containers and pins context and ID inc
   assert.equal(validTarget({ ...target, context: '--other' }), false)
   assert.throws(() => launch({ host: 'dev', path: '/' }, ['fetch'], {}, { agent: true }, { runtime: remote }))
 })
+test('local inventory includes stopped Dev Containers without starting them or probing remote engines', async () => {
+  for (const endpoint of [
+    'unix:///var/run/docker.sock',
+    'npipe:////./pipe/dockerDesktopLinuxEngine',
+    'ssh://lab',
+    'tcp://lab:2375',
+    'npipe:////lab/pipe/docker',
+  ]) {
+    const calls = []
+    const listing = containers(
+      '',
+      async (...args) => {
+        calls.push(args)
+        if (args[1] === 'show') return 'desktop-linux'
+        if (args[1] === 'inspect') return endpoint
+        return [
+          { ID: id, Names: 'dev', Labels: 'devcontainer.config_file=devcontainer.json', State: 'exited' },
+          { ID: 'b'.repeat(64), Names: 'workspace', State: 'running' },
+        ]
+          .map((x) => JSON.stringify(x))
+          .join('\n')
+      },
+      true,
+    )
+    if (endpoint.startsWith('unix:') || endpoint.startsWith('npipe:////.')) {
+      const rows = await listing
+      assert.deepEqual(
+        rows.map((r) => [r.target.name, r.dev, r.stopped]),
+        [
+          ['dev', true, true],
+          ['workspace', false, false],
+        ],
+      )
+      assert.deepEqual(calls[2].slice(0, 4), ['--context', 'desktop-linux', 'ps', '--all'])
+      assert.equal(calls.length, 3)
+    } else {
+      await assert.rejects(listing)
+      assert.equal(calls.length, 2)
+    }
+  }
+})
 test('WSL launch keeps distro, executable and arguments separate', { skip: !windows }, () => {
   const env = runtimeFor({ kind: 'wsl', name: 'Ubuntu Dev' })
   assert.deepEqual(env.launch(['git', 'status']).args, [

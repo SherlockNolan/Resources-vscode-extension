@@ -954,7 +954,7 @@ export async function activate(ctx: v.ExtensionContext) {
   async function pickScope(area: ResourceModule) {
     const labels = {
       workspace: tr('Current Workspace'),
-      all: tr('All Resources'),
+      all: tr('All Environments'),
       connected: tr('Connected Only'),
       favorites: tr('Favorites'),
     }

@@ -18,7 +18,9 @@
   --pm-focus: var(--vscode-focusBorder, var(--accent));
   display: grid;
   height: 100vh;
-  grid-template-columns: var(--pm-nav-width) minmax(0, 1fr);
+  position: relative;
+  --pm-sidebar: clamp(180px, var(--pm-custom-width, var(--pm-nav-width)), min(48vw, 560px));
+  grid-template-columns: var(--pm-sidebar) minmax(0, 1fr);
   color: var(--vscode-foreground);
   background: var(--surface);
 }
@@ -56,7 +58,7 @@
   font-size: 1.08em;
   font-weight: 600;
 }
-.pm :is(h1, h3, .pmName, .pmLocation > *, .pmHost span) {
+.pm :is(h1, h3, .pmName, .pmLocation > *, .pmHost span, .pmNavFooter button span) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -115,14 +117,34 @@
   color: var(--nav-foreground);
   border-right: 1px solid var(--pm-line);
 }
+.pmDivider {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--pm-sidebar) - 4px);
+  width: 7px;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  z-index: 4;
+}
+.pmDivider:is(:hover, :active, :focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0 2px;
+  background: var(--vscode-sash-hoverBorder, var(--pm-focus));
+}
+.pm:has(.pmDivider:active) {
+  user-select: none;
+}
 .pmCatalog {
   padding-bottom: var(--pm-nav-space);
+  border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--pm-line));
+  margin-bottom: var(--pm-nav-space);
 }
 .pm .pmNavTitle {
-  border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--pm-line));
   background: var(--vscode-sideBarSectionHeader-background, transparent);
   color: var(--vscode-sideBarSectionHeader-foreground, var(--nav-foreground));
-  padding: var(--pm-nav-space) max(2px, calc(var(--pm-nav-inset) - 2px)) 0 0;
+  padding-right: max(2px, calc(var(--pm-nav-inset) - 2px));
   gap: 2px;
 }
 .pmNavTitle h2 {
@@ -156,7 +178,12 @@
   flex: 1;
   min-height: 0;
 }
-.pm :is(.pmList, .pmCatalog) button {
+.pmNavFooter {
+  margin-top: auto;
+  border-top: 1px solid var(--pm-line);
+  padding-top: var(--pm-nav-space);
+}
+.pm :is(.pmList, .pmCatalog, .pmNavFooter) button {
   width: 100%;
   min-height: var(--pm-nav-height);
   justify-content: flex-start;
@@ -311,13 +338,23 @@
   border-radius: 10px;
   padding: 0 6px;
 }
+.pm section > header:has(> .pmSectionTitle):hover,
+.pm .pmNavTitle:hover {
+  background: var(--hover);
+  border-radius: var(--pm-radius);
+}
+/* Only the row paints hover. Translucent themes would otherwise tint each action twice. */
+.pm :is(.pmNavTitle, section > header, li) button:not([role]):hover:not(:disabled) {
+  background: transparent;
+}
 .pm section > header .tool {
-  margin-inline-start: auto;
-  color: var(--pm-link);
   gap: 4px;
 }
 .pm section > header .tool .codicon {
-  font-size: 14px;
+  font-size: 16px;
+}
+.pm :is(.pmNavTitle, section > header, li) .tool:has(:is(.codicon-add, .codicon-gear, .codicon-refresh)) {
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
 }
 .pmPanel {
   display: grid;
@@ -376,7 +413,7 @@
 .pm li + li {
   border-top: 1px solid var(--pm-line);
 }
-.pm li:not(.pmSummary):is(:hover, :focus-within) {
+.pm li:is(:hover, :focus-within) {
   background: var(--hover);
 }
 .pm li.pmDrop {
@@ -410,9 +447,6 @@
 .pm li.pmProject {
   padding-inline-start: 2px;
   gap: 8px;
-}
-.pm li :is(.pmEnvName, .pmLocation):hover:not(:disabled) {
-  background: transparent;
 }
 .pm .pmName,
 .pm li .pmLocation > span {
@@ -510,6 +544,12 @@
   font-size: 14px;
 }
 @media (hover: hover) and (forced-colors: none) {
+  .pm
+    :is(.pmNavTitle, section > header, li):not(:hover, :has(:focus-visible))
+    .tool:has(:is(.codicon-add, .codicon-gear, .codicon-refresh)) {
+    opacity: 0;
+    pointer-events: none;
+  }
   .pm li:not(:hover, :focus-within, .pmSummary) :is(.pmReveal, .pmGrip, .pmInline) {
     opacity: 0;
   }
@@ -524,10 +564,6 @@
 .pmTitle {
   min-width: 0;
   gap: 8px;
-}
-.pmDiscover {
-  padding: 0 0 5px 17px;
-  color: var(--pm-link);
 }
 .pmFind {
   padding-block: 4px calc(10px + var(--pm-inset));
@@ -745,6 +781,9 @@
   }
 }
 @media (max-width: 725px) {
+  .pmDivider {
+    display: none;
+  }
   .pm {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -758,7 +797,7 @@
     border: 0;
     border-bottom: 1px solid var(--pm-line);
   }
-  .pm :is(.pmList, .pmCatalog, .pmNavTitle h2) {
+  .pm :is(.pmList, .pmCatalog, .pmNavTitle h2, .pmNavFooter button span) {
     display: none;
   }
   .pm .pmNavTitle {
@@ -772,6 +811,19 @@
     flex: 1;
     display: block;
     min-width: 0;
+  }
+  .pm .pmNavFooter {
+    border: 0;
+    display: flex;
+    margin: 0;
+    gap: 5px;
+    padding: 0;
+  }
+  .pm .pmNavFooter button {
+    width: 26px;
+    justify-content: center;
+    min-height: 26px;
+    padding: 2px;
   }
   .pmContent {
     padding-inline: 14px;

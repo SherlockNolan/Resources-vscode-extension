@@ -43,9 +43,13 @@ From **Switch Workspace Profile…**, choose **Manage Workspace Profiles…**. Y
 
 The profile editor has three tabs. **Resources** shows environments, folders and saved Git repositories. **Shortcuts** collects port forwards, command snippets and saved searches. **Preferences** controls folder order, server grouping and Git discovery. Use the arrow keys to move between tabs.
 
-In a narrow editor, use the top dropdown to preview profiles or browse **All Resources**. On wide screens, hover or focus an environment to show quick actions. The **…** menu on the row always lists the available actions.
+In a narrow editor, use the top dropdown to preview profiles or browse **All Environments**. On wide screens, hover or focus an environment to show quick actions. The **…** menu on the row always lists the available actions.
 
-Use **All Resources** to check the environments this computer knows about. The list includes local, SSH, remembered WSL and container targets, and the current VS Code remote window. Select a name to see known folders, repositories and port forwards. **Scan Folder…** looks for repositories under a directory you choose on an available environment.
+Use **All Environments** to browse local and SSH hosts, saved targets and the current VS Code remote window. In a trusted window the manager also lists installed WSL distributions on Windows and containers on the active local Docker engine. Discovery does not start a distribution, a container or a remote Docker connection. Stopped containers are marked. Start them externally, then refresh the group. Connecting, favoriting or adding a discovered environment to a profile saves it.
+
+Hover over a group heading or focus it with the keyboard to reveal its actions. The SSH gear opens the Remote-SSH configuration picker when installed. Without it, Resources offers user and system configuration files, settings and help. The **+** button adds a host. Drag the divider or use its arrow keys to resize the sidebar. Double-click or press Enter to restore its default width. **Git Accounts** and **Settings** are at the bottom of the sidebar.
+
+Select a name to see known folders, repositories and port forwards. **Scan Folder…** looks for repositories under a directory you choose on an available environment.
 
 Collapse groups by clicking their headings. Filtering expands matching groups temporarily. Press **Esc** to clear the filter and restore your previous layout. To find a new WSL distribution or running container, expand **WSL** or **Docker / Dev Containers** and use the add action in that group.
 
@@ -59,7 +63,7 @@ To save an environment, choose **… → Add to Workspace Profile…**. For a fo
 - Drag a row or focus it and press `Alt+Up/Down` to reorder. Moving a folder switches project sorting to manual. With grouping on, reorder folders within each server.
 - Removing an entry only changes the profile. Auto discovery can still find repositories inside the profile’s folders. Turn off **Auto Discover Repositories** to skip that scan for this profile. The Git settings still apply when discovery is enabled.
 
-**Resource Scope** filters lists by **Current Workspace**, **All Resources**, **Connected Only**, or **Favorites**. Change it in Resources Locations, the Files location menu, Monitor, Resources Repositories, the terminal picker, Search, or SSH Tunnels. Each area remembers its choice for this window. Search and Go to File share a choice and start with the combined VS Code and Resources workspace folders. A Files tab searches only the directory it displays.
+**Resource Scope** filters lists by **Current Workspace**, **All Environments**, **Connected Only**, or **Favorites**. Change it in Resources Locations, the Files location menu, Monitor, Resources Repositories, the terminal picker, Search, or SSH Tunnels. Each area remembers its choice for this window. Search and Go to File share a choice and start with the combined VS Code and Resources workspace folders. A Files tab searches only the directory it displays.
 
 **Favorites** are shared across profiles. **Recent** keeps up to 30 folders. Switching hosts in the browser tries the last folder for that host, then falls back to its home directory.
 

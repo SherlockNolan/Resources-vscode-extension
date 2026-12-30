@@ -2,8 +2,83 @@ import * as v from 'vscode'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { tr } from '../i18n'
-import { aliasOf, containers, distributions, validTarget, type Target } from './platform'
+import { aliasOf, containers, distributions, validTarget, RemoteDockerContext, type Target } from './platform'
 import type { Connections } from './connections'
+import type { HostInfo } from '../types'
+
+const localDocker = async (...args: string[]) =>
+  (
+    await promisify(execFile)('docker', args, {
+      windowsHide: true,
+      timeout: 12000,
+      maxBuffer: 8 * 1024 * 1024,
+    })
+  ).stdout
+
+type Kind = Target['kind']
+type Found = { target: Target; dev?: boolean; stopped?: boolean }
+export type ManagedEnvironment = HostInfo & { dev?: boolean; stopped?: boolean }
+
+async function discover(kind: Kind): Promise<Found[]> {
+  if (kind === 'docker') return containers('', localDocker, true)
+  return (await distributions())
+    .map((name) => ({ target: { kind: 'wsl' as const, name } }))
+    .filter((x) => validTarget(x.target))
+}
+
+// A manager tab owns its discoveries. Listing targets must not register them as saved
+// environments or trigger connection/monitoring for an open profile.
+export class EnvironmentDiscovery {
+  private readonly found = new Map<Kind, Found[]>()
+  private readonly targets = new Map<string, Target>()
+  readonly status: Partial<Record<Kind, 'loading' | 'unavailable' | 'remote'>> = {}
+  constructor(private readonly list = discover) {}
+
+  async refresh(kind: Kind) {
+    if (this.status[kind] === 'loading') return
+    this.status[kind] = 'loading'
+    try {
+      this.found.set(kind, await this.list(kind))
+      delete this.status[kind]
+    } catch (error) {
+      this.found.delete(kind)
+      this.status[kind] = error instanceof RemoteDockerContext ? 'remote' : 'unavailable'
+    }
+  }
+  merge(known: HostInfo[], saved: ReadonlyMap<string, Target>): ManagedEnvironment[] {
+    const rows = new Map<string, ManagedEnvironment>(known.map((h) => [h.host, h]))
+    const ids = new Map<string, string>()
+    for (const [key, t] of saved) if (t.kind === 'docker' && !t.owner) ids.set(t.id, key)
+    this.targets.clear()
+    for (const group of this.found.values())
+      for (const { target, dev, stopped } of group) {
+        const alias = aliasOf(target)
+        const host = target.kind === 'docker' ? (ids.get(target.id) ?? alias) : alias
+        const existing = rows.get(host)
+        if (existing && existing.kind !== target.kind) continue
+        if (!existing && target.kind === 'wsl' && rows.get('VSCode-' + alias)?.workspace) continue
+        if (!existing) this.targets.set(host, target)
+        const name =
+          target.kind === 'docker'
+            ? target.name + ' · ' + tr('Local') + ' · ' + target.id.slice(0, 7)
+            : target.name
+        rows.set(host, {
+          ...existing,
+          host,
+          kind: target.kind,
+          name,
+          status: existing?.status ?? 'Not Connected',
+          dev,
+          stopped: stopped && existing?.status !== 'Connected',
+        })
+      }
+    return [...rows.values()]
+  }
+  async remember(host: string, sessions: Connections) {
+    const target = this.targets.get(host)
+    if (target && !sessions.targets.has(host)) await sessions.remember(target)
+  }
+}
 
 export async function chooseEnvironment(
   sessions: Connections,
@@ -26,10 +101,7 @@ export async function chooseEnvironment(
   let choices: { label: string; description?: string; target: Target }[]
   if (kind === 'wsl') {
     if (process.platform !== 'win32') return
-    const names = await distributions()
-    choices = names
-      .map((name) => ({ label: name, target: { kind: 'wsl' as const, name } }))
-      .filter((x) => validTarget(x.target))
+    choices = (await discover('wsl')).map(({ target }) => ({ label: target.name, target }))
   } else {
     const sources = [
       { label: tr('Local'), host: '' },
@@ -44,16 +116,13 @@ export async function chooseEnvironment(
         : await v.window.showQuickPick(sources, { title: tr('Choose a Docker host') })
     if (!source) return
     const host = source.host
-    const items = await containers(host, async (...args) => {
-      if (host) return (await sessions.get(host).exec('docker', args, { timeoutMilliseconds: 20000 })).stdout
-      return (
-        await promisify(execFile)('docker', args, {
-          windowsHide: true,
-          timeout: 20000,
-          maxBuffer: 8 * 1024 * 1024,
-        })
-      ).stdout
-    })
+    const items = await containers(
+      host,
+      host
+        ? async (...args) =>
+            (await sessions.get(host).exec('docker', args, { timeoutMilliseconds: 20000 })).stdout
+        : localDocker,
+    )
     choices = items.map((x) => ({
       label: x.target.name,
       target: x.target,

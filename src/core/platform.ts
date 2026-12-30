@@ -73,10 +73,23 @@ export async function distributions() {
     .map((s) => s.trim())
     .filter(Boolean)
 }
-export async function containers(owner: string, run: (...args: string[]) => Promise<string>) {
+export class RemoteDockerContext extends Error {}
+
+export async function containers(
+  owner: string,
+  run: (...args: string[]) => Promise<string>,
+  localInventory = false,
+) {
   const context = (await run('context', 'show')).trim()
   if (!/^[\w][\w.-]*$/.test(context)) throw Error(tr('Invalid Docker context'))
-  const rows = await run('--context', context, 'ps', '--no-trunc', '--format', '{{json .}}')
+  if (localInventory) {
+    // Context inspection reads local CLI metadata. Never open a remote socket just to populate the list.
+    const endpoint = (await run('context', 'inspect', context, '--format', '{{.Endpoints.docker.Host}}')).trim()
+    if (owner || !/^(?:unix:\/\/\/(?!\/)|npipe:\/\/\/\/\.\/pipe\/)/i.test(endpoint))
+      throw new RemoteDockerContext()
+  }
+  const options = localInventory ? ['--all'] : []
+  const rows = await run('--context', context, 'ps', ...options, '--no-trunc', '--format', '{{json .}}')
   return rows
     .split(/\r?\n/)
     .filter(Boolean)
@@ -86,6 +99,7 @@ export async function containers(owner: string, run: (...args: string[]) => Prom
       return {
         target,
         description: String(row.Image),
+        stopped: localInventory && row.State !== 'running',
         dev: /devcontainer\.(local_folder|config_file)=/.test(row.Labels),
       }
     })

@@ -10,7 +10,7 @@
 
 **Resources everywhere. Managed in one place.**
 
-[![Project version](https://img.shields.io/badge/version-v0.25.3-2f80ed)](CHANGELOG.md#0253)
+[![Project version](https://img.shields.io/badge/version-v0.26.0-2f80ed)](CHANGELOG.md#0260)
 [![Install Resources from Visual Studio Marketplace](https://img.shields.io/badge/VS%20Marketplace-Install-0078D4)](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20Linux-0078D4)](#platform-support)
 [![Resources Noncommercial License](https://img.shields.io/badge/license-Resources%20Noncommercial-A42E2B)](LICENSE)
@@ -37,7 +37,7 @@ Already in a Remote-SSH, WSL or Dev Container window? Files uses the current con
 
 ## Set up a workspace for each task
 
-Open **Resources: Resources Manager · Workspace Profiles…**. In **All Resources**, pick a known environment to browse its folders or scan a specific directory for Git repositories. Adding a folder or repository links its environment to the profile. You can also add an environment on its own.
+Open **Resources: Resources Manager · Workspace Profiles…**. In **All Environments**, pick a known environment to browse its folders or scan a specific directory for Git repositories. Adding a folder or repository links its environment to the profile. You can also add an environment on its own.
 
 **Switch Workspace Profile…** opens the chosen profile. By default, Resources connects its linked environments and starts Monitor as each becomes available. Returning to another profile keeps existing connections and stops only the automatic monitoring of environments you leave behind. You can [configure these choices independently](docs/settings.md#connection-and-monitoring).
 

@@ -51,7 +51,6 @@ function Locations({
       tools={
         <Button
           name="add"
-          label={tr('Add')}
           title={roots ? tr('Add Folder…') : tr('Add Repository…')}
           click={() => run(roots ? 'addFolders' : 'addRepositories')}
         />
@@ -233,6 +232,65 @@ function ProfileTabs({ view, onChange }: { view: View; onChange: (view: View) =>
   )
 }
 
+function SidebarDivider({ resize }: { resize: (width?: number) => void }) {
+  const grip = useRef<HTMLDivElement>(null)
+  const offset = useRef(0)
+  const maxWidth = () => Math.min(560, Math.floor(window.innerWidth * 0.48))
+  const clamp = (width: number) => Math.round(Math.max(180, Math.min(maxWidth(), width)))
+  useEffect(() => {
+    const el = grip.current!
+    const nav = el.previousElementSibling!
+    const sync = () => {
+      el.setAttribute('aria-valuenow', String(Math.round(nav.getBoundingClientRect().width)))
+      el.setAttribute('aria-valuemax', String(maxWidth()))
+    }
+    const observer = new ResizeObserver(sync)
+    observer.observe(nav)
+    window.addEventListener('resize', sync)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', sync)
+    }
+  }, [])
+  return (
+    <div
+      className="pmDivider"
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={tr('Workspace Profiles')}
+      aria-valuemin={180}
+      ref={grip}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.preventDefault()
+        const el = e.currentTarget
+        offset.current = e.clientX - el.previousElementSibling!.getBoundingClientRect().width
+        el.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const el = e.currentTarget
+        // Resize the grid directly, without rendering the full environment list on every pixel.
+        if (el.hasPointerCapture(e.pointerId))
+          el.parentElement!.style.setProperty('--pm-custom-width', clamp(e.clientX - offset.current) + 'px')
+      }}
+      onLostPointerCapture={(e) => {
+        const width = parseInt(e.currentTarget.parentElement!.style.getPropertyValue('--pm-custom-width'))
+        if (Number.isFinite(width)) resize(width)
+      }}
+      onDoubleClick={() => resize()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') resize()
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          const width = e.currentTarget.previousElementSibling!.getBoundingClientRect().width
+          resize(clamp(width + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 32 : 8)))
+        } else return
+        e.preventDefault()
+      }}
+    />
+  )
+}
+
 export function ProfileManager() {
   const body = useRef<HTMLDivElement>(null)
   const [data, setData] = useState<ProfileState>()
@@ -240,14 +298,15 @@ export function ProfileManager() {
   const [inventory, setInventory] = useState(false)
   const [view, setView] = useState<View>('resources')
   const [busy, setBusy] = useState(false)
+  const [sidebarWidth, resize] = useState<number | undefined>(saved.sidebarWidth)
   const [folds, setFolds] = useState<Record<string, Section[]>>({})
   const [closed, setClosed] = useState<string[]>(saved.catalogClosed ?? [])
   const listClosed = closed.includes('profiles')
   const toggleCatalog = (key: string) =>
     setClosed((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
   useEffect(() => {
-    persist({ profile: selected, catalogClosed: closed })
-  }, [selected, closed])
+    persist({ profile: selected, catalogClosed: closed, sidebarWidth })
+  }, [selected, closed, sidebarWidth])
   useMessages((m) => {
     if (m.type !== 'profiles') return
     setBusy(false)
@@ -310,6 +369,7 @@ export function ProfileManager() {
   return (
     <main
       className="pm"
+      style={sidebarWidth ? ({ '--pm-custom-width': sidebarWidth + 'px' } as React.CSSProperties) : undefined}
       aria-busy={busy}
       data-layout={data.appearance?.modern ? (data.appearance.compact ? 'compact' : 'modern') : 'classic'}
       data-uppercase={data.appearance?.uppercase ?? true}
@@ -319,7 +379,7 @@ export function ProfileManager() {
           <div className="pmCatalog">
             <button aria-pressed={inventory} onClick={() => switchPage('')}>
               {icon('server-environment')}
-              <span className="grow">{tr('All Resources')}</span>
+              <span className="grow">{tr('All Environments')}</span>
             </button>
           </div>
         )}
@@ -339,7 +399,7 @@ export function ProfileManager() {
             value={inventory ? '' : p.id}
             onChange={(e) => switchPage(e.target.value)}
           >
-            {data.inventory && <option value="">{tr('All Resources')}</option>}
+            {data.inventory && <option value="">{tr('All Environments')}</option>}
             <optgroup label={tr('Workspace Profiles')}>
               {data.profiles.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -369,7 +429,24 @@ export function ProfileManager() {
             </button>
           ))}
         </div>
+        {data.inventory && (
+          <div className="pmNavFooter">
+            <Button
+              name="account"
+              label={tr('Git Accounts')}
+              title={tr('Git Accounts')}
+              click={() => run('accounts')}
+            />
+            <Button
+              name="settings-gear"
+              label={tr('Settings')}
+              title={tr('Settings')}
+              click={() => run('settings')}
+            />
+          </div>
+        )}
       </nav>
+      <SidebarDivider resize={resize} />
       <div ref={body} className="pmBody" key={inventory ? 'catalog' : p.id}>
         {inventory && data.inventory ? (
           <InventoryPage run={run} inventory={data.inventory} closed={closed} toggle={toggleCatalog} />
