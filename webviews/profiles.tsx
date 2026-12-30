@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import type { ProfileSection as Section } from '../src/files/profiles'
 import type { ProfileState, ManagedProfile } from '../src/files/profileManager'
 import { tr } from '../src/i18n'
@@ -48,8 +48,14 @@ function Locations({
       count={items.length}
       collapsed={collapsed}
       toggle={toggle}
-      action={roots ? tr('Add Folder…') : tr('Add Repository…')}
-      add={() => run(roots ? 'addFolders' : 'addRepositories')}
+      tools={
+        <Button
+          name="add"
+          label={tr('Add')}
+          title={roots ? tr('Add Folder…') : tr('Add Repository…')}
+          click={() => run(roots ? 'addFolders' : 'addRepositories')}
+        />
+      }
     >
       {!items.length && (
         <p className="pmBlank">
@@ -230,15 +236,18 @@ function ProfileTabs({ view, onChange }: { view: View; onChange: (view: View) =>
 export function ProfileManager() {
   const body = useRef<HTMLDivElement>(null)
   const [data, setData] = useState<ProfileState>()
-  const [selected, select] = useState<string | undefined>(saved.profile)
+  const [selected, choose] = useState<string | undefined>(saved.profile)
   const [inventory, setInventory] = useState(false)
   const [view, setView] = useState<View>('resources')
   const [busy, setBusy] = useState(false)
   const [folds, setFolds] = useState<Record<string, Section[]>>({})
-  const choose = (id: string) => {
-    select(id)
-    persist({ profile: id })
-  }
+  const [closed, setClosed] = useState<string[]>(saved.catalogClosed ?? [])
+  const listClosed = closed.includes('profiles')
+  const toggleCatalog = (key: string) =>
+    setClosed((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
+  useEffect(() => {
+    persist({ profile: selected, catalogClosed: closed })
+  }, [selected, closed])
   useMessages((m) => {
     if (m.type !== 'profiles') return
     setBusy(false)
@@ -251,7 +260,7 @@ export function ProfileManager() {
   const run: Run = (type, args = {}) => {
     if (!busy) {
       setBusy(true)
-      send(type, { id: p.id, ...args })
+      send(type, type === 'addToProfile' ? args : { id: p.id, ...args })
     }
   }
   const active = p.id === data.opened
@@ -294,11 +303,17 @@ export function ProfileManager() {
   }
   const addProfile = () => {
     setInventory(false)
+    if (listClosed) toggleCatalog('profiles')
     setView('resources')
     run('new')
   }
   return (
-    <main className="pm" aria-busy={busy}>
+    <main
+      className="pm"
+      aria-busy={busy}
+      data-layout={data.appearance?.modern ? (data.appearance.compact ? 'compact' : 'modern') : 'classic'}
+      data-uppercase={data.appearance?.uppercase ?? true}
+    >
       <nav aria-label={tr('Workspace Profiles')}>
         {data.inventory && (
           <div className="pmCatalog">
@@ -309,7 +324,16 @@ export function ProfileManager() {
           </div>
         )}
         <div className="pmNavTitle">
-          <h2>{tr('Workspace Profiles')}</h2>
+          <h2 className="pmSectionTitle">
+            <button
+              aria-expanded={!listClosed}
+              aria-controls="pmProfiles"
+              onClick={() => toggleCatalog('profiles')}
+            >
+              {icon('chevron-right')}
+              <span>{tr('Workspace Profiles')}</span>
+            </button>
+          </h2>
           <select
             aria-label={tr('Workspace Profiles')}
             value={inventory ? '' : p.id}
@@ -327,7 +351,7 @@ export function ProfileManager() {
           </select>
           <Button name="add" title={tr('New Profile')} disabled={busy} click={addProfile} />
         </div>
-        <div className="pmList">
+        <div className="pmList" id="pmProfiles" hidden={listClosed}>
           {data.profiles.map((item) => (
             <button
               key={item.id}
@@ -364,13 +388,7 @@ export function ProfileManager() {
       </nav>
       <div ref={body} className="pmBody" key={inventory ? 'catalog' : p.id}>
         {inventory && data.inventory ? (
-          <InventoryPage
-            p={p}
-            run={run}
-            inventory={data.inventory}
-            profiles={data.profiles}
-            select={choose}
-          />
+          <InventoryPage run={run} inventory={data.inventory} closed={closed} toggle={toggleCatalog} />
         ) : (
           <div className="pmContent">
             <div className="pmTop">

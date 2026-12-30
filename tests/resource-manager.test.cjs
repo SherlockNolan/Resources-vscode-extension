@@ -13,6 +13,7 @@ buildSync({
     resolveDir: process.cwd(),
     contents: [
       'src/files/profiles',
+      'src/files/profileManager',
       'src/core/resources',
       'src/core/profileRuntime',
       'src/core/ssh',
@@ -23,11 +24,12 @@ buildSync({
   },
   bundle: true,
   platform: 'node',
-  external: ['vscode'],
+  external: ['vscode', './pty/lib/index.js'],
   outfile: file,
 })
 let config
 const vscode = {
+  commands: {},
   workspace: { isTrusted: true, getConfiguration: () => ({ get: (k, d) => config[k] ?? d }) },
   window: {
     showWarningMessage: (...args) => config.confirm(...args),
@@ -39,7 +41,9 @@ const original = Module._load
 Module._load = function (id, ...args) {
   return id === 'vscode' ? vscode : original.call(this, id, ...args)
 }
-const { ProfileRuntime, ResourceCatalog, Profiles, Session, Connections } = require(file)
+const { ProfileRuntime, ResourceCatalog, Profiles, Session, Connections, registerProfileManager } = require(
+  file,
+)
 Module._load = original
 class State extends Map {
   get(k, d) {
@@ -132,6 +136,91 @@ function fixture(opts = {}) {
   }
   return { state, p, all, sessions, cat, events, runtime, open, add, notify }
 }
+test('manager reads shell settings live and only adds catalog items to a chosen profile', async (t) => {
+  const { p, cat, add, events } = fixture({
+    'workbench.colorTheme': 'Light Modern',
+    'window.density.layout': 'compact',
+  })
+  const source = await add('Training', ['A'])
+  const target = await add('Review', [])
+  await p.add([loc('A')], source)
+  let openPanel, receive, close, change, choices, pick
+  const updates = []
+  const panel = {
+    webview: {
+      postMessage: (m) => updates.push(m),
+      onDidReceiveMessage: (fn) => {
+        receive = fn
+      },
+    },
+    onDidChangeViewState() {},
+    onDidDispose: (fn) => {
+      close = fn
+    },
+  }
+  vscode.commands.registerCommand = (_, fn) => {
+    openPanel = fn
+  }
+  vscode.window.registerWebviewPanelSerializer = () => {}
+  vscode.workspace.onDidChangeConfiguration = (fn) => {
+    change = (key) => fn({ affectsConfiguration: (k) => k === key })
+    return {
+      dispose: () => {
+        change = undefined
+      },
+    }
+  }
+  vscode.window.showQuickPick = async (rows) => {
+    choices = rows
+    return rows.find((row) => row.id === pick)
+  }
+  t.after(() => {
+    delete vscode.commands.registerCommand
+    delete vscode.window.registerWebviewPanelSerializer
+    delete vscode.workspace.onDidChangeConfiguration
+    delete vscode.window.showQuickPick
+  })
+  registerProfileManager(
+    { subscriptions: [] },
+    () => panel,
+    () => {},
+    {},
+    p,
+    {},
+    cat,
+  )
+  openPanel()
+  await receive({ type: 'ready' })
+  assert.deepEqual(updates.at(-1).appearance, { modern: false, compact: false, uppercase: true })
+  change('workbench.colorTheme')
+  assert.equal(updates.length, 1)
+  config['workbench.experimental.modernUI'] = true
+  change('workbench.experimental.modernUI')
+  assert.deepEqual(updates.at(-1).appearance, { modern: true, compact: true, uppercase: false })
+  config['window.density.layout'] = 'default'
+  change('window.density.layout')
+  assert.equal(updates.at(-1).appearance.compact, false)
+  config['workbench.experimental.modernUIUppercaseViewHeaders'] = true
+  change('workbench.experimental.modernUIUppercaseViewHeaders')
+  assert.equal(updates.at(-1).appearance.uppercase, true)
+
+  const message = { type: 'addToProfile', section: 'roots', key: updates.at(-1).inventory.roots[0].key }
+  await receive(message)
+  assert.ok(!choices.some((row) => row.id === source))
+  const profile = () => p.all.find((x) => x.id === target)
+  assert.deepEqual(profile().roots, [])
+  pick = target
+  await receive(message)
+  assert.deepEqual(profile().roots, [loc('A')])
+  await receive({ type: 'addToProfile', section: 'environments', key: '' })
+  assert.deepEqual(profile().environments, [''])
+  assert.equal(updates.at(-1).selection, undefined)
+  assert.equal(p.opened, undefined)
+  assert.deepEqual(events, [])
+  assert.deepEqual(config.errors, [])
+  close()
+  assert.equal(change, undefined)
+})
 test('offline inventory and legacy profile references stay deduplicated, scoped and dormant', async () => {
   const { p, state, cat, events, open, add } = fixture({ 'profiles.autoConnect': false })
   const a = await add('Train', ['A'])

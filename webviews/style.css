@@ -232,7 +232,8 @@ footer {
   }
 }
 .browser,
-.git {
+.git,
+.pm {
   --nav-row-height: 23px;
   --nav-gap: 5px;
   --nav-inset: 8px;

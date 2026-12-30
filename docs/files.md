@@ -47,6 +47,10 @@ In a narrow editor, use the top dropdown to preview profiles or browse **All Res
 
 Use **All Resources** to check the environments this computer knows about. The list includes local, SSH, remembered WSL and container targets, and the current VS Code remote window. Select a name to see known folders, repositories and port forwards. **Scan Folder…** looks for repositories under a directory you choose on an available environment.
 
+Collapse groups by clicking their headings. Filtering expands matching groups temporarily. Press **Esc** to clear the filter and restore your previous layout. To find a new WSL distribution or running container, expand **WSL** or **Docker / Dev Containers** and use the add action in that group.
+
+To save an environment, choose **… → Add to Workspace Profile…**. For a folder, repository or port forward, choose **+** in its row. Pick a destination profile when prompted. This keeps the current profile active. The manager follows the VS Code Modern UI and layout density settings independently of your color theme.
+
 - Each folder and saved repository links its environment automatically. Choose **… → Keep in profile independently** on an automatic link to keep that environment even if you later remove its last folder or repository.
 - Adding a saved port forward links its host. Selecting a rule opens the tunnels panel. A saved search reopens its filters for review. A command snippet offers **Run** in the current profile. Opening the profile leaves all three idle.
 - Click **Folders** or **Saved Git Repositories** to collapse or expand each list. Each profile remembers its layout. Counts and **Add** stay visible.

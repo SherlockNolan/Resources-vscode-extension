@@ -410,7 +410,7 @@ async function test() {
           const clipped = await page.evaluate(() =>
             [
               ...document.querySelectorAll(
-                'body,.pmBody,.pmContent,.pmTop,.pmHeading,.pmTabs,.pmEnvironment,.pmEnvName,.pmProject,.pmAsset,.pmNavTitle,.pmNavFooter,.pmTarget',
+                'body,.pmBody,.pmContent,.pmTop,.pmHeading,.pmTabs,.pmEnvironment,.pmEnvName,.pmProject,.pmAsset,.pmNavTitle,.pmNavFooter,.pmFind,.pmFilter,.pmSectionTitle',
               ),
             ]
               .filter((n) => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -436,7 +436,62 @@ async function test() {
           }
         `,
         })
+        const navStyle = () =>
+          page.locator('.pmList button[aria-pressed=true]').evaluate((el) => ({
+            radius: parseFloat(getComputedStyle(el).borderTopLeftRadius),
+            height: el.offsetHeight,
+            left: el.getBoundingClientRect().left,
+            label: getComputedStyle(document.querySelector('.pmNavTitle h2 button')).textTransform,
+          }))
+        assert.deepEqual(await navStyle(), { radius: 0, height: 34, left: 0, label: 'uppercase' })
+        const profileSpacing = () =>
+          page.locator('.pmList').evaluate((list) => {
+            const [first, second] = [...list.children].map((row) => row.getBoundingClientRect())
+            const icon = list.querySelector('.codicon-folder-library').getBoundingClientRect()
+            const label = list.querySelector('.grow').getBoundingClientRect()
+            const check = list.querySelector('.pmCurrent').getBoundingClientRect()
+            return [
+              second.top - first.top,
+              icon.left,
+              label.left - icon.right,
+              list.closest('nav').clientWidth - check.right,
+            ].map(Math.round)
+          })
+        assert.deepEqual(await profileSpacing(), [34, 20, 9, 20])
+        assert.ok(
+          await page.locator('.pm nav').evaluate((el) => el.offsetWidth >= 245 && el.offsetWidth <= 255),
+        )
         await snap('manager-profile-light')
+        const profilesToggle = page.locator('[aria-controls="pmProfiles"]')
+        await profilesToggle.press('Space')
+        assert.ok(await page.locator('.pmList').isHidden())
+        assert.ok(await page.locator('.pmNavFooter').isVisible())
+        await profilesToggle.press('Enter')
+        assert.ok(await page.locator('.pmList').isVisible())
+        const setAppearance = async (layout, uppercase = layout === 'classic') => {
+          await reset({
+            ...catalog,
+            appearance: { modern: layout !== 'classic', compact: layout === 'compact', uppercase },
+          })
+          await page.locator('.pm[data-layout=' + layout + '][data-uppercase=' + uppercase + ']').waitFor()
+        }
+        await setAppearance('modern')
+        assert.deepEqual(await navStyle(), { radius: 6, height: 34, left: 10, label: 'none' })
+        assert.deepEqual(await profileSpacing(), [34, 20, 9, 20])
+        assert.ok(await aligned())
+        await snap('manager-profile-modern-light')
+        await setAppearance('compact', true)
+        assert.deepEqual(await navStyle(), { radius: 4, height: 23, left: 4, label: 'uppercase' })
+        await setAppearance('classic')
+        await page.locator('.pmCatalog button').click()
+        await page.locator('.pmInventory').waitFor()
+        await page.mouse.move(0, 0)
+        await snap('manager-inventory-light')
+        await setAppearance('modern')
+        await snap('manager-inventory-modern-light')
+        await setAppearance('classic')
+        await page.locator('.pmList button').filter({ hasText: 'Training' }).click()
+        await page.locator('#environments').waitFor()
         await theme.evaluate((el) => el.remove())
         await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
         await page.locator('#environments .pmEnvName').first().focus()
@@ -516,8 +571,21 @@ async function test() {
         assert.equal(await page.locator('.pmInventory .pmEnvName').count(), 5)
         assert.equal(await page.locator('.pmInventory .codicon-repo').count(), 0)
         await snap('manager-inventory')
+        const group = (key) => page.locator('[aria-controls="group-' + key + '"]')
+        assert.equal(await page.locator('.pmInventory .pmTop select,.pmFind .tool').count(), 0)
+        assert.equal(await page.locator('.pmInventory header .codicon-add').count(), 2)
+        await group('local').click()
+        await waitFolded('group-local')
+        await group('local').press('Enter')
+        await group('ssh').press('Space')
+        await waitFolded('group-ssh')
         await page.locator('.pmFind input').fill('ssh')
         assert.equal(await page.locator('.pmEnvName').count(), 2)
+        assert.equal(await group('ssh').getAttribute('aria-expanded'), 'true')
+        await page.locator('.pmFind input').press('Escape')
+        await waitFolded('group-ssh')
+        assert.equal(await group('local').getAttribute('aria-expanded'), 'true')
+        await group('ssh').click()
         await page.locator('.pmFind input').fill('____unknown')
         await page.locator('.pmInventory .pmBlank').waitFor()
         await page.locator('.pmFind input').press('Escape')
@@ -528,6 +596,9 @@ async function test() {
         await page.locator('.pmInventory .codicon-repo').waitFor()
         assert.ok(!(await page.locator('.pmInventory').innerText()).includes('benchmarks'))
         assert.deepEqual(await latest(), beforeBrowse)
+        await page.locator('[aria-controls="detail-roots"]').press('Enter')
+        await waitFolded('detail-roots')
+        await page.locator('[aria-controls="detail-roots"]').click()
         await page.locator('.pmInventory header .codicon-search').click()
         assert.deepEqual(await latest(), {
           type: 'reference',
@@ -537,11 +608,16 @@ async function test() {
           action: 'scan',
         })
         await reset(catalog)
-        await page.locator('#pmTarget').selectOption('default')
+        await page.locator('#detail-roots .codicon-add').click()
+        assert.deepEqual(await latest(), { type: 'addToProfile', section: 'roots', key: roots[0].key })
+        await reset(catalog)
+        await page.locator('.pmInventory .pmSummary .codicon-add').click()
+        assert.deepEqual(await latest(), { type: 'addToProfile', section: 'environments', key: 'GPU-01' })
+        await reset(catalog)
         await page.locator('.pmInventory .pmSummary .codicon-star-empty').click()
         assert.deepEqual(await latest(), {
           type: 'reference',
-          id: 'default',
+          id: 'train',
           section: 'environments',
           key: 'GPU-01',
           action: 'favorite',
@@ -555,6 +631,20 @@ async function test() {
         assert.equal((await latest()).action, 'favorite')
         await reset(catalog)
         assert.ok(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth))
+        await page.locator('.pmTitle .codicon-arrow-left').click()
+        assert.equal(await page.locator('.pmFind input').inputValue(), 'gpu-01')
+        await page.locator('.pmFind input').press('Escape')
+        const known = catalog.inventory.environments.slice(0, 3)
+        const empty = { ...catalog, inventory: { ...catalog.inventory, environments: known } }
+        await reset(empty)
+        await page.locator('#group-docker .pmDiscover').waitFor()
+        await checkManagerWidth(320)
+        await page.locator('#group-wsl .pmDiscover button').click()
+        assert.deepEqual(await latest(), { type: 'discover', kind: 'wsl', id: 'train' })
+        await reset({ ...empty, inventory: { ...empty.inventory, canWSL: false } })
+        await group('wsl').waitFor({ state: 'detached' })
+        await page.locator('#group-docker .pmDiscover button').click()
+        assert.deepEqual(await latest(), { type: 'discover', kind: 'docker', id: 'train' })
       } else if (kind === 'quickStart') {
         const button = (name) => page.getByRole('button', { name, exact: true })
         const next = button(label('Next', '下一步'))

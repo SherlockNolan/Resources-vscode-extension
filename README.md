@@ -10,7 +10,7 @@
 
 **Resources everywhere. Managed in one place.**
 
-[![Project version](https://img.shields.io/badge/version-v0.25.1-2f80ed)](CHANGELOG.md#0251)
+[![Project version](https://img.shields.io/badge/version-v0.25.2-2f80ed)](CHANGELOG.md#0252)
 [![Install Resources from Visual Studio Marketplace](https://img.shields.io/badge/VS%20Marketplace-Install-0078D4)](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20Linux-0078D4)](#platform-support)
 [![Resources Noncommercial License](https://img.shields.io/badge/license-Resources%20Noncommercial-A42E2B)](LICENSE)

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { tr } from '../src/i18n'
 import type { Reference } from '../src/files/profiles'
-import type { Inventory, ManagedProfile, ProfileState } from '../src/files/profileManager'
+import type { Inventory, ManagedProfile } from '../src/files/profileManager'
 import type { HostInfo } from '../src/types'
 import { icon, Button } from './common'
 import { MenuItem, MoreMenu } from './menu'
@@ -29,8 +29,7 @@ export function ResourceSection({
   count,
   collapsed,
   toggle,
-  action,
-  add,
+  tools,
   children,
 }: {
   section: string
@@ -38,8 +37,7 @@ export function ResourceSection({
   count: number
   collapsed: boolean
   toggle: () => void
-  action: string
-  add: () => void
+  tools?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
@@ -52,7 +50,7 @@ export function ResourceSection({
             <span className="pmCount">{count}</span>
           </button>
         </h2>
-        <Button name="add" label={tr('Add')} title={action} click={add} />
+        {tools}
       </header>
       <div className="pmPanel" id={section} inert={collapsed}>
         <div>{children}</div>
@@ -67,11 +65,20 @@ function EnvironmentRow({
   run,
   details,
   summary,
-}: Omit<Props, 'inventory'> & { h: HostInfo; details?: () => void; summary?: boolean }) {
+}: {
+  p?: ManagedProfile
+  run: Run
+  h: HostInfo
+  details?: () => void
+  summary?: boolean
+}) {
   const host = h.host
-  const explicit = p.environments?.includes(host)
-  const linked = p.linked?.includes(host) && !explicit
-  const invoke = (action: string) => run('reference', { section: 'environments', key: host, action })
+  const explicit = p?.environments?.includes(host)
+  const linked = p?.linked?.includes(host) && !explicit
+  const invoke = (action: string) => {
+    if (action === 'add' && !p) run('addToProfile', { section: 'environments', key: host })
+    else run('reference', { section: 'environments', key: host, action })
+  }
   const active = !h.missing && (h.local || h.status === 'Connected')
   const label = h.name ?? (host || tr('Local'))
   const kind = h.workspace
@@ -84,7 +91,11 @@ function EnvironmentRow({
           ? 'Docker'
           : 'SSH'
   const status = h.missing ? tr('Unavailable') : h.local ? tr('Available') : tr(h.status)
-  const linking = linked ? tr('Keep in profile independently') : tr('Add to {0}', p.name)
+  const linking = !p
+    ? tr('Add to Workspace Profile…')
+    : linked
+      ? tr('Keep in profile independently')
+      : tr('Add to {0}', p.name)
   const favorite = h.favorite ? tr('Remove from Favorites') : tr('Add to Favorites')
   const extras = [
     ...(h.missing
@@ -245,8 +256,9 @@ export function References({
       count={rows.length}
       collapsed={collapsed}
       toggle={toggle}
-      action={tr('Add to {0}', p.name)}
-      add={() => action('pick')}
+      tools={
+        <Button name="add" label={tr('Add')} title={tr('Add to {0}', p.name)} click={() => action('pick')} />
+      }
     >
       {rows.length ? <ul>{rows}</ul> : <p className="pmBlank">{tr(emptyHints[section])}</p>}
     </ResourceSection>
@@ -255,22 +267,42 @@ export function References({
 
 export function InventoryPage({
   inventory,
-  p,
   run,
-  profiles,
-  select,
-}: Props & { profiles: ProfileState['profiles']; select: (id: string) => void }) {
+  closed,
+  toggle,
+}: Omit<Props, 'p'> & { closed: string[]; toggle: (key: string) => void }) {
   const [filter, setFilter] = useState('')
+  const [filteredFolds, setFilteredFolds] = useState<string[]>([])
   const [selected, show] = useState<string>()
   const current = inventory.environments.find((x) => x.host === selected)
+  const query = filter.toLowerCase().trim()
+  const update = (value: string) => {
+    setFilter(value)
+    setFilteredFolds([])
+  }
+  const fold = (section: string) => {
+    if (!query || current)
+      return { section, collapsed: closed.includes(section), toggle: () => toggle(section) }
+    // Searching reveals matching environments without changing the normal layout.
+    const collapsed = filteredFolds.includes(section)
+    return {
+      section,
+      collapsed,
+      toggle: () =>
+        setFilteredFolds(
+          collapsed ? filteredFolds.filter((k) => k !== section) : [...filteredFolds, section],
+        ),
+    }
+  }
   const visible = groups(
     inventory.environments.filter((x) =>
       [x.host, x.name, x.kind ?? (x.local ? 'local' : 'ssh'), x.owner]
         .join(' ')
         .toLowerCase()
-        .includes(filter.toLowerCase().trim()),
+        .includes(query),
     ),
-  )
+    query ? [] : inventory.canWSL ? ['wsl', 'docker'] : ['docker'],
+  ).sort((a, b) => Number(!a.rows.length) - Number(!b.rows.length))
   return (
     <div className="pmContent pmInventory">
       <div className="pmTop">
@@ -283,20 +315,10 @@ export function InventoryPage({
               {current?.name ?? current?.host ?? tr('All Resources')}
             </h1>
           </div>
-          <div className="pmTarget">
-            <label htmlFor="pmTarget">{tr('Profile')}</label>
-            <select id="pmTarget" value={p.id} onChange={(e) => select(e.target.value)}>
-              {profiles.map((x) => (
-                <option value={x.id} key={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-          </div>
         </header>
         {current ? (
           <ul className="pmDetail">
-            <EnvironmentRow h={current} p={p} run={run} summary />
+            <EnvironmentRow h={current} run={run} summary />
           </ul>
         ) : (
           <div className="pmFind">
@@ -306,27 +328,13 @@ export function InventoryPage({
                 placeholder={tr('Filter environments…')}
                 aria-label={tr('Find environment')}
                 value={filter}
-                onChange={(e) => setFilter(e.target.value)}
+                onChange={(e) => update(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape') setFilter('')
+                  if (e.key === 'Escape') update('')
                 }}
               />
-              {!!filter && <Button name="close" title={tr('Clear')} click={() => setFilter('')} />}
+              {!!filter && <Button name="close" title={tr('Clear')} click={() => update('')} />}
             </div>
-            {inventory.canWSL && (
-              <Button
-                name="terminal-linux"
-                title={tr('Select a WSL distribution')}
-                label="WSL"
-                click={() => run('discover', { kind: 'wsl' })}
-              />
-            )}
-            <Button
-              name="server-environment"
-              title={tr('Select a running container')}
-              label="Docker"
-              click={() => run('discover', { kind: 'docker' })}
-            />
           </div>
         )}
       </div>
@@ -341,11 +349,14 @@ export function InventoryPage({
                   ? tr('Known Repositories')
                   : tr('Port Forwards')
             return (
-              <section key={section}>
-                <header>
-                  <h2>{title}</h2>
-                  <span className="pmCount">{rows.length}</span>
-                  {section === 'repositories' && (current.local || current.status === 'Connected') && (
+              <ResourceSection
+                key={section}
+                {...fold('detail-' + section)}
+                title={title}
+                count={rows.length}
+                tools={
+                  section === 'repositories' &&
+                  (current.local || current.status === 'Connected') && (
                     <Button
                       name="search"
                       title={tr('Scan a Folder for Repositories…')}
@@ -354,17 +365,12 @@ export function InventoryPage({
                         run('reference', { section: 'environments', action: 'scan', key: current.host })
                       }
                     />
-                  )}
-                </header>
+                  )
+                }
+              >
                 {rows.length ? (
                   <ul>
                     {rows.map((x) => {
-                      const member =
-                        section === 'tunnels'
-                          ? p.tunnels?.includes(x.key)
-                          : p[section].some((entry) => entry.key === x.key)
-                      const invoke = (action: string) =>
-                        run(section === 'tunnels' ? 'reference' : 'location', { section, key: x.key, action })
                       return (
                         <li key={x.key} className="pmAsset">
                           {icon(
@@ -379,13 +385,16 @@ export function InventoryPage({
                             <small>{'path' in x ? x.path : x.detail}</small>
                           </span>
                           {section !== 'tunnels' && (
-                            <Button name="go-to-file" title={tr('Open')} click={() => invoke('open')} />
+                            <Button
+                              name="go-to-file"
+                              title={tr('Open')}
+                              click={() => run('location', { section, key: x.key, action: 'open' })}
+                            />
                           )}
                           <Button
-                            name={member ? 'check' : 'add'}
-                            disabled={member}
-                            title={member ? tr('Already in profile') : tr('Add to {0}', p.name)}
-                            click={() => invoke('add')}
+                            name="add"
+                            title={tr('Add to Workspace Profile…')}
+                            click={() => run('addToProfile', { section, key: x.key })}
                           />
                         </li>
                       )
@@ -398,25 +407,47 @@ export function InventoryPage({
                       : tr('No known items. Browse this environment to find more.')}
                   </p>
                 )}
-              </section>
+              </ResourceSection>
             )
           })}
         </>
       ) : (
         <>
-          {visible.map((group) => (
-            <section key={group.kind}>
-              <header>
-                <h2>{group.title}</h2>
-                <span className="pmCount">{group.rows.length}</span>
-              </header>
-              <ul>
-                {group.rows.map((h) => (
-                  <EnvironmentRow key={h.host} h={h} p={p} run={run} details={() => show(h.host)} />
-                ))}
-              </ul>
-            </section>
-          ))}
+          {visible.map(({ kind, title, rows }) => {
+            const discover =
+              kind === 'wsl' && inventory.canWSL
+                ? tr('Select a WSL distribution')
+                : kind === 'docker'
+                  ? tr('Select a running container')
+                  : undefined
+            const picker = discover && (
+              <Button
+                name="add"
+                title={discover}
+                label={rows.length ? undefined : discover}
+                click={() => run('discover', { kind })}
+              />
+            )
+            return (
+              <ResourceSection
+                key={kind}
+                {...fold('group-' + kind)}
+                title={title}
+                count={rows.length}
+                tools={rows.length > 0 && picker}
+              >
+                {rows.length ? (
+                  <ul>
+                    {rows.map((h) => (
+                      <EnvironmentRow key={h.host} h={h} run={run} details={() => show(h.host)} />
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="pmDiscover">{picker}</div>
+                )}
+              </ResourceSection>
+            )
+          })}
           {!visible.length && <p className="pmBlank">{tr('No matching environments.')}</p>}
         </>
       )}

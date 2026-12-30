@@ -38,7 +38,7 @@ export function environmentIcon(h: HostInfo) {
         ? 'terminal-linux'
         : 'remote'
 }
-export function groups(hosts: HostInfo[]) {
+export function groups(hosts: HostInfo[], includeEmpty: readonly ('wsl' | 'docker')[] = []) {
   const group = (h: HostInfo) =>
     h.outside ? 'current' : h.favorite ? 'starred' : h.local ? 'local' : (h.kind ?? 'ssh')
   return (['current', 'starred', 'local', 'wsl', 'ssh', 'docker'] as const)
@@ -54,5 +54,5 @@ export function groups(hosts: HostInfo[]) {
       }[kind],
       rows: hosts.filter((h) => group(h) === kind),
     }))
-    .filter((g) => g.rows.length > 0)
+    .filter((g) => g.rows.length > 0 || includeEmpty.some((kind) => kind === g.kind))
 }

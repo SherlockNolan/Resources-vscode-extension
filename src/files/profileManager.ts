@@ -34,7 +34,26 @@ export type Inventory = {
   searches: Asset[]
   canWSL: boolean
 }
-export type ProfileState = { inventory: Inventory; profiles: ManagedProfile[]; opened?: string; last: string }
+const modernSetting = 'workbench.experimental.modernUI'
+const densitySetting = 'window.density.layout'
+const uppercaseSetting = 'workbench.experimental.modernUIUppercaseViewHeaders'
+
+function managerAppearance() {
+  const config = v.workspace.getConfiguration()
+  const modern = config.get<boolean>(modernSetting, false)
+  return {
+    modern,
+    compact: modern && config.get<string>(densitySetting) === 'compact',
+    uppercase: !modern || config.get<boolean>(uppercaseSetting, false),
+  }
+}
+export type ProfileState = {
+  inventory: Inventory
+  profiles: ManagedProfile[]
+  opened?: string
+  last: string
+  appearance: ReturnType<typeof managerAppearance>
+}
 const entry = (loc: Location): Entry => ({
   host: loc.host,
   path: loc.path,
@@ -74,6 +93,7 @@ export function registerProfileManager(
     canWSL: process.platform === 'win32',
   })
   const snapshot = (): ProfileState => ({
+    appearance: managerAppearance(),
     inventory: inventory(),
     opened: profiles.opened?.id,
     last: profiles.active.id,
@@ -170,6 +190,40 @@ export function registerProfileManager(
         : choice.key
       if (host !== undefined) await resources.link(p.id, section, host, true)
     }
+  }
+  async function addFromCatalog(section: ProfileSection, key: string) {
+    if (typeof key !== 'string' || !['environments', 'roots', 'repositories', 'tunnels'].includes(section))
+      return
+    const items = inventory()
+    const item =
+      section === 'environments'
+        ? items.environments.find((e) => e.host === key)
+        : items[section].find((x) => x.key === key)
+    if (!item) return
+    const name = item.name ?? (key || tr('Local'))
+    const location = section === 'roots' || section === 'repositories'
+    const choices = profiles.all.flatMap((p) => {
+      if (location) {
+        const rows = section === 'roots' ? p.roots : profiles.repositories(p.id)
+        if (rows.some((loc) => locationId(loc) === key)) return []
+      } else if (p[section]?.includes(key)) return []
+      const linked = section === 'environments' && resources.links(p).has(key)
+      return [
+        {
+          id: p.id,
+          label: profiles.title(p),
+          description: linked ? tr('Keep in profile independently') : undefined,
+        },
+      ]
+    })
+    if (!choices.length) {
+      void v.window.showInformationMessage(tr('{0} is already in every workspace profile.', name))
+      return
+    }
+    const target = await v.window.showQuickPick(choices, { title: tr('Add {0} to Workspace Profile', name) })
+    if (!target) return
+    // Use the normal add path, but keep the catalog and the previously previewed profile in place.
+    await manage({ type: location ? 'location' : 'reference', id: target.id, section, key, action: 'add' })
   }
   async function manage(m: any) {
     const p = profiles.all.find((x) => x.id === m.id)
@@ -330,6 +384,9 @@ export function registerProfileManager(
     }
     const listener = resources.subscribe(() => post())
     const live = sessions.onChange(() => post())
+    const appearance = v.workspace.onDidChangeConfiguration((e) => {
+      if ([modernSetting, densitySetting, uppercaseSetting].some((key) => e.affectsConfiguration(key))) post()
+    })
     panel.onDidChangeViewState(() => {
       if (panel.visible) post()
     })
@@ -337,6 +394,7 @@ export function registerProfileManager(
       if (current === panel) current = undefined
       listener.dispose()
       live.dispose()
+      appearance.dispose()
     })
     panel.webview.onDidReceiveMessage(async (m) => {
       if (m?.type === 'ready') return post()
@@ -349,7 +407,8 @@ export function registerProfileManager(
       busy = true
       let selection: string | undefined
       try {
-        selection = await manage(m)
+        if (m.type === 'addToProfile') await addFromCatalog(m.section, m.key)
+        else selection = await manage(m)
       } catch (e) {
         report(e)
       } finally {
