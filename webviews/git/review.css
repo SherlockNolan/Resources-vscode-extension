@@ -49,7 +49,7 @@
   margin: 10px 0 0;
   padding: 8px 10px;
   background: var(--vscode-textCodeBlock-background, var(--surface));
-  font: 0.96em/1.5 var(--vscode-editor-font-family, monospace);
+  font: 13px/1.5 var(--vscode-editor-font-family, Consolas, 'Courier New', monospace);
   border: 1px solid var(--review-line);
   border-radius: 3px;
 }

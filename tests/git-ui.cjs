@@ -1344,8 +1344,13 @@ async function checkReviews(page, send, ui, snap, kind) {
     ],
   }
   await send(retry)
-  await box.locator('pre').waitFor()
+  const output = box.locator('pre')
+  await output.waitFor()
   await send({ type: 'gitDialogClose', id: 'publish' })
+  assert.equal(await output.evaluate((el) => getComputedStyle(el).fontSize), '13px')
+  assert.match(await output.evaluate((el) => getComputedStyle(el).fontFamily), /^Consolas\b/)
+  await output.evaluate((el) => el.style.setProperty('--vscode-editor-font-family', '"Fira Code"'))
+  assert.equal(await output.evaluate((el) => getComputedStyle(el).fontFamily), '"Fira Code"')
   await snap('git-review-retry')
   await box.locator('.greviewChoices button').nth(1).click()
   assert.deepEqual(await last(), { type: 'gitDialogReply', id: 'retry', choice: 1 })
