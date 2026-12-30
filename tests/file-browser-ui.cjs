@@ -18,6 +18,25 @@ exports.checkFileNavigation = async (page, label) => {
     exact: true,
   })
   const project = quick.locator('.quickChildren .shortcut').first()
+  const tools = nav.locator('.folderHeading > .tool')
+  const checkTools = async (visible) => {
+    const state = await tools.evaluateAll((els) => els.map((el) => +getComputedStyle(el).opacity))
+    assert.deepEqual(state, visible ? [1, 1] : [0, 0])
+  }
+  await page.mouse.move(1, 1)
+  await checkTools(false)
+  const heading = await folders.boundingBox()
+  await folders.hover()
+  await checkTools(true)
+  assert.deepEqual(await folders.boundingBox(), heading)
+  await page.mouse.move(1, 1)
+  await checkTools(false)
+  await folders.press('Tab')
+  assert.ok(await tools.first().evaluate((el) => el === document.activeElement))
+  await checkTools(true)
+  await tools.last().press('Tab')
+  await checkTools(false)
+
   const indent = async (el) => (await el.locator('.codicon').first().boundingBox()).x
   near(await indent(header), await indent(folders))
   assert.ok((await indent(workspace)) >= (await indent(header)) + 12)
@@ -45,7 +64,23 @@ exports.checkFileNavigation = async (page, label) => {
   near((await quick.boundingBox()).height, initial + 48)
   await drag(page, x, y + 134, x + 32, y + 134)
   near((await nav.boundingBox()).width, origin.width + 32)
-  await drag(page, x + 32, y + 48, x + 48, y + 30)
+  const checkJunction = async () => {
+    for (const handle of [divider, edge]) {
+      const color = await handle.evaluate((el) => getComputedStyle(el, '::before').backgroundColor)
+      assert.notEqual(color, 'rgba(0, 0, 0, 0)')
+    }
+    await checkTools(false)
+  }
+  await page.mouse.move(x + 32, y + 48)
+  const cursor = await page.evaluate(
+    ([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor,
+    [x + 32, y + 48],
+  )
+  assert.equal(cursor, 'move')
+  await checkJunction()
+  await drag(page, x + 32, y + 48, x + 48, y + 30, true)
+  await checkJunction()
+  await page.mouse.up()
   near((await nav.boundingBox()).width, origin.width + 48)
   near((await quick.boundingBox()).height, initial + 30)
   const toggle = page.getByTitle(label('Toggle File Navigation', '切换文件导航栏'))
@@ -60,6 +95,35 @@ exports.checkFileNavigation = async (page, label) => {
   await edge.dblclick()
   near((await quick.boundingBox()).height, initial)
   near((await nav.boundingBox()).width, origin.width)
+  // Force both scrollbars to reserve space and check the full painted width.
+  const small = await page.addStyleTag({ content: '.fileNav {height: 185px}' })
+  const tree = nav.getByRole('tree')
+  const selected = tree.locator('[aria-selected=true]')
+  const checkRow = async (row, focused = false) => {
+    const style = await row.evaluate((el) => {
+      const pane = el.closest('.quickItems, .folderTree')
+      const fill = getComputedStyle(el, '::after')
+      return {
+        scrollbar: pane.offsetWidth - pane.clientWidth,
+        width: parseFloat(fill.width),
+        height: parseFloat(fill.height),
+        bg: fill.backgroundColor,
+        outline: fill.outlineStyle,
+      }
+    })
+    assert.equal(style.scrollbar, 10)
+    near(style.width, origin.width - 1)
+    near(style.height, 23)
+    if (focused) assert.equal(style.outline, 'solid')
+    else assert.notEqual(style.bg, 'rgba(0, 0, 0, 0)')
+  }
+  await project.hover()
+  await checkRow(project)
+  await selected.press('ArrowUp')
+  await checkRow(tree.locator(':focus'), true)
+  await checkRow(selected)
+  await small.evaluate((el) => el.remove())
+
   const preview = page.getByTitle(label('Preview', '预览'), { exact: true })
   for (const shown of [false, true]) {
     assert.equal(await page.locator('.preview').isVisible(), shown)
