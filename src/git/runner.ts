@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import type { Location } from '../types'
+import type { SessionChannel } from '../remote/sessionChannel'
 import type { WorkspaceClient } from '../remote/client'
 import type { Activity, ActivitySource, CommandProgress } from './model'
 
@@ -31,6 +32,7 @@ export interface Options {
   sensitive?: boolean
 }
 export interface Remote {
+  helper?: SessionChannel
   runtime?: Runtime
   windows?: boolean
   exe: string
@@ -394,8 +396,11 @@ export class Runner {
           encodeURIComponent(login.token),
           Buffer.from((login.user || 'oauth2') + ':' + login.token).toString('base64'),
         ]
-      const peer = loc.host ? this.workspace?.(loc.host) : undefined
-      if (peer && login.agent) await peer.verifyAgent(signal)
+      const native = loc.host ? this.workspace?.(loc.host) : undefined
+      if (native && login.agent) await native.verifyAgent(signal)
+      const remote = loc.host && !native ? this.remote(loc.host) : undefined
+      // Forwarding the agent must remain isolated to one authorized SSH task.
+      const peer = native ?? (login.agent ? undefined : remote?.helper)
       signal.throwIfAborted()
       info.status = 'Running'
       info.last = Date.now()
@@ -483,7 +488,7 @@ export class Runner {
             })
           return
         }
-        const spec = launch(loc, argv, opt, login, loc.host ? this.remote(loc.host) : undefined)
+        const spec = launch(loc, argv, opt, login, remote)
         const child = spawn(spec.exe, spec.args, { ...spec.options, windowsHide: true, stdio: 'pipe' })
         t.stop = () => {
           if (child.exitCode !== null || killTimer) return

@@ -106,6 +106,10 @@ exports.activate = async (ctx) => {
     )
     installed.fire()
   }
+  if (process.env.RESOURCES_TEST_HELPER_MODE)
+    await v.workspace
+      .getConfiguration('personalResources')
+      .update('remote.helperMode', process.env.RESOURCES_TEST_HELPER_MODE, v.ConfigurationTarget.Global)
   const app = await load(path.join(__dirname, 'ui.cjs'), ui).activate(ctx)
   return { app, repo, uri, helperInstalls, prompts }
 }

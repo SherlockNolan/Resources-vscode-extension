@@ -119,6 +119,7 @@ export class Git {
         const s = sessions.get(host)
         return {
           runtime: s.runtime,
+          helper: s.helper,
           windows: s.windows,
           exe: sshExe,
           args: (...options) => s.args(...options),
@@ -142,7 +143,7 @@ export class Git {
         const s = sessions.get(host)
         if (s.workspace) {
           if (!s.workspace.info)
-            throw Error(tr('Install Resources Remote Helper in this remote window first.'))
+            throw Error(s.workspace.unavailable)
           return JSON.stringify(['vscode-remote', s.workspace.base.authority, s.workspace.info.endpoint])
         }
         const target = s.runtime?.target
@@ -239,7 +240,7 @@ export class Git {
           if (typeof path !== 'string' || !this.valid({ host: peer.host, path }))
             throw Error(tr('Select a valid directory'))
           if (!(await peer.connect()))
-            throw Error(tr('Install Resources Remote Helper in this remote window first.'))
+            throw Error(peer.unavailable)
           await this.open({ host: peer.host, path })
         } catch (e) {
           report(e)
@@ -697,7 +698,7 @@ export class Git {
   async load(loc: Location, profileVersion?: number) {
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
     if (workspace?.host === loc.host && !workspace.info)
-      throw Error(tr('Install Resources Remote Helper in this remote window first.'))
+      throw Error(workspace.unavailable)
     if (!this.valid(loc) || !this.online(loc.host)) throw Error(tr('Connect to the server first'))
     const active = this.repos.get(repoKey(loc))
     if (active) return active

@@ -671,13 +671,15 @@ export async function activate(ctx: v.ExtensionContext) {
       historyMinutes,
       helper: needsHelper(board.host)
         ? {
-            state: !v.workspace.isTrusted
-              ? 'untrusted'
-              : helperInstall
-                ? 'installing'
-                : helperNeedsReload
-                  ? 'reload'
-                  : 'required',
+            state: native?.mode === 'never'
+              ? 'disabled'
+              : !v.workspace.isTrusted
+                ? 'untrusted'
+                : helperInstall
+                  ? 'installing'
+                  : helperNeedsReload
+                    ? 'reload'
+                    : 'required',
             error: helperInstallError,
           }
         : undefined,
@@ -775,6 +777,8 @@ export async function activate(ctx: v.ExtensionContext) {
             }
             return
           }
+          if (m.type === 'helperSettings')
+            return v.commands.executeCommand('workbench.action.openSettings', '@id:personalResources.remote.helperMode')
           if (m.type === 'installHelper' || m.type === 'reloadWindow') {
             if (!board.ready || m.host !== board.host || !needsHelper(board.host) || !v.workspace.isTrusted)
               return
@@ -1130,7 +1134,7 @@ export async function activate(ctx: v.ExtensionContext) {
       await actions.run(action, folder, multiple || !item?.loc ? items : [loc])
     })
   const attach = async () => {
-    if (!native) return
+    if (!native || native.mode === 'never') return
     const available = await native.connect()
     const s = sessions.attach()
     if (s && available) {
@@ -1143,6 +1147,7 @@ export async function activate(ctx: v.ExtensionContext) {
   async function install(inMonitor = false) {
     if (!native) throw Error(tr('Open a Remote-SSH, WSL or Dev Container folder first.'))
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
+    if (native.mode === 'never') throw Error(native.unavailable)
     const updateBoards = () => {
       for (const board of boards) if (board.host === native.host) send(board)
     }
@@ -1178,10 +1183,12 @@ export async function activate(ctx: v.ExtensionContext) {
   }
   register('installHelper', () => install())
   const offer = async () => {
-    if (!native || !v.workspace.isTrusted || (await attach())) return
+    if (!native || native.mode === 'never' || !v.workspace.isTrusted || (await attach())) return
     const button = tr('Install Remote Helper')
     const answer = await v.window.showInformationMessage(
-      tr('Files is using VS Code. Install Resources Remote Helper on {0} for Monitor and Git?', native.host),
+      native.mode === 'always'
+        ? native.unavailable
+        : tr('Files is using VS Code. Install Resources Remote Helper on {0} for Monitor and Git?', native.host),
       button,
     )
     if (answer === button) await install()

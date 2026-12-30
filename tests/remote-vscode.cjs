@@ -33,7 +33,12 @@ exports.run = async () => {
     assert.equal(sessions.all.size, 1)
     assert.equal(peer.info, undefined)
     assert.ok(tree.projectRoots().some((x) => x.host === loc.host && x.path === loc.path))
-    assert.ok((await storage.list(loc)).some((x) => x.name === 'sample.txt'))
+    assert.equal(peer.mode, process.env.RESOURCES_TEST_HELPER_MODE || 'auto')
+    if (peer.mode === 'always') {
+      await assert.rejects(storage.list(loc), /Remote Helper/)
+    } else {
+      assert.ok((await storage.list(loc)).some((x) => x.name === 'sample.txt'))
+    }
     assert.equal(git.online(loc.host), false)
     await report('Current folder auto-detected. Files works before helper install and no other host opens.')
     const session = sessions.get(loc.host)
@@ -41,6 +46,14 @@ exports.run = async () => {
     await wait(() => [...app.boards].some((board) => board.host === loc.host && board.ready), 'Monitor ready')
     assert.equal(session.monitoring, false)
     assert.equal(helperInstalls.length, 0)
+    if (peer.mode === 'never') {
+      assert.equal(await peer.connect(), false)
+      await assert.rejects(peer.exec('whoami', []), /disabled/)
+      assert.equal(session.monitoring, false)
+      assert.equal(helperInstalls.length, 0)
+      await report('Never keeps VS Code Files access without a helper handshake or monitor.')
+      return
+    }
     await v.commands.executeCommand('personalResources.installHelper')
     assert.equal(helperInstalls.length, 1)
     assert.match(helperInstalls[0].path, /\/dist\/resources-remote\.vsix$/)

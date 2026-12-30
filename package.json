@@ -2038,6 +2038,27 @@
             "%profiles.onSwitch.disconnect%"
           ]
         },
+        "personalResources.remote.helperMode": {
+          "type": "string",
+          "scope": "application",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "enumItemLabels": [
+            "%remote.helperMode.autoLabel%",
+            "%remote.helperMode.alwaysLabel%",
+            "%remote.helperMode.neverLabel%"
+          ],
+          "description": "%remote.helperMode.description%",
+          "enumDescriptions": [
+            "%remote.helperMode.auto%",
+            "%remote.helperMode.always%",
+            "%remote.helperMode.never%"
+          ]
+        },
         "personalResources.remote.autoMonitor": {
           "type": "boolean",
           "default": true,

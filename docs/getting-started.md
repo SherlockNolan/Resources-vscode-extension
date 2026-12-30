@@ -22,13 +22,25 @@ Try the Files location, foreground refresh interval or automatic fetch options a
 
 The links below the examples open real VS Code views or your SSH configuration. **All extension settings** opens VS Code Settings, where changes take effect independently of the tour.
 
+## Choose a helper mode
+
+Search VS Code Settings for `@id:personalResources.remote.helperMode`. The same preference applies to SSH, WSL and containers. It leaves your profile's connection and monitoring choices unchanged.
+
+- **Auto** is the default. In a trusted VS Code remote window, Resources reuses the bundled Remote Helper when installed. Basic file browsing works while you decide whether to install it.
+- **Always** requires a working helper. On a direct connection, check that the remote user can run `node` in a non-interactive shell. In a remote window, install the matching Remote Helper before using Resources for that folder.
+- **Never** skips helpers and installation prompts. Direct connections use the original command and file transports. In a remote VS Code window you retain basic file access through VS Code. Resources Git and Monitor for that window require the helper.
+
+For direct connections in trusted workspaces, Auto and Always try to start a temporary helper using Node.js 18 or later on the target. It runs in memory as the connected user, shares one channel for file operations, commands and ordinary Git tasks, and exits with the connection. It installs no files or services. If the helper is unavailable at startup, Auto falls back to the original transports. An SSH authentication failure ends the attempt. Resources does not replay interrupted writes.
+
+Reconnect a direct environment or reload the remote VS Code window to apply a change. Active tasks keep their current transport.
+
 ## WSL and containers
 
 In **Explorer → Resources Locations**, expand **WSL** or **Docker / Dev Containers** and choose the first row. You can also run **Resources: Connect to Environment…**. Opening the tree only shows saved targets. The selector lists environments on demand and selecting one connects it.
 
 - **WSL** uses the distribution's default user. Choosing a stopped distribution starts it. Disconnecting closes Resources sessions and leaves the distribution running.
 - **Docker** lists running containers in the active Docker context. Choose Local or a Linux SSH server you already connected in Resources. The Docker CLI and permission to use the daemon are required on that host. The command does not build or start containers. A rebuilt container gets a new ID. Select it again and use **Resources: Forget Environment…** to remove the old entry.
-- Open the connected environment in Files, Monitor, Git or SSH Tunnels. Files needs a Linux shell, base64, and either OpenSSH sftp-server at a standard location or GNU coreutils and findutils. Git uses the environment's Git installation and credentials by default. HTTPS accounts can be authorized separately. A local SSH agent is not forwarded into WSL or containers.
+- Open the connected environment in Files, Monitor, Git or SSH Tunnels. Without a session helper, Files needs a Linux shell, base64, and either OpenSSH sftp-server at a standard location or GNU coreutils and findutils. Git uses the environment's Git installation and credentials by default. HTTPS accounts can be authorized separately. A local SSH agent is not forwarded into WSL or containers.
 - For port forwarding, install python3 or nc in the target. The listener binds only to 127.0.0.1. The target connection is made when a client connects. This does not publish a Docker port.
 - Linux metrics depend on the tools and procfs visible to the user. GPU data requires access to the device and nvidia-smi. Some container metrics reflect the Docker host. Check cgroup limits for the container's own budget.
 
@@ -36,15 +48,15 @@ If VS Code already opened a WSL or Dev Container folder, use the current VS Code
 
 ## Windows SSH
 
-Select an SSH alias in Resources Locations. Windows OpenSSH needs non-interactive login and the SFTP subsystem. Use a drive path such as `/C:/Users/me/project`. Git requires Windows PowerShell and Git for Windows on the SSH user's PATH, including its bundled Bash. Selecting Monitor requests [separate collector approval](monitor.md#windows-collector-and-sensors).
+Select an SSH alias in Resources Locations. Windows OpenSSH needs non-interactive login. File access without a session helper requires the SFTP subsystem. Use a drive path such as `/C:/Users/me/project`. Git requires Windows PowerShell and Git for Windows on the SSH user's PATH, including its bundled Bash. Selecting Monitor requests [separate collector approval](monitor.md#windows-collector-and-sensors).
 
 ## Work in an existing Remote-SSH window
 
-Open a folder with VS Code Remote-SSH, WSL or Dev Containers. The current host appears in Resources with a **VS Code** label. The folder is available in Files immediately. Other SSH hosts stay disconnected until you choose them or open a profile that includes them.
+Open a folder with VS Code Remote-SSH, WSL or Dev Containers. The current host appears in Resources with a **VS Code** label. With the default Auto mode, the folder is available in Files immediately. Other SSH hosts stay disconnected until you choose them or open a profile that includes them.
 
 In a trusted window, choose **Install Remote Helper** when prompted or run **Resources: Install Remote Helper in Current Remote Window**. The UI ships with the matching helper VSIX. Install it on each host where you want Monitor and full-page Git. Reload that window if prompted. The helper runs commands as the current remote user over the VS Code connection. It does not need a separate SSH login.
 
-To keep only Files, dismiss the prompt. Without the helper you can browse folders and open files with VS Code. Streaming transfers, remote search and process commands require the helper. In a Remote-SSH window, port forwarding rules you start in Resources still use their own OpenSSH processes.
+In Auto mode, dismiss the prompt to keep only Files. Without the helper you can browse folders and open files with VS Code. Streaming transfers, remote search and process commands require the helper. In a Remote-SSH window, port forwarding rules you start in Resources still use their own OpenSSH processes.
 
 ## Requirements
 
@@ -52,7 +64,7 @@ To keep only Files, dismiss the prompt. Without the helper you can browse folder
 | --- | --- |
 | Run Resources | VS Code desktop 1.100 or later on Windows x64 or Linux |
 | Connect to a server | The system OpenSSH client and a named entry in your SSH configuration |
-| Browse and edit on Linux over SSH | Non-interactive SSH login, a POSIX shell, `base64`, and an SFTP subsystem |
+| Browse and edit on Linux over SSH | Non-interactive SSH login with Node.js 18+ for the session helper, or a POSIX shell, `base64` and an SFTP subsystem for fallback |
 | Use Git | A trusted VS Code workspace and the Git CLI on the machine that holds the repository |
 | Monitor NVIDIA GPUs on Linux | A driver and `nvidia-smi` accessible to the account running the collector |
 | Monitor Windows over SSH | Windows x64, Windows OpenSSH with cmd or PowerShell, and permission to run Windows PowerShell and a per-user executable |
@@ -109,7 +121,7 @@ For a separate SSH config, set [`personalResources.sshConfig`](settings.md#conne
 
 ## Connect a Windows server
 
-Open **Monitor**, select the alias, and review the **Upload and Run** prompt if it appears. See [Windows collector and sensors](monitor.md#windows-collector-and-sensors) for the cache location and optional sensor requirements. For a shell, use **Resources: Connect Interactively in Local Terminal**. For Files, connect to the Windows host with the OpenSSH SFTP subsystem enabled. For Git, install Git for Windows with its bundled Bash and make git.exe available on PATH.
+Open **Monitor**, select the alias, and review the **Upload and Run** prompt if it appears. See [Windows collector and sensors](monitor.md#windows-collector-and-sensors) for the cache location and optional sensor requirements. For a shell, use **Resources: Connect Interactively in Local Terminal**. For Files, enable the OpenSSH SFTP subsystem if the session helper is unavailable. For Git, install Git for Windows with its bundled Bash and make git.exe available on PATH.
 
 ## Session behavior
 
@@ -125,4 +137,4 @@ Open **Monitor**, select the alias, and review the **Upload and Run** prompt if 
 | Choose **Disconnect** | The shared remote session ends. Associated transfers, terminals, and tunnels can stop. Close separate interactive login terminals yourself. |
 | Reload or close the window | In-memory trends end. Reopen the sessions and start any saved tunnel rules you need. |
 
-A shared session can use separate OpenSSH processes for commands, SFTP, terminals, and port forwarding. This is expected even when the UI shows one connected host.
+Terminals, port forwarding, the Windows monitor collector and Git operations that forward an SSH agent can still open separate connections. Without a session helper, commands and SFTP may also use separate OpenSSH processes.

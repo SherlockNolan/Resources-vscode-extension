@@ -14,6 +14,7 @@ Resources follows VS Code's display language. Run **Configure Display Language**
 | `personalResources.interval` | `1` | Seconds between samples when the target is visible in the focused window. Range 1–60. |
 | `personalResources.backgroundInterval` | `5` | Seconds between background samples. Range 1–120. |
 | `personalResources.monitor.historyMinutes` | `5` | Minutes of chart history kept in memory per host. Range 1–120. Reloading VS Code clears the samples. |
+| `personalResources.remote.helperMode` | `"auto"` | [Remote Helper mode](getting-started.md#choose-a-helper-mode) for all trusted connections. `auto` prefers a helper, `always` requires one and `never` disables helpers and install prompts. Reconnect direct environments or reload the remote VS Code window after changing this setting. |
 | `personalResources.remote.autoMonitor` | `true` | Start sampling the current trusted VS Code remote environment through the installed helper. |
 | `personalResources.profiles.autoConnect` | `true` | Connect the linked environments when you explicitly open a profile. Turn this off to connect each environment manually. |
 | `personalResources.profiles.autoMonitor` | `true` | Start sampling available members when you open a profile or connect one of its environments later. This setting alone never connects a remote host. |

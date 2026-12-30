@@ -3,7 +3,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { groups, scopeLabel } from './resourceControls'
 import { resourceScopes, type ResourceScope } from '../src/types'
 import { AddressInput } from './address'
-import { FileNavigation } from './fileNavigation'
+import { useFileSelectionBox } from './fileSelection'
+import { defaultNavWidth, FileNavigation, type NavLayout } from './fileNavigation'
 import { atPointer, Menu, MenuItem, type MenuTarget } from './menu'
 import { Button, icon, persist, saved, send, size, useMessages } from './common'
 import {
@@ -36,7 +37,7 @@ const buttons: Partial<Record<Action, [string, string]>> = {
   properties: ['info', 'Properties and Permissions'],
   open: ['go-to-file', 'Open'],
 }
-const selectionKey = (i: Entry) => keyOf(i) + (i.line ? '#' + i.line : '')
+const selectionKey = (item: Entry) => keyOf(item) + (item.line ? '#' + item.line : '')
 const fileActions: Action[][] = [
   ['open', 'explore'],
   ['newFile', 'newFolder'],
@@ -111,7 +112,13 @@ export function Browser() {
   const [localRoots, setLocalRoots] = useState<Location[]>([])
   const [quick, setQuick] = useState<QuickAccess>()
   const [navigation, setNavigation] = useState<{ rows: FolderRow[]; reveal: number }>({ rows: [], reveal: 0 })
-  const [navWidth, setNavWidth] = useState<number>(saved.navWidth || 226)
+  const [navLayout, setNavLayout] = useState<NavLayout>(
+    () =>
+      saved.navLayout ?? {
+        width: saved.navWidth || defaultNavWidth,
+        collapsed: ['recent'],
+      },
+  )
   const [navHidden, setNavHidden] = useState(false)
   const [scope, setScope] = useState<ResourceScope>()
   const [hosts, setHosts] = useState<HostInfo[]>([])
@@ -177,7 +184,24 @@ export function Browser() {
         )
       })
   }, [page?.items, sorting, ascending, filter, query])
-  const chosen = useMemo(() => items.filter((i) => selection.has(selectionKey(i))), [selection, items])
+  const itemKeys = useMemo(() => items.map(selectionKey), [items])
+  const rows = Math.ceil(items.length / gridColumns)
+  const fromRow = Math.max(0, Math.min(rows - 1, Math.floor(scroll / rowHeight)) - 15)
+  const marquee = useFileSelectionBox(
+    listing,
+    itemKeys,
+    grid,
+    gridColumns,
+    rowHeight,
+    fromRow,
+    selection,
+    setSelection,
+    anchor,
+  )
+  const chosen = useMemo(
+    () => (selection.size ? items.filter((_, i) => selection.has(itemKeys[i])) : []),
+    [selection, items, itemKeys],
+  )
   const first = chosen[0]
   const pathList = folder ? crumbs(folder) : []
   const activeTasks = page?.tasks.filter((t) => t.status === 'Queued' || t.status === 'In Progress') || []
@@ -277,9 +301,9 @@ export function Browser() {
         sort: sorting,
         asc: ascending,
         widths,
-        navWidth,
+        navLayout,
       })
-  }, [folder, index, history, grid, showPreview, sorting, ascending, widths, navWidth])
+  }, [folder, index, history, grid, showPreview, sorting, ascending, widths, navLayout])
   useEffect(() => {
     if (page && focusSearch.current) {
       search.current?.focus()
@@ -287,8 +311,9 @@ export function Browser() {
     }
   }, [page])
   useEffect(() => {
-    if (showPreview && first && !first.directory) send('preview', { item: first, key: keyOf(first) })
-  }, [showPreview, first])
+    if (showPreview && !marquee.dragging && first && !first.directory)
+      send('preview', { item: first, key: keyOf(first) })
+  }, [showPreview, first, marquee.dragging])
   const go = (dest?: Location, reason = 'push') => {
     if (dest) send('go', { folder: dest, reason })
   }
@@ -320,13 +345,13 @@ export function Browser() {
     const target = useSub ? first : folder
     send('action', { action, items: ['pin', 'unpin'].includes(action) ? [target] : chosen, folder: target })
   }
-  const all = () => setSelection(new Set(items.map(keyOf)))
+  const all = () => setSelection(new Set(itemKeys))
   const choose = (idx: number, ctrl: boolean, shift: boolean) => {
-    const key = selectionKey(items[idx])
+    const key = itemKeys[idx]
     const next = new Set(ctrl ? selection : [])
-    const origin = shift ? items.findIndex((item) => selectionKey(item) === anchor.current) : -1
+    const origin = shift && anchor.current ? itemKeys.indexOf(anchor.current) : -1
     if (origin >= 0)
-      for (let i = Math.min(origin, idx); i <= Math.max(origin, idx); i++) next.add(selectionKey(items[i]))
+      for (let i = Math.min(origin, idx); i <= Math.max(origin, idx); i++) next.add(itemKeys[i])
     else {
       if (next.has(key)) next.delete(key)
       else next.add(key)
@@ -336,7 +361,7 @@ export function Browser() {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!page || offline || !online) return
+      if (marquee.dragging || !page || offline || !online) return
       if ((e.target as HTMLElement).matches('input,select,textarea')) return
       const k = e.key.toLowerCase()
       if ((e.target as HTMLElement).closest('.fileNav') && !e.altKey && !['l', 'f', 'f5'].includes(k)) return
@@ -469,8 +494,6 @@ export function Browser() {
   const cols = {
     gridTemplateColumns: widths.map((w, i) => (i === 0 && !w ? 'minmax(190px,1fr)' : w + 'px')).join(' '),
   }
-  const rows = Math.ceil(items.length / gridColumns)
-  const fromRow = Math.max(0, Math.min(rows - 1, Math.floor(scroll / rowHeight)) - 15)
   const toRow = Math.min(rows, fromRow + Math.ceil(viewport.height / rowHeight) + 36)
   const from = fromRow * gridColumns
   const to = toRow * gridColumns
@@ -663,7 +686,6 @@ export function Browser() {
             setGrid(!grid)
             setScroll(0)
             list.current?.scrollTo(0, 0)
-            list.current?.scrollTo(0, 0)
           }}
         />
         <Button
@@ -696,124 +718,176 @@ export function Browser() {
             quick={access}
             {...navigation}
             go={go}
-            width={navWidth}
-            resize={setNavWidth}
+            layout={navLayout}
+            save={setNavLayout}
           />
         )}
-        <section
-          className="listing"
-          role="listbox"
-          tabIndex={-1}
-          aria-multiselectable="true"
-          ref={bindListing}
-          onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
-          onClick={(e) => {
-            if (!(e.target as HTMLElement).closest('.item, .head')) setSelection(new Set())
-          }}
-          onContextMenu={(e) => {
-            if (!(e.target as HTMLElement).closest('.item')) setSelection(new Set())
-            setMenu(atPointer(e))
-          }}
-        >
-          {!grid && (
-            <div className="head fileRow" style={cols}>
-              {(Object.keys(headings) as Sort[]).map((f, i) => (
-                <button
-                  key={f}
-                  onClick={() => {
-                    setSort(f)
-                    setAscending(f !== sorting || !ascending)
-                    list.current?.scrollTo(0, 0)
-                  }}
-                >
-                  {tr(headings[f])}
-                  {sorting === f && icon(ascending ? 'chevron-up' : 'chevron-down')}
-                  <i
-                    className="grip"
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => {
-                      const start = e.clientX,
-                        w = e.currentTarget.parentElement!.offsetWidth
-                      const move = (event: PointerEvent) =>
-                        setWidths(
-                          widths.map((n, j) => (j === i ? Math.max(60, w + event.clientX - start) : n)),
-                        )
-                      window.addEventListener('pointermove', move)
-                      window.addEventListener(
-                        'pointerup',
-                        () => window.removeEventListener('pointermove', move),
-                        { once: true },
-                      )
+        <div className="filePane">
+          <section
+            className="listing"
+            role="listbox"
+            tabIndex={-1}
+            aria-multiselectable="true"
+            ref={bindListing}
+            onPointerDown={marquee.onPointerDown}
+            onClickCapture={marquee.onClickCapture}
+            onDoubleClickCapture={marquee.onClickCapture}
+            onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
+            onClick={(e) => {
+              if (!(e.target as HTMLElement).closest('.item, .head')) setSelection(new Set())
+            }}
+            onContextMenu={(e) => {
+              if (!(e.target as HTMLElement).closest('.item')) setSelection(new Set())
+              setMenu(atPointer(e))
+            }}
+          >
+            {!grid && (
+              <div className="head fileRow" style={cols}>
+                {(Object.keys(headings) as Sort[]).map((f, i) => (
+                  <button
+                    key={f}
+                    onClick={() => {
+                      setSort(f)
+                      setAscending(f !== sorting || !ascending)
+                      list.current?.scrollTo(0, 0)
                     }}
-                  />
-                </button>
+                  >
+                    {tr(headings[f])}
+                    {sorting === f && icon(ascending ? 'chevron-up' : 'chevron-down')}
+                    <i
+                      className="grip"
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => {
+                        const start = e.clientX,
+                          w = e.currentTarget.parentElement!.offsetWidth
+                        const move = (event: PointerEvent) =>
+                          setWidths(
+                            widths.map((n, j) => (j === i ? Math.max(60, w + event.clientX - start) : n)),
+                          )
+                        window.addEventListener('pointermove', move)
+                        window.addEventListener(
+                          'pointerup',
+                          () => window.removeEventListener('pointermove', move),
+                          { once: true },
+                        )
+                      }}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+            <div
+              className={grid ? 'grid' : 'rows'}
+              style={
+                grid
+                  ? {
+                      gridTemplateColumns: 'repeat(' + gridColumns + ', minmax(0, 1fr))',
+                      gridAutoRows: rowHeight - 5,
+                      paddingTop: rowSpace.paddingTop + 9,
+                      paddingBottom: rowSpace.paddingBottom + 9,
+                    }
+                  : rowSpace
+              }
+            >
+              {items.slice(from, to).map((item, i) => {
+                const idx = i + from,
+                  key = itemKeys[idx]
+                return (
+                  <div
+                    role="option"
+                    aria-selected={selection.has(key)}
+                    key={key + ':' + idx}
+                    className={
+                      'item ' + (grid ? 'tile' : 'fileRow') + (selection.has(key) ? ' selected' : '')
+                    }
+                    style={grid ? {} : cols}
+                    title={item.path}
+                    onClick={(e) => choose(idx, e.ctrlKey || e.metaKey, e.shiftKey)}
+                    onDoubleClick={() => open(item)}
+                    onContextMenu={() => {
+                      if (!selection.has(key)) choose(idx, false, false)
+                    }}
+                  >
+                    <span className={'itemName ' + (item.directory ? 'directory' : '')}>
+                      {icon(iconName(item))}
+                      <span>
+                        {page.query ? item.path : item.name}
+                        {item.line ? ' · ' + item.line + '  ' + item.excerpt : ''}
+                      </span>
+                    </span>
+                    {!grid && (
+                      <>
+                        <span>
+                          {item.mtime
+                            ? new Date(item.mtime).toLocaleString(displayLanguage(), { hour12: false })
+                            : '—'}
+                        </span>
+                        <span>{kind(item)}</span>
+                        <span>{item.directory ? '' : size(item.size)}</span>
+                      </>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+            <div className="selectionBox" ref={marquee.box} hidden aria-hidden="true" />
+            {!items.length && !busy && !error && (
+              <div className="resourcesEmptyState">
+                {tr(
+                  page.query
+                    ? 'No results'
+                    : page.directory?.more
+                      ? 'No visible items loaded'
+                      : 'This folder is empty',
+                )}
+              </div>
+            )}
+          </section>
+          {tasks && (
+            <div className="tasks">
+              {!page.tasks.length && tr('No transfers')}
+              {page.tasks.map((t) => (
+                <div key={t.id} className="row">
+                  <span className="grow" title={t.error || t.name}>
+                    {t.name}
+                  </span>
+                  {tr(t.status)} · {size(t.bytes)} / {size(t.total)} · {size(t.speed)}/s
+                  {t.status !== 'Completed' && (
+                    <Button
+                      name={t.error ? 'refresh' : 'close'}
+                      title={t.error ? tr('Retry') : tr('Cancel')}
+                      click={() => send(t.error ? 'retry' : 'cancel', { id: t.id })}
+                    />
+                  )}
+                </div>
               ))}
             </div>
           )}
-          <div
-            className={grid ? 'grid' : 'rows'}
-            style={
-              grid
-                ? {
-                    gridTemplateColumns: 'repeat(' + gridColumns + ', minmax(0, 1fr))',
-                    gridAutoRows: rowHeight - 5,
-                    paddingTop: rowSpace.paddingTop + 9,
-                    paddingBottom: rowSpace.paddingBottom + 9,
-                  }
-                : rowSpace
-            }
-          >
-            {items.slice(from, to).map((item, i) => {
-              const idx = i + from,
-                key = selectionKey(item)
-              return (
-                <div
-                  role="option"
-                  aria-selected={selection.has(key)}
-                  key={key + ':' + idx}
-                  className={'item ' + (grid ? 'tile' : 'fileRow') + (selection.has(key) ? ' selected' : '')}
-                  style={grid ? {} : cols}
-                  title={item.path}
-                  onClick={(e) => choose(idx, e.ctrlKey, e.shiftKey)}
-                  onDoubleClick={() => open(item)}
-                  onContextMenu={() => {
-                    if (!selection.has(key)) choose(idx, false, false)
-                  }}
-                >
-                  <span className={'itemName ' + (item.directory ? 'directory' : '')}>
-                    {icon(iconName(item))}
-                    <span>
-                      {page.query ? item.path : item.name}
-                      {item.line ? ' · ' + item.line + '  ' + item.excerpt : ''}
-                    </span>
-                  </span>
-                  {!grid && (
-                    <>
-                      <span>
-                        {item.mtime
-                          ? new Date(item.mtime).toLocaleString(displayLanguage(), { hour12: false })
-                          : '—'}
-                      </span>
-                      <span>{kind(item)}</span>
-                      <span>{item.directory ? '' : size(item.size)}</span>
-                    </>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-          {!items.length && !busy && !error && (
-            <div className="resourcesEmptyState">
-              {tr(
-                page.query
-                  ? 'No results'
-                  : page.directory?.more
-                    ? 'No visible items loaded'
-                    : 'This folder is empty',
-              )}
-            </div>
-          )}
-        </section>
+          <footer>
+            {page.query ? tr('Search results · Up to 300 matches · ') : ''}
+            {page.directory?.more ? tr('{0} items loaded', items.length) : tr('{0} items', items.length)}
+            {chosen.length > 0 &&
+              ' · ' +
+                tr('Selected {0} items · ', chosen.length) +
+                size(chosen.reduce((n, i) => n + (i.directory ? 0 : i.size), 0))}
+            <span className="grow" />
+            {page.directory?.more && (
+              <button
+                disabled={!online || (busy && !page.directory.loading)}
+                onClick={() => send(page.directory?.loading ? 'abort' : 'loadMore')}
+              >
+                {tr(
+                  page.directory.loading
+                    ? 'Cancel loading'
+                    : page.directory.error
+                      ? 'Retry loading'
+                      : 'Load more',
+                )}
+              </button>
+            )}
+            {activeTasks.length > 0 && activeTasks[0].name}
+          </footer>
+        </div>
         {showPreview && (
           <section className="preview">
             {!first ? (
@@ -830,50 +904,6 @@ export function Browser() {
           </section>
         )}
       </div>
-      {tasks && (
-        <div className="tasks">
-          {!page.tasks.length && tr('No transfers')}
-          {page.tasks.map((t) => (
-            <div key={t.id} className="row">
-              <span className="grow" title={t.error || t.name}>
-                {t.name}
-              </span>
-              {tr(t.status)} · {size(t.bytes)} / {size(t.total)} · {size(t.speed)}/s
-              {t.status !== 'Completed' && (
-                <Button
-                  name={t.error ? 'refresh' : 'close'}
-                  title={t.error ? tr('Retry') : tr('Cancel')}
-                  click={() => send(t.error ? 'retry' : 'cancel', { id: t.id })}
-                />
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      <footer>
-        {page.query ? tr('Search results · Up to 300 matches · ') : ''}
-        {page.directory?.more ? tr('{0} items loaded', items.length) : tr('{0} items', items.length)}
-        {chosen.length > 0 &&
-          ' · ' +
-            tr('Selected {0} items · ', chosen.length) +
-            size(chosen.reduce((n, i) => n + (i.directory ? 0 : i.size), 0))}
-        <span className="grow" />
-        {page.directory?.more && (
-          <button
-            disabled={!online || (busy && !page.directory.loading)}
-            onClick={() => send(page.directory?.loading ? 'abort' : 'loadMore')}
-          >
-            {tr(
-              page.directory.loading
-                ? 'Cancel loading'
-                : page.directory.error
-                  ? 'Retry loading'
-                  : 'Load more',
-            )}
-          </button>
-        )}
-        {activeTasks.length > 0 && activeTasks[0].name}
-      </footer>
       {menu && (
         <Menu target={menu} close={() => setMenu(undefined)}>
           {fileActions

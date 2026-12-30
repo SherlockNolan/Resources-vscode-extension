@@ -97,12 +97,12 @@ The [illustrated workflow](docs/README.md#example-workflow) uses sample data and
 | --- | --- | --- | --- |
 | Local Windows x64 or Linux | Yes | Yes | Local shell |
 | Linux over SSH | Yes | Yes | SSH in the selected folder |
-| Windows x64 over SSH | OpenSSH SFTP and Git for Windows | With collector approval | PowerShell |
+| Windows x64 over SSH | Session helper or SFTP, Git for Windows | With collector approval | PowerShell |
 | WSL on Windows | Linux tools in the distribution | Yes | Distribution shell |
 | Running Linux containers | Docker CLI on this computer or a connected Linux SSH host | Yes | Container shell |
 | Current VS Code WSL or Dev Container folder | VS Code Files and Remote Helper for Git | With Remote Helper | VS Code remote terminal |
 
-Files uses SFTP on Linux SSH hosts. Git runs on the machine that holds the repository. The [getting started guide](docs/getting-started.md#requirements) covers shell, authentication, and GPU dependencies.
+By default, [Remote Helper Mode](docs/getting-started.md#choose-a-helper-mode) shares a temporary helper across Files, commands and Git on direct SSH, WSL and container connections with Node.js 18+ available. SSH file access falls back to SFTP if the helper is unavailable. Git runs on the machine that holds the repository. The [getting started guide](docs/getting-started.md#requirements) covers shell, authentication, and GPU dependencies.
 
 ## Acknowledgments
 

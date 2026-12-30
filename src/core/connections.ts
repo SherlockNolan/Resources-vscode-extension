@@ -1,3 +1,5 @@
+import { helperMode } from '../remote/mode'
+import { HelperUnavailable } from '../remote/sessionChannel'
 import type { WorkspaceClient } from '../remote/client'
 import { tr } from '../i18n'
 import * as v from 'vscode'
@@ -209,6 +211,8 @@ export class Connections {
       const ssh = monitorSsh(target.owner, this.config)
       parent = { exe: ssh.exe, args: ssh.args.slice(0, -2).filter((x) => x !== '-T') }
     }
+    const mode = helperMode()
+    if (mode === 'always' && !v.workspace.isTrusted) throw Error(tr('Helper Mode requires a trusted workspace.'))
     const session = new Session(
       host,
       this.config,
@@ -216,6 +220,7 @@ export class Connections {
       () => this.approve(host),
       undefined,
       target && runtimeFor(target, parent),
+      v.workspace.isTrusted ? mode : 'never',
     )
     this.all.set(host, session)
     session.on('state', () => this.events.fire(host))
@@ -240,9 +245,9 @@ export class Connections {
       if (session.disposed) return
       this.close(host)
       // A Windows SSH host without the SFTP subsystem can still provide metrics.
-      if (monitorFallback && session.windows && !target)
+      if (monitorFallback && session.windows && !target && mode !== 'always')
         return this.startStandalone(host, new Session(host, this.config, 'windows', () => this.approve(host)))
-      if (target) throw error
+      if (target || error instanceof HelperUnavailable) throw error
       const result = await v.window.showErrorMessage(host + ' · ' + message(error), tr('Sign In in Terminal'))
       if (result) await v.commands.executeCommand('personalResources.interactive', host)
     }
