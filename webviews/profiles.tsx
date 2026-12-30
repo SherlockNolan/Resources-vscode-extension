@@ -1,20 +1,24 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import type { ProfileSection as Section } from '../src/files/profiles'
 import type { ProfileState, ManagedProfile } from '../src/files/profileManager'
 import { tr } from '../src/i18n'
 import { Button, Checkbox, icon, send, useMessages, persist, saved } from './common'
-import { References, InventoryPage } from './managedResources'
+import { References, InventoryPage, ResourceSection } from './managedResources'
+import { MenuItem, MoreMenu } from './menu'
+import { environmentIcon } from './resourceControls'
 import './profiles.css'
 
 type Run = (type: string, args?: object) => void
 function Locations({
   profile,
+  inventory,
   section,
   run,
   collapsed,
   toggle,
 }: {
   profile: ManagedProfile
+  inventory: ProfileState['inventory']
   section: 'roots' | 'repositories'
   run: Run
   collapsed: boolean
@@ -26,6 +30,7 @@ function Locations({
   const [target, over] = useState<string>()
   const title = roots ? tr('Folders') : tr('Saved Git Repositories')
   const grouped = roots && profile.grouped
+  const hosts = new Map(inventory?.environments.map((e) => [e.host, e]))
   const groups = new Map<string, typeof items>()
   for (const entry of items) {
     const group = grouped ? entry.host : ''
@@ -37,102 +42,96 @@ function Locations({
     over(undefined)
   }
   return (
-    <section aria-label={title}>
-      <header className="row">
-        <h2 className="pmSectionTitle">
-          <button aria-expanded={!collapsed} aria-controls={section} onClick={toggle}>
-            {icon('chevron-right')}
-            <span>{title}</span>
-            <span className="pmCount">{items.length}</span>
-          </button>
-        </h2>
-        <Button
-          name="add"
-          title={roots ? tr('Add Folder…') : tr('Add Repository…')}
-          label={tr('Add')}
-          click={() => run(roots ? 'addFolders' : 'addRepositories')}
-        />
-      </header>
-      <div id={section} className="pmPanel" inert={collapsed}>
-        <div>
-          {!items.length && (
-            <p className="pmBlank">
-              {roots
-                ? tr('Add local or SSH folders to this profile.')
-                : tr('Add a repository or open it while this profile is active.')}
-            </p>
-          )}
-          {[...groups].map(([host, rows]) => (
-            <React.Fragment key={host}>
-              {grouped && <h3>{host || tr('Local')}</h3>}
-              <ul>
-                {rows.map(({ key, name, path, host }, i) => {
-                  const move = (from: string, to: string) => run('move', { section, key: from, target: to })
-                  const canDrop = drag && drag !== key && rows.some((row) => row.key === drag)
-                  return (
-                    <li
-                      key={key}
-                      draggable={rows.length > 1}
-                      tabIndex={0}
-                      className={target === key ? 'pmDrop' : ''}
-                      title={path}
-                      onDragStart={(e) => {
-                        dragging(key)
-                        e.dataTransfer.setData('text/plain', path)
-                        e.dataTransfer.effectAllowed = 'move'
-                      }}
-                      onDragOver={(e) => {
-                        if (canDrop) {
-                          e.preventDefault()
-                          over(key)
-                        }
-                      }}
-                      onDragEnd={end}
-                      onDrop={(e) => {
-                        e.preventDefault()
-                        if (canDrop) move(drag, key)
-                        end()
-                      }}
-                      onKeyDown={(e) => {
-                        if (!e.altKey || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
-                        e.preventDefault()
-                        const next = rows[i + (e.key === 'ArrowUp' ? -1 : 1)]
-                        if (next) move(key, next.key)
-                      }}
-                    >
-                      <span className="pmGrip" title={tr('Drag to reorder or press Alt+Up/Down')}>
-                        {rows.length > 1 && icon('gripper')}
-                      </span>
-                      {icon(roots ? 'folder' : 'repo')}
-                      <div className="pmLocation">
-                        <div>{name}</div>
-                        <small>{path}</small>
-                      </div>
-                      {!grouped && (
-                        <span className="pmHost" title={host || tr('Local')}>
-                          {icon(host ? 'remote' : 'device-desktop')}
-                          <span>{host || tr('Local')}</span>
-                        </span>
-                      )}
-                      <Button
-                        name="go-to-file"
-                        title={tr('Open')}
-                        click={() => run('location', { section, key, action: 'open' })}
-                      />
-                      <Button
-                        name="close"
-                        title={tr('Remove {0} from profile', name)}
-                        click={() => run('remove', { section, key })}
-                      />
-                    </li>
-                  )
-                })}
-              </ul>
-            </React.Fragment>
-          ))}
-        </div>
-      </div>
-    </section>
+    <ResourceSection
+      section={section}
+      title={title}
+      count={items.length}
+      collapsed={collapsed}
+      toggle={toggle}
+      action={roots ? tr('Add Folder…') : tr('Add Repository…')}
+      add={() => run(roots ? 'addFolders' : 'addRepositories')}
+    >
+      {!items.length && (
+        <p className="pmBlank">
+          {roots
+            ? tr('Add folders from any environment.')
+            : tr('Add a repository or open it while this profile is active.')}
+        </p>
+      )}
+      {[...groups].map(([host, rows]) => (
+        <React.Fragment key={host}>
+          {grouped && <h3>{hosts.get(host)?.name ?? (host || tr('Local'))}</h3>}
+          <ul>
+            {rows.map(({ key, name, path, host }, i) => {
+              const env = hosts.get(host)
+              const label = env?.name ?? (host || tr('Local'))
+              const move = (from: string, to: string) => run('move', { section, key: from, target: to })
+              const canDrop = drag && drag !== key && rows.some((row) => row.key === drag)
+              return (
+                <li
+                  key={key}
+                  draggable={rows.length > 1}
+                  tabIndex={0}
+                  className={'pmProject' + (target === key ? ' pmDrop' : '')}
+                  title={path}
+                  onDragStart={(e) => {
+                    dragging(key)
+                    e.dataTransfer.setData('text/plain', path)
+                    e.dataTransfer.effectAllowed = 'move'
+                  }}
+                  onDragOver={(e) => {
+                    if (canDrop) {
+                      e.preventDefault()
+                      over(key)
+                    }
+                  }}
+                  onDragEnd={end}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    if (canDrop) move(drag, key)
+                    end()
+                  }}
+                  onKeyDown={(e) => {
+                    if (!e.altKey || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
+                    e.preventDefault()
+                    const next = rows[i + (e.key === 'ArrowUp' ? -1 : 1)]
+                    if (next) move(key, next.key)
+                  }}
+                >
+                  <span
+                    className="pmGrip"
+                    title={rows.length > 1 ? tr('Drag to reorder or press Alt+Up/Down') : undefined}
+                  >
+                    {rows.length > 1 && icon('gripper')}
+                  </span>
+                  {icon(roots ? 'folder' : 'repo')}
+                  <button
+                    className="pmLocation"
+                    onClick={() => run('location', { section, key, action: 'open' })}
+                  >
+                    <span>{name}</span>
+                    <small>{path}</small>
+                  </button>
+                  {!grouped && (
+                    <span className="pmHost" title={label}>
+                      {icon(env ? environmentIcon(env) : host ? 'remote' : 'device-desktop')}
+                      <span>{label}</span>
+                    </span>
+                  )}
+                  <div className="pmReveal">
+                    <Button
+                      name="close"
+                      title={tr('Remove {0} from profile', name)}
+                      click={() => run('remove', { section, key })}
+                    />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </React.Fragment>
+      ))}
+    </ResourceSection>
   )
 }
 function Preferences({ profile: p, run }: { profile: ManagedProfile; run: Run }) {
@@ -156,10 +155,7 @@ function Preferences({ profile: p, run }: { profile: ManagedProfile; run: Run })
     </label>
   )
   return (
-    <section>
-      <header>
-        <h2>{tr('Preferences')}</h2>
-      </header>
+    <section className="pmPreferences">
       <div className="pmSettings">
         <div>
           {select('order', 'Project Order', {
@@ -181,6 +177,7 @@ function Preferences({ profile: p, run }: { profile: ManagedProfile; run: Run })
           {check('descending', 'Descending')}
         </div>
       </div>
+      <h2>{tr('Git Repositories')}</h2>
       {check('discover', 'Auto Discover Repositories')}
       <p>
         {tr(
@@ -190,10 +187,52 @@ function Preferences({ profile: p, run }: { profile: ManagedProfile; run: Run })
     </section>
   )
 }
+const views = ['resources', 'shortcuts', 'preferences'] as const
+type View = (typeof views)[number]
+
+function ProfileTabs({ view, onChange }: { view: View; onChange: (view: View) => void }) {
+  const labels = { resources: tr('Resources'), shortcuts: tr('Shortcuts'), preferences: tr('Preferences') }
+  return (
+    <div role="tablist" aria-label={tr('Profile')} className="pmTabs">
+      {views.map((key, i) => (
+        <button
+          key={key}
+          id={'pm-' + key}
+          role="tab"
+          aria-controls={'pm-pane-' + key}
+          aria-selected={view === key}
+          tabIndex={view === key ? 0 : -1}
+          onClick={() => onChange(key)}
+          onKeyDown={(e) => {
+            const next =
+              e.key === 'Home'
+                ? 0
+                : e.key === 'End'
+                  ? views.length - 1
+                  : e.key === 'ArrowRight'
+                    ? (i + 1) % views.length
+                    : e.key === 'ArrowLeft'
+                      ? (i + views.length - 1) % views.length
+                      : -1
+            if (next < 0) return
+            e.preventDefault()
+            onChange(views[next])
+            document.getElementById('pm-' + views[next])?.focus()
+          }}
+        >
+          {labels[key]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function ProfileManager() {
+  const body = useRef<HTMLDivElement>(null)
   const [data, setData] = useState<ProfileState>()
   const [selected, select] = useState<string | undefined>(saved.profile)
   const [inventory, setInventory] = useState(false)
+  const [view, setView] = useState<View>('resources')
   const [busy, setBusy] = useState(false)
   const [folds, setFolds] = useState<Record<string, Section[]>>({})
   const choose = (id: string) => {
@@ -238,37 +277,68 @@ export function ProfileManager() {
         )
       )
     }
-    return <Locations profile={p} section={section} run={run} collapsed={collapsed} toggle={toggle} />
+    return (
+      <Locations
+        profile={p}
+        inventory={data.inventory}
+        section={section}
+        run={run}
+        collapsed={collapsed}
+        toggle={toggle}
+      />
+    )
+  }
+  const switchPage = (id: string) => {
+    setInventory(!id)
+    if (id) choose(id)
+  }
+  const addProfile = () => {
+    setInventory(false)
+    setView('resources')
+    run('new')
   }
   return (
     <main className="pm" aria-busy={busy}>
       <nav aria-label={tr('Workspace Profiles')}>
-        <h2>{tr('Workspace Profiles')}</h2>
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={() => {
-            setInventory(false)
-            run('new')
-          }}
-        >
-          {tr('New Profile')}
-        </button>
+        {data.inventory && (
+          <div className="pmCatalog">
+            <button aria-pressed={inventory} onClick={() => switchPage('')}>
+              {icon('server-environment')}
+              <span className="grow">{tr('All Resources')}</span>
+            </button>
+          </div>
+        )}
+        <div className="pmNavTitle">
+          <h2>{tr('Workspace Profiles')}</h2>
+          <select
+            aria-label={tr('Workspace Profiles')}
+            value={inventory ? '' : p.id}
+            onChange={(e) => switchPage(e.target.value)}
+          >
+            {data.inventory && <option value="">{tr('All Resources')}</option>}
+            <optgroup label={tr('Workspace Profiles')}>
+              {data.profiles.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                  {item.id === data.opened ? ' ✓' : ''}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          <Button name="add" title={tr('New Profile')} disabled={busy} click={addProfile} />
+        </div>
         <div className="pmList">
           {data.profiles.map((item) => (
             <button
               key={item.id}
               aria-pressed={!inventory && item.id === p.id}
-              onClick={() => {
-                setInventory(false)
-                choose(item.id)
-              }}
+              onClick={() => switchPage(item.id)}
               title={item.name}
             >
               {icon('folder-library')}
               <span className="grow">{item.name}</span>
               {data.opened === item.id && (
-                <span aria-label={tr('Active')} title={tr('Active')}>
+                <span className="pmCurrent" aria-label={tr('Active')} title={tr('Active')}>
                   {icon('check')}
                 </span>
               )}
@@ -276,23 +346,23 @@ export function ProfileManager() {
           ))}
         </div>
         {data.inventory && (
-          <div className="pmList pmCatalog">
-            <button aria-pressed={inventory} onClick={() => setInventory(true)}>
-              {icon('server-environment')}
-              <span>{tr('All Resources')}</span>
-            </button>
-            <button onClick={() => run('accounts')}>
-              {icon('account')}
-              <span>{tr('Accounts and Access')}</span>
-            </button>
-            <button onClick={() => run('settings')}>
-              {icon('settings-gear')}
-              <span>{tr('Settings')}</span>
-            </button>
+          <div className="pmNavFooter">
+            <Button
+              name="account"
+              label={tr('Accounts and Access')}
+              title={tr('Accounts and Access')}
+              click={() => run('accounts')}
+            />
+            <Button
+              name="settings-gear"
+              label={tr('Settings')}
+              title={tr('Settings')}
+              click={() => run('settings')}
+            />
           </div>
         )}
       </nav>
-      <div className="pmBody" key={inventory ? 'catalog' : p.id}>
+      <div ref={body} className="pmBody" key={inventory ? 'catalog' : p.id}>
         {inventory && data.inventory ? (
           <InventoryPage
             p={p}
@@ -303,34 +373,63 @@ export function ProfileManager() {
           />
         ) : (
           <div className="pmContent">
-            <header className="pmHeading">
-              <h1 title={p.name}>{p.name}</h1>
-              <Button name="edit" title={tr('Rename Workspace Profile')} click={() => run('rename')} />
-              <Button name="copy" title={tr('Duplicate Profile')} click={() => run('copy')} />
-              <Button
-                name="trash"
-                title={tr('Delete Profile')}
-                disabled={data.profiles.length <= 1}
-                click={() => run('delete')}
+            <div className="pmTop">
+              <header className="pmHeading">
+                <h1 title={p.name}>{p.name}</h1>
+                {active ? (
+                  <span className="pmActive">
+                    {icon('check')}
+                    {tr('Active')}
+                  </span>
+                ) : (
+                  <button className="primary" disabled={busy} onClick={() => run('select')}>
+                    {tr('Switch to Profile')}
+                  </button>
+                )}
+                <MoreMenu title={tr('Profile Actions')}>
+                  <MenuItem label={tr('Rename Workspace Profile')} run={() => run('rename')} />
+                  <MenuItem label={tr('Duplicate Profile')} run={() => run('copy')} />
+                  <hr />
+                  <MenuItem
+                    label={tr('Delete Profile')}
+                    disabled={data.profiles.length <= 1}
+                    run={() => run('delete')}
+                  />
+                </MoreMenu>
+              </header>
+              <ProfileTabs
+                view={view}
+                onChange={(next) => {
+                  setView(next)
+                  body.current?.scrollTo({ top: 0 })
+                }}
               />
-              {active ? (
-                <span className="pmActive">
-                  {icon('check')}
-                  {tr('Active')}
-                </span>
-              ) : (
-                <button className="primary" disabled={busy} onClick={() => run('select')}>
-                  {tr('Switch to Profile')}
-                </button>
-              )}
-            </header>
-            {locations('environments')}
-            {locations('roots')}
-            {locations('repositories')}
-            {locations('tunnels')}
-            {locations('snippets')}
-            {locations('searches')}
-            <Preferences profile={p} run={run} />
+            </div>
+            {views.map((key) => (
+              <div
+                key={key}
+                hidden={key !== view}
+                role="tabpanel"
+                id={'pm-pane-' + key}
+                aria-labelledby={'pm-' + key}
+              >
+                {key === 'resources' ? (
+                  <>
+                    {locations('environments')}
+                    {locations('roots')}
+                    {locations('repositories')}
+                  </>
+                ) : key === 'shortcuts' ? (
+                  <>
+                    {locations('tunnels')}
+                    {locations('snippets')}
+                    {locations('searches')}
+                  </>
+                ) : (
+                  <Preferences profile={p} run={run} />
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

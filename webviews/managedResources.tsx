@@ -4,6 +4,7 @@ import type { Reference } from '../src/files/profiles'
 import type { Inventory, ManagedProfile, ProfileState } from '../src/files/profileManager'
 import type { HostInfo } from '../src/types'
 import { icon, Button } from './common'
+import { MenuItem, MoreMenu } from './menu'
 import { environmentIcon, groups } from './resourceControls'
 
 type Run = (type: string, args?: object) => void
@@ -14,87 +15,179 @@ const names = {
   snippets: 'Command Snippets',
   searches: 'Saved Searches',
 }
+const emptyHints = {
+  environments: 'Add an environment or link one by adding a folder or repository.',
+  tunnels: 'Add a saved port forward for this profile.',
+  snippets: 'Add commands you use often in this profile.',
+  searches: 'Add a saved search to reuse its filters and folders.',
+}
 const icons = { tunnels: 'radio-tower', snippets: 'terminal', searches: 'search' }
+
+export function ResourceSection({
+  section,
+  title,
+  count,
+  collapsed,
+  toggle,
+  action,
+  add,
+  children,
+}: {
+  section: string
+  title: string
+  count: number
+  collapsed: boolean
+  toggle: () => void
+  action: string
+  add: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <section aria-label={title}>
+      <header>
+        <h2 className="pmSectionTitle">
+          <button aria-expanded={!collapsed} aria-controls={section} onClick={toggle}>
+            {icon('chevron-right')}
+            <span>{title}</span>
+            <span className="pmCount">{count}</span>
+          </button>
+        </h2>
+        <Button name="add" label={tr('Add')} title={action} click={add} />
+      </header>
+      <div className="pmPanel" id={section} inert={collapsed}>
+        <div>{children}</div>
+      </div>
+    </section>
+  )
+}
 
 function EnvironmentRow({
   h,
   p,
   run,
   details,
-}: Omit<Props, 'inventory'> & { h: HostInfo; details?: () => void }) {
+  summary,
+}: Omit<Props, 'inventory'> & { h: HostInfo; details?: () => void; summary?: boolean }) {
   const host = h.host
   const explicit = p.environments?.includes(host)
-  const linked = p.linked?.includes(host)
+  const linked = p.linked?.includes(host) && !explicit
   const invoke = (action: string) => run('reference', { section: 'environments', key: host, action })
-  const active = h.local || h.status === 'Connected'
-  const label = h.name ?? host
-  const description = [
-    h.workspace
-      ? 'VS Code'
-      : h.local
-        ? tr('Local')
-        : h.kind === 'wsl'
-          ? 'WSL'
-          : h.kind === 'docker'
-            ? 'Docker'
-            : 'SSH',
-    h.missing ? tr('Unavailable') : h.local ? tr('Available') : tr(h.status),
-    h.monitoring ? (h.paused ? tr('Paused') : tr('Monitoring')) : '',
-    !details && linked && !explicit ? tr('Linked automatically') : '',
+  const active = !h.missing && (h.local || h.status === 'Connected')
+  const label = h.name ?? (host || tr('Local'))
+  const kind = h.workspace
+    ? 'VS Code'
+    : h.local
+      ? tr('Local')
+      : h.kind === 'wsl'
+        ? 'WSL'
+        : h.kind === 'docker'
+          ? 'Docker'
+          : 'SSH'
+  const status = h.missing ? tr('Unavailable') : h.local ? tr('Available') : tr(h.status)
+  const linking = linked ? tr('Keep in profile independently') : tr('Add to {0}', p.name)
+  const favorite = h.favorite ? tr('Remove from Favorites') : tr('Add to Favorites')
+  const extras = [
+    ...(h.missing
+      ? []
+      : [{ name: h.favorite ? 'star-full' : 'star-empty', title: favorite, action: 'favorite' }]),
+    ...(explicit
+      ? [{ name: 'close', title: tr('Remove {0} from profile', label), action: 'remove' }]
+      : h.missing
+        ? []
+        : [{ name: linked ? 'pin' : 'add', title: linking, action: 'add' }]),
   ]
-    .filter(Boolean)
-    .join(' · ')
-  return (
-    <li className="pmEnvironment">
-      <button
-        className="pmEnvName"
-        title={host || label}
-        disabled={h.missing}
-        onClick={() => (details ? details() : invoke('files'))}
-      >
-        {icon(environmentIcon(h))}
-        <span className="pmLocation">
-          <span>{label}</span>
-          <small>{description}</small>
+  const actions = h.missing
+    ? []
+    : active
+      ? [
+          { name: 'folder-opened', title: tr('Browse Files'), action: 'files' },
+          { name: 'pulse', title: tr('Monitor'), action: 'monitor' },
+          { name: 'terminal', title: tr('Open Terminal'), action: 'terminal' },
+        ]
+      : [{ name: 'plug', title: tr('Connect'), action: 'connect' }]
+  const connecting = h.status === 'Connecting'
+  const tools = [...actions, ...extras]
+  const state = (
+    <span className="pmStatus">
+      <span className={'pmState' + (active ? ' online' : connecting ? ' connecting' : '')}>{status}</span>
+      {h.monitoring && (
+        <span className="pmSignal" title={h.paused ? tr('Paused') : tr('Monitoring')}>
+          {icon(h.paused ? 'debug-pause' : 'pulse')}
+          <span>{h.paused ? tr('Paused') : tr('Monitoring')}</span>
         </span>
-      </button>
-      <div className="row pmTools">
-        {!h.missing && (
-          <>
-            {active ? (
-              <>
-                <Button name="folder-opened" title={tr('Browse Files')} click={() => invoke('files')} />
-                <Button name="pulse" title={tr('Monitor')} click={() => invoke('monitor')} />
-                <Button name="terminal" title={tr('Open Terminal')} click={() => invoke('terminal')} />
-              </>
-            ) : (
+      )}
+    </span>
+  )
+  const meta = (
+    <>
+      {(summary || (!h.local && (!details || h.favorite || h.outside))) && (
+        <span className="pmKind">{kind}</span>
+      )}
+      {linked && (
+        <span className="pmMarker" title={tr('Linked automatically')} aria-label={tr('Linked automatically')}>
+          {icon('link')}
+        </span>
+      )}
+      {h.favorite && (
+        <span className="pmMarker" title={tr('Favorites')} aria-label={tr('Favorites')}>
+          {icon('star-full')}
+        </span>
+      )}
+    </>
+  )
+  return (
+    <li className={'pmEnvironment' + (summary ? ' pmSummary' : '')}>
+      {summary ? (
+        <div className="pmSummaryInfo">
+          {icon(environmentIcon(h))}
+          {meta}
+          {state}
+        </div>
+      ) : (
+        <button
+          className="pmEnvName"
+          title={host || label}
+          disabled={h.missing}
+          onClick={() => (details ? details() : invoke('files'))}
+        >
+          {icon(environmentIcon(h))}
+          <span className="pmIdentity">
+            <span className="pmName">{label}</span>
+            {meta}
+          </span>
+          {state}
+        </button>
+      )}
+      {tools.length > 0 && (
+        <div className="pmTools">
+          <div className="pmInline">
+            {(summary ? tools : actions).map(({ name, title, action }) => (
               <Button
-                name="plug"
-                title={tr('Connect')}
-                disabled={h.status === 'Connecting'}
-                click={() => invoke('connect')}
+                key={action}
+                name={name}
+                title={title}
+                disabled={connecting && action === 'connect'}
+                click={() => invoke(action)}
               />
-            )}
-            <Button
-              name={h.favorite ? 'star-full' : 'star-empty'}
-              title={h.favorite ? tr('Remove from Favorites') : tr('Add to Favorites')}
-              click={() => invoke('favorite')}
-            />
-          </>
-        )}
-        {explicit ? (
-          <Button name="close" title={tr('Remove {0} from profile', label)} click={() => invoke('remove')} />
-        ) : (
-          !h.missing && (
-            <Button
-              name={linked ? 'pin' : 'add'}
-              title={linked ? tr('Keep in profile independently') : tr('Add to {0}', p.name)}
-              click={() => invoke('add')}
-            />
-          )
-        )}
-        {details && <Button name="chevron-right" title={tr('View environment')} click={details} />}
-      </div>
+            ))}
+          </div>
+          <div className="pmMore">
+            <MoreMenu title={tr('Actions for {0}', label)}>
+              {tools.map(({ title, action }, i) => (
+                <React.Fragment key={action}>
+                  {!!i && i === actions.length && <hr />}
+                  <MenuItem
+                    label={title}
+                    disabled={connecting && action === 'connect'}
+                    run={() => invoke(action)}
+                  />
+                </React.Fragment>
+              ))}
+            </MoreMenu>
+          </div>
+        </div>
+      )}
+      {details && <Button name="chevron-right" title={tr('View environment')} click={details} />}
     </li>
   )
 }
@@ -122,46 +215,41 @@ export function References({
       : (p[section] ?? []).map((key) => {
           const item = inventory[section].find((x) => x.key === key)
           return (
-            <li key={key}>
+            <li key={key} className="pmAsset">
               {icon(icons[section])}
-              <span className="pmLocation">
+              <button className="pmLocation" disabled={!item} onClick={() => action('open', key)}>
                 <span>{item?.name ?? tr('Unavailable')}</span>
                 <small>{item?.detail}</small>
-              </span>
-              {item && <Button name="go-to-file" title={tr('Open')} click={() => action('open', key)} />}
-              {section === 'searches' && item && (
+              </button>
+              <div className="pmReveal">
+                {section === 'searches' && item && (
+                  <Button
+                    name="trash"
+                    title={tr('Delete from all profiles?')}
+                    click={() => action('delete', key)}
+                  />
+                )}
                 <Button
-                  name="trash"
-                  title={tr('Delete from all profiles?')}
-                  click={() => action('delete', key)}
+                  name="close"
+                  title={tr('Remove {0} from profile', item?.name ?? '')}
+                  click={() => action('remove', key)}
                 />
-              )}
-              <Button
-                name="close"
-                title={tr('Remove {0} from profile', item?.name ?? '')}
-                click={() => action('remove', key)}
-              />
+              </div>
             </li>
           )
         })
   return (
-    <section aria-label={title}>
-      <header className="row">
-        <h2 className="pmSectionTitle">
-          <button aria-expanded={!collapsed} aria-controls={section} onClick={toggle}>
-            {icon('chevron-right')}
-            <span>{title}</span>
-            <span className="pmCount">{rows.length}</span>
-          </button>
-        </h2>
-        <Button name="add" label={tr('Add')} title={tr('Add to {0}', p.name)} click={() => action('pick')} />
-      </header>
-      <div className="pmPanel" id={section} inert={collapsed}>
-        <div>
-          {rows.length ? <ul>{rows}</ul> : <p className="pmBlank">{tr('No items in this profile.')}</p>}
-        </div>
-      </div>
-    </section>
+    <ResourceSection
+      section={section}
+      title={title}
+      count={rows.length}
+      collapsed={collapsed}
+      toggle={toggle}
+      action={tr('Add to {0}', p.name)}
+      add={() => action('pick')}
+    >
+      {rows.length ? <ul>{rows}</ul> : <p className="pmBlank">{tr(emptyHints[section])}</p>}
+    </ResourceSection>
   )
 }
 
@@ -177,30 +265,73 @@ export function InventoryPage({
   const current = inventory.environments.find((x) => x.host === selected)
   const visible = groups(
     inventory.environments.filter((x) =>
-      [x.host, x.name, x.kind, x.owner].join(' ').toLowerCase().includes(filter.toLowerCase().trim()),
+      [x.host, x.name, x.kind ?? (x.local ? 'local' : 'ssh'), x.owner]
+        .join(' ')
+        .toLowerCase()
+        .includes(filter.toLowerCase().trim()),
     ),
   )
   return (
     <div className="pmContent pmInventory">
-      <header className="pmHeading">
-        {current && <Button name="arrow-left" title={tr('All Resources')} click={() => show(undefined)} />}
-        <h1>{current?.name ?? tr('All Resources')}</h1>
-        <div className="pmTarget">
-          <label htmlFor="pmTarget">{tr('Profile')}</label>
-          <select id="pmTarget" value={p.id} onChange={(e) => select(e.target.value)}>
-            {profiles.map((x) => (
-              <option value={x.id} key={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </header>
-      {current ? (
-        <section>
-          <ul>
-            <EnvironmentRow h={current} p={p} run={run} />
+      <div className="pmTop">
+        <header className="pmHeading">
+          <div className="pmTitle">
+            {current && (
+              <Button name="arrow-left" title={tr('All Resources')} click={() => show(undefined)} />
+            )}
+            <h1 title={current?.name ?? current?.host}>
+              {current?.name ?? current?.host ?? tr('All Resources')}
+            </h1>
+          </div>
+          <div className="pmTarget">
+            <label htmlFor="pmTarget">{tr('Profile')}</label>
+            <select id="pmTarget" value={p.id} onChange={(e) => select(e.target.value)}>
+              {profiles.map((x) => (
+                <option value={x.id} key={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </header>
+        {current ? (
+          <ul className="pmDetail">
+            <EnvironmentRow h={current} p={p} run={run} summary />
           </ul>
+        ) : (
+          <div className="pmFind">
+            <div className="pmFilter">
+              {icon('search')}
+              <input
+                placeholder={tr('Filter environments…')}
+                aria-label={tr('Find environment')}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setFilter('')
+                }}
+              />
+              {!!filter && <Button name="close" title={tr('Clear')} click={() => setFilter('')} />}
+            </div>
+            {inventory.canWSL && (
+              <Button
+                name="terminal-linux"
+                title={tr('Select a WSL distribution')}
+                label="WSL"
+                click={() => run('discover', { kind: 'wsl' })}
+              />
+            )}
+            <Button
+              name="server-environment"
+              title={tr('Select a running container')}
+              label="Docker"
+              click={() => run('discover', { kind: 'docker' })}
+            />
+          </div>
+        )}
+      </div>
+      {current ? (
+        <>
           {(['roots', 'repositories', 'tunnels'] as const).map((section) => {
             const rows = inventory[section].filter((x) => x.host === current.host)
             const title =
@@ -235,7 +366,7 @@ export function InventoryPage({
                       const invoke = (action: string) =>
                         run(section === 'tunnels' ? 'reference' : 'location', { section, key: x.key, action })
                       return (
-                        <li key={x.key}>
+                        <li key={x.key} className="pmAsset">
                           {icon(
                             section === 'roots'
                               ? 'folder'
@@ -261,37 +392,18 @@ export function InventoryPage({
                     })}
                   </ul>
                 ) : (
-                  <p className="pmBlank">{tr('No known items. Browse this environment to find more.')}</p>
+                  <p className="pmBlank">
+                    {section === 'tunnels'
+                      ? tr('No saved port forwards for this environment.')
+                      : tr('No known items. Browse this environment to find more.')}
+                  </p>
                 )}
               </section>
             )
           })}
-        </section>
+        </>
       ) : (
         <>
-          <div className="pmFind row">
-            <input
-              className="grow"
-              placeholder={tr('Filter environments…')}
-              aria-label={tr('Find environment')}
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-            {inventory.canWSL && (
-              <Button
-                name="terminal-linux"
-                title={tr('Select a WSL distribution')}
-                label="WSL"
-                click={() => run('discover', { kind: 'wsl' })}
-              />
-            )}
-            <Button
-              name="server-environment"
-              title={tr('Select a running container')}
-              label="Docker"
-              click={() => run('discover', { kind: 'docker' })}
-            />
-          </div>
           {visible.map((group) => (
             <section key={group.kind}>
               <header>

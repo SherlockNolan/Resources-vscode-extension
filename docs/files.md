@@ -41,12 +41,16 @@ A profile can group folders from several machines without changing your VS Code 
 
 From **Switch Workspace Profile…**, choose **Manage Workspace Profiles…**. You can also run **Resources: Resources Manager · Workspace Profiles…** from the Command Palette. Selecting a name in the editor lets you review or edit that profile without activating it. Choose **Switch to Profile** to use it.
 
+The profile editor has three tabs. **Resources** shows environments, folders and saved Git repositories. **Shortcuts** collects port forwards, command snippets and saved searches. **Preferences** controls folder order, server grouping and Git discovery. Use the arrow keys to move between tabs.
+
+In a narrow editor, use the top dropdown to preview profiles or browse **All Resources**. On wide screens, hover or focus an environment to show quick actions. The **…** menu on the row always lists the available actions.
+
 Use **All Resources** to check the environments this computer knows about. The list includes local, SSH, remembered WSL and container targets, and the current VS Code remote window. Select a name to see known folders, repositories and port forwards. **Scan Folder…** looks for repositories under a directory you choose on an available environment.
 
-- Each folder and saved repository links its environment automatically. Use the pin action on an automatic link to keep that environment even if you later remove its last folder or repository.
+- Each folder and saved repository links its environment automatically. Choose **… → Keep in profile independently** on an automatic link to keep that environment even if you later remove its last folder or repository.
 - Adding a saved port forward links its host. Selecting a rule opens the tunnels panel. A saved search reopens its filters for review. A command snippet offers **Run** in the current profile. Opening the profile leaves all three idle.
 - Click **Folders** or **Saved Git Repositories** to collapse or expand each list. Each profile remembers its layout. Counts and **Add** stay visible.
-- Use **New Profile** to start empty or the copy icon to duplicate the folders, saved repositories and preferences. Edits are saved automatically. The last remaining profile cannot be deleted.
+- Use **+** next to **Workspace Profiles** to start empty or choose **… → Duplicate Profile** beside the profile title to copy its folders, saved repositories and preferences. Edits are saved automatically. The last remaining profile cannot be deleted.
 - Use **Add** in **Folders** for local and SSH folders. In **Saved Git Repositories**, select recent repositories or browse to folders containing a `.git` directory or file. A saved offline path does not connect its server.
 - Drag a row or focus it and press `Alt+Up/Down` to reorder. Moving a folder switches project sorting to manual. With grouping on, reorder folders within each server.
 - Removing an entry only changes the profile. Auto discovery can still find repositories inside the profile’s folders. Turn off **Auto Discover Repositories** to skip that scan for this profile. The Git settings still apply when discovery is enabled.

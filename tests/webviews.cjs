@@ -249,6 +249,14 @@ async function test() {
         await folders.click()
         assert.equal(await folders.getAttribute('aria-expanded'), 'true')
         await page.locator('#roots li').first().waitFor()
+        const resources = page.locator('#pm-resources')
+        const shortcuts = page.locator('#pm-shortcuts')
+        const preferences = page.locator('#pm-preferences')
+        await resources.press('End')
+        await page.locator('.pmPreferences').waitFor()
+        assert.equal(await preferences.getAttribute('aria-selected'), 'true')
+        assert.ok(await folders.isHidden())
+        await snap('profiles-preferences')
         const discover = page.getByRole('checkbox').last()
         const mark = page.locator('.pm .checkboxMark').last()
         assert.ok(await discover.isChecked())
@@ -288,7 +296,8 @@ async function test() {
         await page.locator('.pm label.row').last().click()
         assert.deepEqual(await latest(), { type: 'preference', id: 'train', field: 'discover', value: true })
         await reset()
-        const rows = page.locator('section').first().locator('li')
+        await preferences.press('Home')
+        const rows = page.locator('#roots li')
         await rows.first().press('Alt+ArrowDown')
         assert.deepEqual(await latest(), {
           type: 'move',
@@ -309,7 +318,8 @@ async function test() {
           key: roots[0].key,
         })
         await reset()
-        await page.locator('select').first().selectOption('frequent')
+        await preferences.click()
+        await page.locator('.pmSettings select').first().selectOption('frequent')
         assert.deepEqual(await latest(), {
           type: 'preference',
           id: 'train',
@@ -317,7 +327,10 @@ async function test() {
           value: 'frequent',
         })
         await reset()
-        await page.locator('.pmHeading .codicon-copy').click()
+        await resources.click()
+        const profileMenu = page.locator('.pmHeading [aria-haspopup=menu]')
+        await profileMenu.press('ArrowDown')
+        await page.getByRole('menuitem', { name: label('Duplicate Profile', '复制组合') }).click()
         assert.deepEqual(await latest(), { type: 'copy', id: 'train' })
         await reset()
         await page.locator('.pmHeading .primary').click()
@@ -338,11 +351,11 @@ async function test() {
         }
         await snap('profiles-narrow')
         await reset({ profiles: [base] })
-        await page
-          .locator('.pmHeading .codicon-trash')
-          .locator('..')
-          .isDisabled()
-          .then((x) => assert.ok(x))
+        await profileMenu.click()
+        assert.ok(
+          await page.getByRole('menuitem', { name: label('Delete Profile', '删除组合') }).isDisabled(),
+        )
+        await page.keyboard.press('Escape')
         const catalog = {
           profiles: [
             base,
@@ -379,8 +392,93 @@ async function test() {
         await reset(catalog)
         await page.locator('#environments .pmEnvName').first().waitFor()
         assert.equal(await page.locator('#environments li').count(), 4)
+        await page.mouse.move(0, 0)
         await snap('manager-profile')
-        await page.locator('#environments .codicon-pin').first().click()
+        const aligned = () =>
+          page.evaluate(() => {
+            const left = (selector) =>
+              [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect().left)
+            const aligned = (selector) => Math.max(...left(selector)) - Math.min(...left(selector)) <= 1
+            return (
+              aligned('#environments .pmState, #roots .pmHost, #repositories .pmHost') &&
+              aligned('#environments .pmName, #roots .pmLocation, #repositories .pmLocation')
+            )
+          })
+        assert.ok(await aligned(), 'environment names, paths and status columns line up')
+        const checkManagerWidth = async (width) => {
+          await page.setViewportSize({ width, height: 740 })
+          const clipped = await page.evaluate(() =>
+            [
+              ...document.querySelectorAll(
+                'body,.pmBody,.pmContent,.pmTop,.pmHeading,.pmTabs,.pmEnvironment,.pmEnvName,.pmProject,.pmAsset,.pmNavTitle,.pmNavFooter,.pmTarget',
+              ),
+            ]
+              .filter((n) => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
+              .map((n) => [n.className, n.scrollWidth, n.clientWidth]),
+          )
+          assert.deepEqual(
+            clipped,
+            [],
+            'no horizontal overflow at ' + width + 'px: ' + JSON.stringify(clipped),
+          )
+        }
+        const theme = await page.addStyleTag({
+          content: `
+          body{
+          --vscode-foreground:#3b3b3b;--vscode-descriptionForeground:#616161;
+          --vscode-editor-background:#fff;--vscode-sideBar-background:#f8f8f8;
+          --vscode-panel-border:#e5e5e5;--vscode-button-background:#005fb8;
+          --vscode-input-background:#fff;--vscode-input-border:#cecece;
+          --vscode-textLink-foreground:#005fb8;--vscode-charts-green:#388a34;
+          --vscode-list-activeSelectionBackground:#e8ebf6;--vscode-list-hoverBackground:#f2f2f2;
+          --vscode-badge-background:#e8e8e8;--vscode-dropdown-background:#fff;
+          --vscode-dropdown-border:#cecece;--vscode-focusBorder:#005fb8;
+          }
+        `,
+        })
+        await snap('manager-profile-light')
+        await theme.evaluate((el) => el.remove())
+        await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+        await page.locator('#environments .pmEnvName').first().focus()
+        assert.ok(await aligned())
+        assert.equal(
+          await page.locator('#environments').evaluate((el) => getComputedStyle(el).transitionDuration),
+          '0s',
+        )
+        assert.equal(await resources.evaluate((el) => getComputedStyle(el).textDecorationLine), 'underline')
+        await snap('manager-profile-hc')
+        await page.emulateMedia({ forcedColors: 'none', reducedMotion: 'no-preference' })
+        await resources.press('ArrowRight')
+        assert.equal(await shortcuts.getAttribute('aria-selected'), 'true')
+        await page.locator('#searches li').waitFor()
+        assert.ok(await folders.isHidden())
+        await snap('manager-shortcuts')
+        await page.locator('#searches button.pmLocation').click()
+        assert.deepEqual(await latest(), {
+          type: 'reference',
+          id: 'train',
+          section: 'searches',
+          key: 'test',
+          action: 'open',
+        })
+        await reset(catalog)
+        await shortcuts.press('ArrowLeft')
+        assert.equal(await resources.getAttribute('aria-selected'), 'true')
+        const gpu = page.locator('#environments li').nth(1)
+        await gpu.locator('.pmEnvName').focus()
+        await page.waitForFunction(
+          () => getComputedStyle(document.querySelectorAll('#environments .pmInline')[1]).opacity === '1',
+        )
+        await gpu.hover()
+        await page.waitForFunction(
+          () => getComputedStyle(document.querySelectorAll('#environments .pmInline')[1]).opacity === '1',
+        )
+        await snap('manager-profile-hover')
+        assert.ok(await aligned(), 'revealing tools does not shift text')
+        await gpu.locator('.pmMore button').click()
+        await page
+          .getByRole('menuitem', { name: label('Keep in profile independently', '作为独立环境保留在组合中') })
+          .click()
         assert.deepEqual(await latest(), {
           type: 'reference',
           id: 'train',
@@ -390,11 +488,40 @@ async function test() {
         })
         await reset(catalog)
         const beforeBrowse = await latest()
+        const longName = 'gpu-linux-dev-monorepo-very-long-environment-name-'.repeat(3)
+        const long = {
+          ...catalog,
+          profiles: [
+            base,
+            { ...catalog.profiles[1], name: longName, roots: [loc('GPU-01', '/data/' + longName, longName)] },
+          ],
+          inventory: {
+            ...catalog.inventory,
+            environments: catalog.inventory.environments.map((h) => ({ ...h, name: longName })),
+          },
+        }
+        await reset(long)
+        await page.locator('h1').getByText(longName).waitFor()
+        for (const width of [1280, 960, 800, 726, 725, 660, 520, 380, 320]) await checkManagerWidth(width)
+        await page.locator('.pmNavTitle select').selectOption('')
+        await page.locator('.pmInventory').waitFor()
+        await checkManagerWidth(320)
+        await page.locator('.pmNavTitle select').selectOption('train')
+        await page.locator('#environments').waitFor()
+        await page.setViewportSize({ width: 1110, height: 780 })
+        await reset(catalog)
+        await page.locator('h1').getByText('Training').waitFor()
         await page.locator('.pmCatalog button').first().click()
         await page.locator('.pmInventory').waitFor()
         assert.equal(await page.locator('.pmInventory .pmEnvName').count(), 5)
         assert.equal(await page.locator('.pmInventory .codicon-repo').count(), 0)
         await snap('manager-inventory')
+        await page.locator('.pmFind input').fill('ssh')
+        assert.equal(await page.locator('.pmEnvName').count(), 2)
+        await page.locator('.pmFind input').fill('____unknown')
+        await page.locator('.pmInventory .pmBlank').waitFor()
+        await page.locator('.pmFind input').press('Escape')
+        assert.equal(await page.locator('.pmInventory .pmEnvName').count(), 5)
         await page.locator('.pmFind input').fill('gpu-01')
         assert.equal(await page.locator('.pmEnvName').count(), 2)
         await page.locator('.pmEnvName').filter({ hasText: 'GPU-01' }).first().click()
@@ -411,7 +538,7 @@ async function test() {
         })
         await reset(catalog)
         await page.locator('#pmTarget').selectOption('default')
-        await page.locator('.pmInventory .codicon-star-empty').click()
+        await page.locator('.pmInventory .pmSummary .codicon-star-empty').click()
         assert.deepEqual(await latest(), {
           type: 'reference',
           id: 'default',
@@ -420,8 +547,13 @@ async function test() {
           action: 'favorite',
         })
         await reset(catalog)
+        await checkManagerWidth(320)
         await page.setViewportSize({ width: 360, height: 650 })
         await snap('manager-detail-narrow')
+        await page.locator('.pmSummary .pmMore button').press('ArrowDown')
+        await page.getByRole('menuitem', { name: label('Add to Favorites', '添加到收藏') }).click()
+        assert.equal((await latest()).action, 'favorite')
+        await reset(catalog)
         assert.ok(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth))
       } else if (kind === 'quickStart') {
         const button = (name) => page.getByRole('button', { name, exact: true })
