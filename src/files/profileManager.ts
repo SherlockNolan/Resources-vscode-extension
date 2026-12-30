@@ -230,12 +230,6 @@ export function registerProfileManager(
     if (!p) return
     const id = p.id
     switch (m.type) {
-      case 'settings':
-        await v.commands.executeCommand('workbench.action.openSettings', 'personalResources.profiles')
-        return
-      case 'accounts':
-        await v.commands.executeCommand('personalResources.git.accounts')
-        return
       case 'discover':
         await chooseEnvironment(sessions, m.kind === 'wsl' ? 'wsl' : 'docker', false)
         return

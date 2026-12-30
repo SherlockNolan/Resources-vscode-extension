@@ -407,10 +407,11 @@ async function test() {
         assert.ok(await aligned(), 'environment names, paths and status columns line up')
         const checkManagerWidth = async (width) => {
           await page.setViewportSize({ width, height: 740 })
+          assert.equal(await page.locator('.pm nav :is(.codicon-account, .codicon-settings-gear)').count(), 0)
           const clipped = await page.evaluate(() =>
             [
               ...document.querySelectorAll(
-                'body,.pmBody,.pmContent,.pmTop,.pmHeading,.pmTabs,.pmEnvironment,.pmEnvName,.pmProject,.pmAsset,.pmNavTitle,.pmNavFooter,.pmFind,.pmFilter,.pmSectionTitle',
+                'body,.pmBody,.pmContent,.pmTop,.pmHeading,.pmTabs,.pmEnvironment,.pmEnvName,.pmProject,.pmAsset,.pmNavTitle,.pmFind,.pmFilter,.pmSectionTitle',
               ),
             ]
               .filter((n) => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -465,7 +466,7 @@ async function test() {
         const profilesToggle = page.locator('[aria-controls="pmProfiles"]')
         await profilesToggle.press('Space')
         assert.ok(await page.locator('.pmList').isHidden())
-        assert.ok(await page.locator('.pmNavFooter').isVisible())
+        assert.ok(await page.locator('.pmCatalog button').isVisible())
         await profilesToggle.press('Enter')
         assert.ok(await page.locator('.pmList').isVisible())
         const setAppearance = async (layout, uppercase = layout === 'classic') => {

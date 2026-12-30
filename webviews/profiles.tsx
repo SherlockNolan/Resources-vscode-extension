@@ -369,22 +369,6 @@ export function ProfileManager() {
             </button>
           ))}
         </div>
-        {data.inventory && (
-          <div className="pmNavFooter">
-            <Button
-              name="account"
-              label={tr('Accounts and Access')}
-              title={tr('Accounts and Access')}
-              click={() => run('accounts')}
-            />
-            <Button
-              name="settings-gear"
-              label={tr('Settings')}
-              title={tr('Settings')}
-              click={() => run('settings')}
-            />
-          </div>
-        )}
       </nav>
       <div ref={body} className="pmBody" key={inventory ? 'catalog' : p.id}>
         {inventory && data.inventory ? (

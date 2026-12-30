@@ -56,7 +56,7 @@
   font-size: 1.08em;
   font-weight: 600;
 }
-.pm :is(h1, h3, .pmName, .pmLocation > *, .pmHost span, .pmNavFooter button span) {
+.pm :is(h1, h3, .pmName, .pmLocation > *, .pmHost span) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -156,12 +156,7 @@
   flex: 1;
   min-height: 0;
 }
-.pmNavFooter {
-  margin-top: auto;
-  border-top: 1px solid var(--pm-line);
-  padding-top: var(--pm-nav-space);
-}
-.pm :is(.pmList, .pmCatalog, .pmNavFooter) button {
+.pm :is(.pmList, .pmCatalog) button {
   width: 100%;
   min-height: var(--pm-nav-height);
   justify-content: flex-start;
@@ -763,7 +758,7 @@
     border: 0;
     border-bottom: 1px solid var(--pm-line);
   }
-  .pm :is(.pmList, .pmCatalog, .pmNavTitle h2, .pmNavFooter button span) {
+  .pm :is(.pmList, .pmCatalog, .pmNavTitle h2) {
     display: none;
   }
   .pm .pmNavTitle {
@@ -777,19 +772,6 @@
     flex: 1;
     display: block;
     min-width: 0;
-  }
-  .pm .pmNavFooter {
-    border: 0;
-    display: flex;
-    margin: 0;
-    gap: 5px;
-    padding: 0;
-  }
-  .pm .pmNavFooter button {
-    width: 26px;
-    justify-content: center;
-    min-height: 26px;
-    padding: 2px;
   }
   .pmContent {
     padding-inline: 14px;
