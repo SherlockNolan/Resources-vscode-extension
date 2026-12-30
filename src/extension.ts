@@ -774,7 +774,7 @@ export async function activate(ctx: v.ExtensionContext) {
         })(),
       ),
     )
-    render(target.webview, ctx.extensionUri, 'monitor')
+    render(target.webview, ctx.extensionUri, 'onDidChangeVisibility' in target ? 'monitorSidebar' : 'monitor')
   }
   function showMonitor(host?: string, explicit = false) {
     const target = panel('metrics', host === undefined ? 'Monitor' : 'Monitor · ' + (host || tr('Local')))

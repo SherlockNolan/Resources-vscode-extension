@@ -995,6 +995,21 @@ async function test() {
         assert.equal(await tunnels.innerText(), '2')
         assert.equal(await page.evaluate(() => window.calls.find((m) => m.type === 'forward').host), 'demo-1')
         await page.getByText(label('Storage', '存储空间'), { exact: true }).waitFor()
+        const tabs = page.locator('.monitor .sections')
+        const tabBackground = () => tabs.evaluate((tab) => getComputedStyle(tab).backgroundColor)
+        assert.equal(await tabBackground(), 'rgb(31, 31, 31)')
+        await page.evaluate(() => {
+          document.body.dataset.view = 'monitorSidebar'
+          document.body.style.setProperty('--vscode-sideBar-background', '#f5f5f5')
+          document.body.style.setProperty('--vscode-editor-background', '#ffffff')
+        })
+        assert.equal(await tabBackground(), 'rgb(245, 245, 245)')
+        await page.evaluate(() => {
+          document.body.style.removeProperty('--vscode-sideBar-background')
+          document.body.style.removeProperty('--vscode-editor-background')
+        })
+        assert.equal(await tabBackground(), 'rgb(24, 24, 24)')
+        await page.evaluate(() => (document.body.dataset.view = 'monitor'))
         const refresh = page.getByRole('combobox', { name: label('Refresh Interval', '刷新间隔') })
         assert.equal(await refresh.inputValue(), '7')
         await refresh.selectOption('30')
