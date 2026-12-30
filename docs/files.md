@@ -63,11 +63,11 @@ For the example above, add `~/training` from `lab-gpu` and `~/results` from `lab
 
 ## Navigate with the folder tree
 
-Use **Toggle File Navigation**, the first button on the Files toolbar, to show or hide the left pane. Drag its right edge to resize it.
+Use **Toggle File Navigation**, the first button on the Files toolbar, to show or hide the left pane. Drag its right edge to change its width or drag the divider between **Quick Access** and **Folders** to change their heights. Drag the intersection to adjust both at once. Double-click a divider to reset it. Each Files tab remembers the layout.
 
 ![Quick Access lists training on lab-gpu, results on lab-cpu, and a local reports folder. Folders follows the training directory.](images/file-browser.png)
 
-- **Quick Access** lists home folders, local drives, the current profile's projects, favorites, and recent folders.
+- **Quick Access** lists home folders and local drives. Expand **Workspace**, **Favorites**, or **Recent** to see the folders in that group. Collapse Quick Access to hide all three groups without changing the **Folders** tree.
 - **Folders** shows the local machine and connected SSH hosts. Click an arrow to expand a folder or click its name to open it in the current tab. **Locate Current Folder** brings the current directory back into view.
 
 By default, the tree follows the current folder. When you edit a file beside a Files tab, the tree locates the file's parent and the listing on the right stays where you left it. Once all Files tabs are hidden or closed, the Resources sidebar follows the active editor, preferring the deepest matching project root.
@@ -87,6 +87,8 @@ Use `↑` and `↓` to choose a suggestion. Press `Tab` to complete it and conti
 Use the location selector to switch hosts or open a local drive, including when the navigation pane is hidden. Selecting a disconnected alias requests a connection to that server. Press `F5` to refresh the current folder and detect drives that have been added or removed. On Windows, a network share such as `\\nas\share\` appears as a single breadcrumb root.
 
 ## Large directories
+
+Drag across rows in Details view or tiles in Icon view to select multiple items. Hold `Ctrl` to toggle items or `Shift` to add them. Drag near the top or bottom of the list to scroll. Press `Esc` before releasing the mouse to restore the previous selection.
 
 By default, Files reads **10,000 entries per batch**. The tree and browser share the listing for a directory. Choose **Load more** to continue, **Cancel loading** to stop the current read, or **Retry loading** after an error.
 

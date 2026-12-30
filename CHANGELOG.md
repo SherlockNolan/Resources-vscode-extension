@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 全页 Files 对齐路径栏，明确快速访问下的工作区、收藏和最近访问层级。分隔线及交点可拖动，项目计数只显示在文件列表下方，详细信息和图标视图均支持鼠标框选。
 - 新增 `personalResources.remote.helperMode`。默认 Auto 在 SSH、WSL 和容器直连时优先使用会话内的临时 Helper，在 VS Code 远程窗口复用 Remote Helper。可选择始终要求或禁用 Helper。
 
 ## 0.25.1

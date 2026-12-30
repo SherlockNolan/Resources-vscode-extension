@@ -6,26 +6,16 @@ import { Button, icon, send } from './common'
 const fullName = (loc: Location) => (loc.host ? loc.host + ' · ' : '') + loc.path
 const command = (action: string, folder: Location) => send('folderTree', { action, folder })
 
-function Section({
-  label,
-  open = true,
-  children,
-}: {
-  label: string
-  open?: boolean
-  children: React.ReactNode
-}) {
-  const [expanded, setExpanded] = useState(open)
-  return (
-    <>
-      <button className="navGroup" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {icon(expanded ? 'chevron-down' : 'chevron-right')}
-        <span>{label}</span>
-      </button>
-      {expanded && children}
-    </>
-  )
+type Section = 'quick' | 'workspace' | 'favorites' | 'recent' | 'folders'
+export type NavLayout = {
+  width: number
+  collapsed: Section[]
+  quickHeight?: number
 }
+export const defaultNavWidth = 226
+
+type Drag = { x: number; y: number; width?: number; height?: number }
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max))
 
 export function FileNavigation({
   folder,
@@ -35,8 +25,8 @@ export function FileNavigation({
   rows,
   reveal,
   go,
-  width,
-  resize,
+  layout,
+  save,
 }: {
   folder: Location
   roots: Location[]
@@ -45,11 +35,22 @@ export function FileNavigation({
   rows: FolderRow[]
   reveal: number
   go: (dest: Location) => void
-  width: number
-  resize: (width: number) => void
+  layout: NavLayout
+  save: (layout: NavLayout) => void
 }) {
   const tree = useRef<HTMLDivElement>(null)
-  const [expanded, setExpanded] = useState(true)
+  const nav = useRef<HTMLElement>(null)
+  const drag = useRef<Drag>(undefined)
+  const [draft, setDraft] = useState<NavLayout>()
+  const { width, quickHeight, collapsed } = draft ?? layout
+  const quickOpen = !collapsed.includes('quick')
+  const quickPane = useRef<HTMLDivElement>(null)
+  const expanded = !collapsed.includes('folders')
+  const toggle = (id: Section) =>
+    save({
+      ...layout,
+      collapsed: collapsed.includes(id) ? collapsed.filter((item) => item !== id) : [...collapsed, id],
+    })
   const current = rows.findIndex((r) => r.selected)
   useLayoutEffect(() => {
     const pane = tree.current
@@ -101,16 +102,104 @@ export function FileNavigation({
     if (key === 'ArrowLeft' && row.depth > 0) while (next > 0 && rows[next].depth >= row.depth) next--
     ;(tree.current?.children[next] as HTMLElement | undefined)?.focus()
   }
+
+  function heading(id: Section, title: string) {
+    const open = !collapsed.includes(id)
+    return (
+      <button className="navGroup" aria-expanded={open} onClick={() => toggle(id)}>
+        {icon(open ? 'chevron-down' : 'chevron-right')}
+        <span>{title}</span>
+      </button>
+    )
+  }
+  function group(id: Section, title: string, items: Location[], glyph: string) {
+    if (!items.length) return null
+    return (
+      <div className="quickGroup">
+        {heading(id, title)}
+        {!collapsed.includes(id) && (
+          <div className="quickChildren">{items.map((item) => shortcut(item, glyph))}</div>
+        )}
+      </div>
+    )
+  }
+
+  function resized(d: Omit<Drag, 'x' | 'y'>, dx: number, dy: number): NavLayout {
+    const next = { ...layout }
+    if (d.width !== undefined && dx) {
+      const limit = Math.min(600, Math.floor(nav.current!.parentElement!.clientWidth * 0.48))
+      next.width = clamp(d.width + dx, Math.min(155, limit), limit)
+    }
+    if (d.height !== undefined && dy) {
+      const min = parseFloat(getComputedStyle(quickPane.current!).minHeight)
+      next.quickHeight = clamp(d.height + dy, min, nav.current!.clientHeight - min)
+    }
+    return next
+  }
+  function cancel() {
+    drag.current = undefined
+    setDraft(undefined)
+  }
+  function handle(between: boolean) {
+    const measure = (corner = false) => ({
+      width: !between || corner ? nav.current!.offsetWidth : undefined,
+      height: between ? quickPane.current!.offsetHeight : undefined,
+    })
+    const reset = () =>
+      save(between ? { ...layout, quickHeight: undefined } : { ...layout, width: defaultNavWidth })
+    return (
+      <div
+        className={between ? 'navDivider' : 'navResize'}
+        role="separator"
+        aria-orientation={between ? 'horizontal' : 'vertical'}
+        aria-label={
+          between ? tr('Resize {0} and {1}', tr('Quick Access'), tr('Folders')) : tr('Resize file navigation')
+        }
+        tabIndex={0}
+        onDoubleClick={reset}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') return cancel()
+          if (e.key === 'Enter') return reset()
+          const step = e.shiftKey ? 32 : 8
+          const [less, more] = between ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']
+          const diff = e.key === less ? -step : e.key === more ? step : 0
+          if (!diff) return
+          e.preventDefault()
+          save(resized(measure(), diff, diff))
+        }}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          // The end of a horizontal divider also moves the outer edge.
+          const corner = e.clientX >= nav.current!.getBoundingClientRect().right - 9
+          drag.current = { x: e.clientX, y: e.clientY, ...measure(corner) }
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current
+          if (d && e.isPrimary && e.currentTarget.hasPointerCapture(e.pointerId))
+            setDraft(resized(d, e.clientX - d.x, e.clientY - d.y))
+        }}
+        onPointerUp={(e) => {
+          const d = drag.current
+          if (!d || !e.isPrimary) return
+          save(resized(d, e.clientX - d.x, e.clientY - d.y))
+          cancel()
+        }}
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
+      />
+    )
+  }
+
   return (
-    <aside className="fileNav" style={{ width }} aria-label={tr('File navigation')}>
-      <div className="quickAccess">
-        <div className="navHead">
-          <button className="navGroup" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {icon(expanded ? 'chevron-down' : 'chevron-right')}
-            <span>{tr('Quick Access')}</span>
-          </button>
-        </div>
-        {expanded && (
+    <aside ref={nav} className="fileNav" style={{ width }} aria-label={tr('File navigation')}>
+      <div
+        ref={quickPane}
+        className={'quickAccess' + (quickOpen ? ' expanded' : '') + (expanded ? '' : ' fill')}
+        style={quickOpen && expanded && quickHeight ? { height: quickHeight, maxHeight: 'none' } : undefined}
+      >
+        <div className="navHead">{heading('quick', tr('Quick Access'))}</div>
+        {quickOpen && (
           <div className="quickItems">
             {remoteHome && shortcut(remoteHome, 'home')}
             {roots[0] && shortcut(roots[0], 'home')}
@@ -124,85 +213,74 @@ export function FileNavigation({
                 ))}
               </div>
             )}
-            {!!quick.projects.length && (
-              <Section label={tr('Workspace') + ' · ' + quick.profile}>
-                {quick.projects.map((item) => shortcut(item, 'folder-library'))}
-              </Section>
-            )}
-            {!!quick.favorites.length && (
-              <Section label={tr('Favorites')}>
-                {quick.favorites.map((item) => shortcut(item, 'star-empty'))}
-              </Section>
-            )}
-            {!!quick.recent.length && (
-              <Section label={tr('Recent')} open={false}>
-                {quick.recent.map((item) => shortcut(item, 'history'))}
-              </Section>
-            )}
+
+            {group('workspace', tr('Workspace') + ' · ' + quick.profile, quick.projects, 'folder-library')}
+            {group('favorites', tr('Favorites'), quick.favorites, 'star-empty')}
+            {group('recent', tr('Recent'), quick.recent, 'history')}
           </div>
         )}
       </div>
-      <div className="navHead">
-        <span>{tr('Folders')}</span>
-        <Button name="target" title={tr('Locate Current Folder')} click={() => command('locate', folder)} />
+      <div className="navHead folderHeading">
+        {quickOpen && expanded && handle(true)}
+        {heading('folders', tr('Folders'))}
+        <Button
+          name="target"
+          title={tr('Locate Current Folder')}
+          click={() => {
+            if (!expanded) toggle('folders')
+            command('locate', folder)
+          }}
+        />
         <Button name="collapse-all" title={tr('Collapse All')} click={() => command('collapse', folder)} />
       </div>
-      <div ref={tree} role="tree" aria-label={tr('Folders')} className="folderTree">
-        {rows.map((row, i) => {
-          const { loc, depth, action, selected } = row
-          return (
-            <div
-              key={keyOf(loc) + (action ? 'more' : '')}
-              className="navNode"
-              role="treeitem"
-              aria-level={depth + 1}
-              aria-expanded={row.expanded}
-              aria-selected={selected}
-              aria-disabled={action === 'loading'}
-              tabIndex={i === Math.max(current, 0) ? 0 : -1}
-              style={{ paddingLeft: 5 + depth * 12 }}
-              title={row.detail || fullName(loc)}
-              onKeyDown={(e) => move(e, row, i)}
-              onClick={() => (action ? command('more', loc) : go(loc))}
-            >
-              {!action && (
-                <button
-                  tabIndex={-1}
-                  title={tr('Expand or collapse')}
-                  className="twist"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    command('toggle', loc)
-                  }}
-                >
-                  {icon(row.expanded ? 'chevron-down' : 'chevron-right')}
-                </button>
-              )}
-              {action
-                ? icon(
-                    action === 'loading'
-                      ? 'loading codicon-modifier-spin'
-                      : action === 'retry'
-                        ? 'refresh'
-                        : 'ellipsis',
-                  )
-                : depth === 0 && icon(loc.host ? 'remote' : 'device-desktop')}
-              <span>{row.label}</span>
-            </div>
-          )
-        })}
-      </div>
-      <div
-        className="navResize"
-        onPointerDown={(event) => {
-          const start = event.clientX
-          const move = (e: PointerEvent) => resize(Math.min(600, Math.max(155, width + e.clientX - start)))
-          window.addEventListener('pointermove', move)
-          window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), {
-            once: true,
-          })
-        }}
-      />
+      {expanded && (
+        <div ref={tree} role="tree" aria-label={tr('Folders')} className="folderTree">
+          {rows.map((row, i) => {
+            const { loc, depth, action, selected } = row
+            return (
+              <div
+                key={keyOf(loc) + (action ? 'more' : '')}
+                className="navNode"
+                role="treeitem"
+                aria-level={depth + 1}
+                aria-expanded={row.expanded}
+                aria-selected={selected}
+                aria-disabled={action === 'loading'}
+                tabIndex={i === Math.max(current, 0) ? 0 : -1}
+                style={{ paddingLeft: 5 + depth * 12 }}
+                title={row.detail || fullName(loc)}
+                onKeyDown={(e) => move(e, row, i)}
+                onClick={() => (action ? command('more', loc) : go(loc))}
+              >
+                {!action && (
+                  <button
+                    tabIndex={-1}
+                    title={tr('Expand or collapse')}
+                    className="twist"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      command('toggle', loc)
+                    }}
+                  >
+                    {icon(row.expanded ? 'chevron-down' : 'chevron-right')}
+                  </button>
+                )}
+                {action
+                  ? icon(
+                      action === 'loading'
+                        ? 'loading codicon-modifier-spin'
+                        : action === 'retry'
+                          ? 'refresh'
+                          : 'ellipsis',
+                    )
+                  : depth === 0 && icon(loc.host ? 'remote' : 'device-desktop')}
+                <span>{row.label}</span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {handle(false)}
     </aside>
   )
 }

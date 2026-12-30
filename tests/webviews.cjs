@@ -1,4 +1,5 @@
 const { chromium } = require('playwright-core')
+const { checkFileNavigation, checkMarquee, checkMarqueeScroll } = require('./file-browser-ui.cjs')
 const { hostScrollbars, checkScrollbars } = require('./webview-scrollbars.cjs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
@@ -756,6 +757,8 @@ async function test() {
         assert.equal((await nav.locator('.shortcut').first().boundingBox()).height, 23)
         assert.equal((await page.locator('.head.fileRow').boundingBox()).height, 31)
         assert.equal(await selected.getAttribute('aria-level'), '4')
+        await checkFileNavigation(page, label)
+        await checkMarquee(page, label)
         await selected.locator('.twist').click()
         assert.ok(
           await page.evaluate(() =>
@@ -854,6 +857,7 @@ async function test() {
         await more.waitFor()
         await checkScrollbars(page, '.quickItems, .folderTree, .listing', '.listing')
         const listing = page.locator('.listing')
+        await checkMarqueeScroll(page)
         assert.equal(await listing.evaluate((el) => el.scrollWidth - el.clientWidth), 0)
         await page.setViewportSize({ width: 620, height: 690 })
         assert.ok(await listing.evaluate((el) => el.scrollWidth > el.clientWidth))
