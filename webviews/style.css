@@ -758,6 +758,9 @@ footer {
   z-index: 3;
   background: var(--vscode-editor-background);
 }
+body[data-view='monitorSidebar'] .sections {
+  background: var(--vscode-sideBar-background, var(--surface));
+}
 .sections button {
   padding: 4px 0 5px;
   border-radius: 0;
