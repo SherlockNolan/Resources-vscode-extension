@@ -684,7 +684,11 @@ async function checkToolbarMotion(page, ui, send) {
     assert.equal(await glyph.innerHTML(), originalIcon, id + ' restores the idle icon')
   }
   await send({ type: 'state', state })
-  await button('push').locator('.codicon-cloud-upload').waitFor()
+  const publish = button('push')
+  await publish.locator('.gcloudArrow').waitFor()
+  await publish.hover()
+  assert.deepEqual(await animations(publish), [{ name: 'git-command-preview', duration: 240, loops: 1 }])
+  await page.mouse.move(0, 0)
 }
 async function checkCommitButton(page, ui, send, snap) {
   const controls = page.locator('.gcommitActions')
@@ -1398,6 +1402,20 @@ async function checkPush(page, send, ui, snap) {
   assert.equal(call.form.account, '14')
   assert.equal(call.form.private, false)
   assert.equal(call.form.track, true)
+  await send({ type: 'commandProgress', phase: 'Running', request: call.request })
+  await page.locator('.gpush [data-progress="Running"]').waitFor()
+  const cloud = await main.locator('svg').evaluate((svg) => {
+    const [motion] = svg.getAnimations({ subtree: true })
+    motion.pause()
+    const sample = (ms) => {
+      motion.currentTime = ms
+      return ['path', 'circle', '.gcloudArrow'].map((s) => svg.querySelector(s).getBoundingClientRect().top)
+    }
+    return { duration: motion.effect.getTiming().duration, start: sample(0), mid: sample(230) }
+  })
+  assert.equal(cloud.duration, 460)
+  assert.deepEqual(cloud.start.slice(0, 2), cloud.mid.slice(0, 2), 'Cloud and badge stay still')
+  assert.equal(cloud.start[2] - cloud.mid[2], 4.5, 'Only the upload arrow moves upward')
   await send({ type: 'commandProgress', phase: 'Finished', request: call.request })
   await page.setViewportSize({ width: 1290, height: 790 })
   await send({ type: 'state', state })
