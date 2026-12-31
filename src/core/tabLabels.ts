@@ -50,7 +50,7 @@ export class TabLabels {
     const name = kind + (remote ? '-ssh' : '')
     const svg = (theme: string) =>
       v.Uri.joinPath(this.ctx.extensionUri, 'resources', name + theme + (pinned ? '-pinned' : '') + '.svg')
-    panel.iconPath = remote || pinned ? { light: svg('-light'), dark: svg('-dark') } : svg('')
+    panel.iconPath = remote || kind === 'git' ? { light: svg('-light'), dark: svg('-dark') } : svg('')
   }
 
   private refresh() {
