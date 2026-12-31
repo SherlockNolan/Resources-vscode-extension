@@ -1900,7 +1900,7 @@
         },
         "personalResources.git.autoOpenPreview": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "description": "%git.autoOpenPreview.description%"
         },
         "personalResources.git.commitDetailsPosition": {

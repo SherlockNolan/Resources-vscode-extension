@@ -78,12 +78,13 @@ type ProfileScan = { version: number; found: Map<string, Location> }
 type Tab = {
   p: v.WebviewPanel
   resource?: v.Uri
-  pinned?: boolean
+  pinned: boolean
   scan?: AbortController
   scanRequest?: number
   loc: Location
   repo?: Repository
   ready?: boolean
+  followWhenReady?: () => void
   waitingForProfile?: boolean
 }
 export class Git {
@@ -172,16 +173,10 @@ export class Git {
       (loc) => option<string>(loc, 'authorization', 'auto'),
       (loc) => workspace?.host === loc.host || sessions.targets.has(loc.host),
     )
-    this.editors = new GitEditors<InitialView>(
-      ctx,
-      (panel, loc, uri, initial) => {
-        if (!this.valid(loc)) throw Error(tr('Select a valid directory'))
-        this.bindTab(panel, loc, initial, initial === undefined && !loc.host, uri)
-      },
-      () => {
-        for (const tab of this.tabs) this.syncPin(tab)
-      },
-    )
+    this.editors = new GitEditors<InitialView>(ctx, (panel, { loc, uri, pinned }, initial) => {
+      if (!this.valid(loc)) throw Error(tr('Select a valid directory'))
+      this.bindTab(panel, loc, initial, initial === undefined && !loc.host, uri, pinned)
+    })
     this.scm = new SCM(
       ctx,
       () => {
@@ -645,6 +640,8 @@ export class Git {
       const loc = root instanceof v.Uri ? this.provider.locate(root) : x?.loc
       if (loc) return this.open(loc)
     }
+    if (cmd === 'open' && args[1] === 'sidebar' && x?.loc && this.online(x.loc.host))
+      return this.followRepository(x.loc, ++this.selection, true)
     if (cmd === 'open')
       return this.open(x instanceof v.Uri ? this.provider.locate(x) : x?.loc || (await this.target(x?.host)))
     if (cmd === 'scan') return this.scan(await this.target(x?.host))
@@ -789,10 +786,11 @@ export class Git {
       await pending
       if (!full && !saved) return
     }
-    if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) return
+    const current = () => this.repos.get(r.key) === r && this.online(r.loc.host)
+    if (!current()) return
     const update = this.runner.withActivitySource(source, async () => {
       await r.refresh(full)
-      if (this.repos.get(r.key) !== r || !this.online(r.loc.host)) return
+      if (!current()) return
       r.state.smartCommit = smartCommitSettings(r)
       if (full || r.state.files.some((f) => f.area === 'conflicts') || r.state.operation) {
         const entries = await this.fs.list(r.dir)
@@ -816,6 +814,9 @@ export class Git {
         this.access.set(r, access)
         r.state.account = access[remoteOf(r)]?.fetch || tr('Account')
       }
+      // The repository can close during the directory or account reads above.
+      // Do not recreate its SCM provider when the pending refresh finishes.
+      if (!current()) return
       const rev = JSON.stringify({ ...r.state, draft: '' })
       if (full || this.revision.get(r) !== rev) {
         this.revision.set(r, rev)
@@ -1038,65 +1039,57 @@ export class Git {
     await this.scm.preferNative(r)
     await this.profiles.trackRepository(r.loc, true)
   }
-  private syncPin(tab: Tab) {
-    const editor = tab.resource && this.editors.find(tab.resource)
-    if (tab.resource && !editor) return
-    // isPinned means sticky in VS Code. A kept (double-clicked) tab simply stops being a preview.
-    const pinned = !editor?.isPreview
-    if (tab.pinned === pinned) return
-    tab.pinned = pinned
-    this.tabLabels.pin(tab.p, pinned)
-    if (tab.ready) void tab.p.webview.postMessage({ type: 'pinState', pinned })
-  }
   private async togglePin(tab: Tab) {
     if (!tab.p.active || !this.tabs.has(tab)) return
-    if (!tab.pinned) {
-      if (tab.resource && this.editors.find(tab.resource) === v.window.tabGroups.activeTabGroup.activeTab)
-        await v.commands.executeCommand('workbench.action.keepEditor')
-      return
-    }
-    if (!v.workspace.getConfiguration('workbench.editor').get('enablePreview', true))
-      return v.window.showInformationMessage(tr('Enable editor previews in VS Code to use a preview tab.'))
-    // VS Code has Keep Open but no inverse. Reopen before releasing the kept editor.
-    const uri = await this.editors.open(tab.loc, '', false, tab.p.viewColumn)
-    const replacement = [...this.tabs].find((t) => t.resource?.toString() === uri.toString())
-    if (replacement) tab.p.dispose()
+    // Pinning locks the repository and protects a preview from replacement. Unpinning only
+    // resumes following future selections. Never close, recreate or refocus the editor here.
+    clearTimeout(this.followTimer)
+    this.selection++
+    const pinned = !tab.pinned
+    tab.pinned = pinned
+    this.tabLabels.pin(tab.p, pinned)
+    void tab.p.webview.postMessage({ type: 'pinState', pinned })
+    if (tab.resource) safely(this.editors.remember(tab.resource, tab.loc, pinned))
+    if (pinned && tab.resource && this.editors.isActivePreview(tab.resource))
+      await v.commands.executeCommand('workbench.action.keepEditor')
   }
   private selectedRepository(loc: Location) {
     clearTimeout(this.followTimer)
     const selection = ++this.selection
-    this.followTimer = setTimeout(() => safely(this.followRepository(loc, selection)), 120)
+    const active = v.window.tabGroups.activeTabGroup.activeTab
+    this.followTimer = setTimeout(() => {
+      if (active === v.window.tabGroups.activeTabGroup.activeTab) safely(this.followRepository(loc, selection))
+    }, 120)
   }
-  private async followRepository(loc: Location, selection: number) {
+  private async followRepository(loc: Location, selection: number, explicit = false) {
     if (this.disposed || selection !== this.selection || !v.workspace.isTrusted || !this.online(loc.host))
       return
-    const auto = v.workspace.getConfiguration('personalResources.git').get('autoOpenPreview', false)
     const group = v.window.tabGroups.activeTabGroup
     const active = group.activeTab
-    const preview = [...this.tabs].find(
-      (t) =>
-        t.resource &&
-        t.p.visible &&
-        !t.pinned &&
-        this.editors.find(t.resource)?.group.viewColumn === group.viewColumn,
-    )
-    if (!preview && !auto) return
-    const existing = [...this.tabs].find((t) => repoKey(t.loc) === repoKey(loc))
-    if (existing) {
-      if (!existing.p.visible) existing.p.reveal(existing.p.viewColumn, true)
-      return
-    }
     const current = () =>
       selection === this.selection &&
       !this.disposed &&
       group.viewColumn === v.window.tabGroups.activeTabGroup.viewColumn &&
       active === v.window.tabGroups.activeTabGroup.activeTab
-    if (preview?.ready)
-      return this.switchRepository(preview, loc, () => current() && preview.p.visible && !preview.pinned)
-    if (!auto || !v.workspace.getConfiguration('workbench.editor').get('enablePreview', true)) return
+    // Route by the active editor, never by whether the destination is already open elsewhere.
+    const git = [...this.tabs].find((t) => t.p.visible && t.p.viewColumn === group.viewColumn)
+    if (git && !git.pinned) {
+      const following = () => current() && git.p.visible && !git.pinned
+      if (git.ready) return this.switchRepository(git, loc, following, explicit)
+      // A selection may arrive while the webview is mounting. Keep only the most recent one.
+      git.followWhenReady = () => {
+        if (following()) safely(this.switchRepository(git, loc, following, explicit))
+      }
+      return
+    }
+    if (!explicit) {
+      if (!config().get('autoOpenPreview', true)) return
+      if (!v.workspace.getConfiguration('workbench.editor').get('enablePreview', true)) return
+    }
     const r = await this.load(loc)
-    if (current() && ![...this.tabs].some((t) => repoKey(t.loc) === r.key))
-      await this.editors.open(r.loc, '', true, group.viewColumn)
+    if (!current()) return
+    if (explicit) await this.keepOpen(r)
+    if (current()) await this.editors.open(r.loc, '', { column: group.viewColumn, current })
   }
   async open(loc: Location, initial: InitialView = '') {
     this.selection++
@@ -1149,20 +1142,21 @@ export class Git {
     if (!item || !this.tabs.has(tab)) return
     await this.switchRepository(tab, item.loc ?? (await this.target()))
   }
-  private async switchRepository(tab: Tab, loc: Location, following?: () => boolean) {
+  private async switchRepository(tab: Tab, loc: Location, current = () => true, explicit = true) {
     const previous = tab.loc
     if (!this.tabs.has(tab) || repoKey(previous) === repoKey(loc)) return
     // Resolve the new root before disturbing the current view or its draft.
     const r = await this.load(loc)
-    if (!this.tabs.has(tab) || !tab.ready || tab.loc !== previous || r.key === repoKey(previous)) return
+    if (!current() || !this.tabs.has(tab) || !tab.ready || tab.loc !== previous || r.key === repoKey(previous))
+      return
     // A transient SCM selection must not add every previewed repository to the profile.
-    if (!following) await this.keepOpen(r)
-    if ((following && !following()) || !this.tabs.has(tab) || tab.loc !== previous) return
+    if (explicit) await this.keepOpen(r)
+    if (!current() || !this.tabs.has(tab) || tab.loc !== previous) return
     tab.ready = false
     tab.scan?.abort()
     tab.repo = undefined
     tab.loc = r.loc
-    if (tab.resource) safely(this.editors.remember(tab.resource, r.loc))
+    if (tab.resource) safely(this.editors.remember(tab.resource, r.loc, tab.pinned))
     this.tabLabels.update(tab.p, r.loc)
     await tab.p.webview.postMessage({ type: 'repositoryChanged', loc: r.loc })
   }
@@ -1191,17 +1185,19 @@ export class Git {
     initial: InitialView = '',
     restored = false,
     resource?: v.Uri,
+    pinned = false,
   ) {
     const tab: Tab = {
       p,
       loc,
       resource,
+      pinned,
       waitingForProfile: restored && !v.workspace.getWorkspaceFolder(uri(loc)),
     }
     const pushes = new Map<number, AbortController>()
     this.tabs.add(tab)
     this.tabLabels.bind(p, 'git', loc)
-    this.syncPin(tab)
+    if (pinned) this.tabLabels.pin(p, true)
     p.onDidDispose(() => {
       tab.scan?.abort()
       this.tabs.delete(tab)
@@ -1209,9 +1205,10 @@ export class Git {
     const web = p.webview
     this.bind(p, 'git', async (m) => {
       if (m.type === 'ready') {
-        this.syncPin(tab)
         tab.ready = true
-        await web.postMessage({ type: 'pinState', pinned: !!tab.pinned })
+        tab.followWhenReady?.()
+        tab.followWhenReady = undefined
+        await web.postMessage({ type: 'pinState', pinned: tab.pinned })
         if (tab.waitingForProfile && !this.repos.has(repoKey(tab.loc))) {
           await web.postMessage({ type: 'chooseProfile', loc: tab.loc })
           return

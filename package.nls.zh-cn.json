@@ -88,7 +88,7 @@
   "backgroundInterval.description": "后台主机的 Monitor 刷新间隔，单位为秒。",
   "monitor.historyMinutes.description": "本次 VS Code 会话中为每台主机保留并显示的监控历史分钟数。",
   "git.preview.title": "Resources Git 仓库",
-  "git.autoOpenPreview.description": "在源代码管理中切换 Git 仓库时自动打开预览标签页。关闭后，只有可见的预览页会跟随切换。固定的标签页始终保留。",
+  "git.autoOpenPreview.description": "当前仓库已固定或正在使用其他编辑器时，在源代码管理中选择仓库会自动打开 Git 预览。未固定仓库的 Git 全页始终原地跟随选择。",
   "git.commitDetailsPosition.description": "在 Git 历史下方或右侧显示提交详情。编辑器分组过窄时自动使用底部布局。",
   "git.bottom": "底部",
   "git.right": "右侧",

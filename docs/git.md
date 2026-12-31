@@ -20,9 +20,9 @@ In a Remote-SSH, WSL or Dev Container window with the [helper](getting-started.m
 
 Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Initialize Repository** for an existing folder, or **Resources Git: Scan Folders** to find repositories under a chosen directory. Scanning records entries in **Source Control → Resources Repositories**. Open one to load its status.
 
-Git uses VS Code's preview tab. Double-click the tab or click the pin beside the repository name to keep it open. A small pin appears on the Git icon. Click the pin again to return to preview mode. The editor's **Enable Preview** setting applies to Git as well.
+Double-click the Git tab to keep it open in VS Code. The **Pin Repository** button beside the repository name controls which repository the page shows. Pinning keeps the tab open and adds a small pin to its Git icon. Choose **Follow Repository Selection** to unlock it. The page stays exactly where it is until you select a repository.
 
-With a Git preview visible, selecting another repository managed by the built-in Git extension in **Source Control → Repositories** updates that preview. Turn on `personalResources.git.autoOpenPreview` to open the preview automatically when you change repositories. Kept tabs stay on their repository. In a remote window, install the matching Resources Remote Helper for selection updates.
+When you select a repository in **Source Control → Repositories**, an active Git page follows in place unless its repository is pinned. If another editor or a pinned repository is active, the selection opens in the editor group's preview slot. Disable `personalResources.git.autoOpenPreview` to prevent these automatic previews. VS Code's **Enable Preview** setting also applies. In a remote window, install the matching Resources Remote Helper for selection updates.
 
 Press `Ctrl+Shift+G` to return to Source Control. Select **Switch Workspace Profile…** in **Resources Repositories** to open a saved combination of folders and repositories. Resources scans each folder and one level below it by default. Adding a folder also triggers discovery. Only servers you have connected to are scanned.
 
@@ -43,6 +43,8 @@ Open **Navigation Options** next to **Working Tree Changes** to show hidden sect
 3. Select a commit. **Commit** shows its message, author, parents, references and files. **Changes** opens the read-only diff. Choose **Inline** or **Side by Side** and use the arrows to visit changes. The pencil opens the working file in an editor.
 4. To compare two commits, select the starting commit and click **Set Comparison Base** in the commit details header, just before the commit ID. In a narrow pane, look for the compare icon. You can also `Ctrl+click` the starting commit. Select the other commit. **Changes** shows the range from the marked base to the selected revision. Click **×** on the base button to return to the parent diff. For a merge, the diff starts with the first parent. Click the left commit ID below the diff to choose another parent.
 5. **File Tree** shows the selected revision, including unchanged files. Expand folders on demand and select a file to preview it without checking it out. **View in File Tree** and **View Changes** follow the same file across tabs when available. The comparison base only affects **Changes**.
+
+Right-click a local branch label in the graph and choose **Checkout** followed by the branch name. For a remote branch, choose **Track This Branch**. To inspect an earlier revision in your working directory, right-click its row and choose **Checkout Commit (Detached HEAD)**. Create a branch before making commits you want to keep, or switch back to your original branch when you finish inspecting the revision.
 
 ![File Tree at c38b228a shows the complete read-only train.py with the mixed precision block and a View Changes action.](images/git-file-tree.png)
 

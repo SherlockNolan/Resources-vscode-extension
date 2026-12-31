@@ -10,6 +10,7 @@ import type { Location } from '../types'
 const menu: Record<string, string> = {
   create: 'Create Branch',
   switch: 'Switch Branch',
+  checkoutCommit: 'Checkout Commit (Detached HEAD)',
   track: 'Track Remote Branch',
   rename: 'Rename Branch',
   delete: 'Delete Branch',
@@ -184,6 +185,7 @@ export async function operate(
       'merge',
       'onto',
       'switch',
+      'checkoutCommit',
       'track',
       'cherry',
       'revert',
@@ -258,6 +260,9 @@ export async function operate(
     }
     case 'create':
       await run(['switch', '-c', valid(await ask(tr('New branch name'))), ...(m.hash ? [oid(m.hash)] : [])])
+      break
+    case 'checkoutCommit':
+      await run(['switch', '--detach', await commit()])
       break
     case 'switch':
       await run(['switch', await branch()])

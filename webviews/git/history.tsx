@@ -185,6 +185,7 @@ function HistoryBadges({ badges }: { badges: HistoryBadge[] }) {
 
 export function HistoryCells({
   row,
+  onRefContext,
   labels,
   layout,
   head,
@@ -193,6 +194,7 @@ export function HistoryCells({
   color,
 }: {
   row: HistoryRow
+  onRefContext: (e: React.MouseEvent, ref: Ref) => void
   labels: Labels
   layout: Layout
   head: string
@@ -226,6 +228,7 @@ export function HistoryCells({
       <em
         key={refKey(x)}
         className={x.type + tone}
+        onContextMenu={tree ? undefined : (e) => onRefContext(e, x)}
         title={x.type === 'branch' ? branchTitle(x, labels.checkouts.get(x.name)) : undefined}
         onMouseEnter={(e) => {
           if (x.type !== 'branch') clippedTitle(e.currentTarget, x.name)

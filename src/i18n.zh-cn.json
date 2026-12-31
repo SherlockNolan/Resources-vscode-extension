@@ -1,7 +1,6 @@
 {
-  "Keep Repository Open": "固定仓库标签页",
-  "Return to Preview": "恢复为预览标签页",
-  "Enable editor previews in VS Code to use a preview tab.": "请先在 VS Code 中启用编辑器预览。",
+  "Pin Repository": "固定当前仓库",
+  "Follow Repository Selection": "跟随侧栏仓库选择",
   "This Git tab is no longer available.": "此 Git 标签页已失效。",
   "Resources Manager": "资源管理器",
   "Resources": "资源",
@@ -619,6 +618,8 @@
   "The selection contains no valid changes": "选择的内容不包含有效变更",
   "Create Branch": "创建分支",
   "Switch Branch": "切换分支",
+  "Checkout {0}": "检出 {0}",
+  "Checkout Commit (Detached HEAD)": "检出提交（分离 HEAD）",
   "Switch Repository": "切换仓库",
   "Track Remote Branch": "跟踪远程分支",
   "Rename Branch": "重命名分支",
