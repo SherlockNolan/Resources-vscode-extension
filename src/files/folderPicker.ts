@@ -7,9 +7,9 @@ import { AddressBar } from './address'
 import { canonical, locationId } from './profiles'
 import { basename, parent, paths, type Storage } from './storage'
 
-const context = 'personalResources.addFolderPicker'
-const focusContext = 'personalResources.addFolderCandidateFocused'
-const command = 'personalResources.'
+const context = 'resources.addFolderPicker'
+const focusContext = 'resources.addFolderCandidateFocused'
+const command = 'resources.'
 type Choice = v.QuickPickItem & {
   action: 'enter' | 'folder' | 'parent' | 'host' | 'connect' | 'locations' | 'finish' | 'system' | 'note'
   folder?: Location

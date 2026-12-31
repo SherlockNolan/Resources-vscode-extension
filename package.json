@@ -30,18 +30,18 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onFileSystem:resources-ssh",
-    "onWebviewPanel:personalResources.profileManager",
-    "onWebviewPanel:personalResources.browser",
-    "onWebviewPanel:personalResources.metrics",
-    "onWebviewPanel:personalResources.git",
-    "onWebviewPanel:personalResources.gitAccounts",
-    "onCommand:_personal.resources.ui.openGit",
+    "onWebviewPanel:resources.profileManager",
+    "onWebviewPanel:resources.browser",
+    "onWebviewPanel:resources.metrics",
+    "onWebviewPanel:resources.git",
+    "onWebviewPanel:resources.gitAccounts",
+    "onCommand:_resources.ui.openGit",
     "onStartupFinished"
   ],
   "contributes": {
     "customEditors": [
       {
-        "viewType": "personalResources.gitPreview",
+        "viewType": "resources.gitPreview",
         "displayName": "%git.preview.title%",
         "selector": [{ "filenamePattern": "*.resources-git-view" }],
         "priority": "option"
@@ -50,111 +50,111 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "personalResources-filesContainer",
+          "id": "resources-filesContainer",
           "title": "%filesContainer.title%",
           "icon": "resources/files.svg"
         },
         {
-          "id": "personalResources-monitorContainer",
+          "id": "resources-monitorContainer",
           "title": "%monitorContainer.title%",
           "icon": "resources/monitor.svg"
         },
         {
-          "id": "personalResources-searchContainer",
+          "id": "resources-searchContainer",
           "title": "%searchContainer.title%",
           "icon": "resources/search.svg"
         }
       ],
       "panel": [
         {
-          "id": "personalResources-tunnelPanel",
+          "id": "resources-tunnelPanel",
           "title": "%tunnels.title%",
           "icon": "resources/tunnels.svg"
         },
         {
-          "id": "personalResources-gitPanel",
+          "id": "resources-gitPanel",
           "title": "%gitPanel.title%",
           "icon": "resources/git.svg"
         }
       ]
     },
     "views": {
-      "personalResources-filesContainer": [
+      "resources-filesContainer": [
         {
-          "id": "personalResources.workspace",
+          "id": "resources.workspace",
           "name": "%workspace.name%",
           "icon": "resources/files.svg",
-          "when": "!config.personalResources.files.integrateInExplorer"
+          "when": "!config.resources.files.integrateInExplorer"
         },
         {
-          "id": "personalResources.files",
+          "id": "resources.files",
           "name": "%files.name%",
           "icon": "resources/files.svg",
-          "when": "!config.personalResources.files.integrateInExplorer"
+          "when": "!config.resources.files.integrateInExplorer"
         },
         {
-          "id": "personalResources.tasks",
+          "id": "resources.tasks",
           "name": "%tasks.name%",
           "icon": "resources/files.svg",
-          "when": "!config.personalResources.files.integrateInExplorer",
+          "when": "!config.resources.files.integrateInExplorer",
           "collapsed": true
         }
       ],
-      "personalResources-monitorContainer": [
+      "resources-monitorContainer": [
         {
-          "id": "personalResources.monitor",
+          "id": "resources.monitor",
           "name": "%monitor.name%",
           "type": "webview",
           "icon": "resources/monitor.svg"
         }
       ],
-      "personalResources-tunnelPanel": [
+      "resources-tunnelPanel": [
         {
-          "id": "personalResources.tunnels",
+          "id": "resources.tunnels",
           "name": "%tunnels.title%",
           "type": "webview"
         }
       ],
-      "personalResources-gitPanel": [
+      "resources-gitPanel": [
         {
-          "id": "personalResources.git.activity",
+          "id": "resources.git.activity",
           "name": "%git.activity.name%",
           "type": "webview"
         }
       ],
       "scm": [
         {
-          "id": "personalResources.git.repos",
+          "id": "resources.git.repos",
           "name": "%git.repos.name%",
           "icon": "resources/git.svg"
         }
       ],
       "explorer": [
         {
-          "id": "personalResources.explorerWorkspace",
+          "id": "resources.explorerWorkspace",
           "name": "%explorerWorkspace.name%",
           "icon": "resources/files.svg",
-          "when": "config.personalResources.files.integrateInExplorer",
+          "when": "config.resources.files.integrateInExplorer",
           "collapsed": false
         },
         {
-          "id": "personalResources.explorerFiles",
+          "id": "resources.explorerFiles",
           "name": "%explorerFiles.name%",
           "icon": "resources/files.svg",
-          "when": "config.personalResources.files.integrateInExplorer",
+          "when": "config.resources.files.integrateInExplorer",
           "collapsed": false
         },
         {
-          "id": "personalResources.explorerTasks",
+          "id": "resources.explorerTasks",
           "name": "%explorerTasks.name%",
           "icon": "resources/files.svg",
-          "when": "config.personalResources.files.integrateInExplorer",
+          "when": "config.resources.files.integrateInExplorer",
           "collapsed": true
         }
       ],
-      "personalResources-searchContainer": [
+      "resources-searchContainer": [
         {
-          "id": "personalResources.searchView",
+          "id": "resources.searchView",
           "name": "%searchContainer.title%",
           "type": "webview",
           "icon": "resources/search.svg"
@@ -163,584 +163,584 @@
     },
     "commands": [
       {
-        "command": "personalResources.quickStart",
+        "command": "resources.quickStart",
         "category": "Resources",
         "title": "%quickStart.title%"
       },
       {
-        "command": "personalResources.installHelper",
+        "command": "resources.installHelper",
         "category": "Resources",
         "title": "%remote.install.title%",
         "enablement": "(remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container) && isWorkspaceTrusted"
       },
       {
-        "command": "personalResources.connectEnvironment",
+        "command": "resources.connectEnvironment",
         "title": "%connectEnvironment.title%",
         "category": "Resources",
         "icon": "$(server-environment)"
       },
       {
-        "command": "personalResources.forgetEnvironment",
+        "command": "resources.forgetEnvironment",
         "title": "%forgetEnvironment.title%",
         "category": "Resources"
       },
       {
-        "command": "personalResources.connect",
+        "command": "resources.connect",
         "title": "%connect.title%",
         "category": "Resources",
         "icon": "$(plug)"
       },
       {
-        "command": "personalResources.disconnect",
+        "command": "resources.disconnect",
         "title": "%disconnect.title%",
         "category": "Resources",
         "icon": "$(debug-disconnect)"
       },
       {
-        "command": "personalResources.refresh",
+        "command": "resources.refresh",
         "title": "%refresh.title%",
         "category": "Resources",
         "icon": "$(refresh)"
       },
       {
-        "command": "personalResources.explore",
+        "command": "resources.explore",
         "title": "%explore.title%",
         "category": "Resources",
         "icon": "$(browser)"
       },
       {
-        "command": "personalResources.monitor",
+        "command": "resources.monitor",
         "title": "%monitor.title%",
         "category": "Resources",
         "icon": "$(pulse)"
       },
       {
-        "command": "personalResources.terminal",
+        "command": "resources.terminal",
         "title": "%terminal.title%",
         "category": "Resources",
         "icon": "$(terminal)"
       },
       {
-        "command": "personalResources.newFile",
+        "command": "resources.newFile",
         "title": "%newFile.title%",
         "category": "Resources",
         "icon": "$(new-file)"
       },
       {
-        "command": "personalResources.newFolder",
+        "command": "resources.newFolder",
         "title": "%newFolder.title%",
         "category": "Resources",
         "icon": "$(new-folder)"
       },
       {
-        "command": "personalResources.rename",
+        "command": "resources.rename",
         "title": "%rename.title%",
         "category": "Resources",
         "icon": "$(edit)"
       },
       {
-        "command": "personalResources.delete",
+        "command": "resources.delete",
         "title": "%delete.title%",
         "category": "Resources",
         "icon": "$(trash)"
       },
       {
-        "command": "personalResources.upload",
+        "command": "resources.upload",
         "title": "%upload.title%",
         "category": "Resources",
         "icon": "$(cloud-upload)"
       },
       {
-        "command": "personalResources.download",
+        "command": "resources.download",
         "title": "%download.title%",
         "category": "Resources",
         "icon": "$(cloud-download)"
       },
       {
-        "command": "personalResources.copy",
+        "command": "resources.copy",
         "title": "%copy.title%",
         "category": "Resources",
         "icon": "$(copy)"
       },
       {
-        "command": "personalResources.cut",
+        "command": "resources.cut",
         "title": "%cut.title%",
         "category": "Resources",
         "icon": "$(scissors)"
       },
       {
-        "command": "personalResources.paste",
+        "command": "resources.paste",
         "title": "%paste.title%",
         "category": "Resources",
         "icon": "$(clippy)"
       },
       {
-        "command": "personalResources.copyPath",
+        "command": "resources.copyPath",
         "title": "%copyPath.title%",
         "category": "Resources",
         "icon": "$(link)"
       },
       {
-        "command": "personalResources.copyRelativePath",
+        "command": "resources.copyRelativePath",
         "title": "%copyRelativePath.title%",
         "category": "Resources"
       },
       {
-        "command": "personalResources.revealInOS",
+        "command": "resources.revealInOS",
         "title": "%revealInOS.title%",
         "category": "Resources"
       },
       {
-        "command": "personalResources.findInFolder",
+        "command": "resources.findInFolder",
         "title": "%findInFolder.title%",
         "category": "Resources"
       },
       {
-        "command": "personalResources.localProperties",
+        "command": "resources.localProperties",
         "title": "%localProperties.title%",
         "category": "Resources"
       },
       {
-        "command": "personalResources.pin",
+        "command": "resources.pin",
         "title": "%pin.title%",
         "category": "Resources",
         "icon": "$(star-empty)"
       },
       {
-        "command": "personalResources.unpin",
+        "command": "resources.unpin",
         "title": "%unpin.title%",
         "category": "Resources",
         "icon": "$(star-full)"
       },
       {
-        "command": "personalResources.properties",
+        "command": "resources.properties",
         "title": "%properties.title%",
         "category": "Resources",
         "icon": "$(info)"
       },
       {
-        "command": "personalResources.search",
+        "command": "resources.search",
         "title": "%search.title%",
         "category": "Resources",
         "icon": "$(search)"
       },
       {
-        "command": "personalResources.hidden",
+        "command": "resources.hidden",
         "title": "%hidden.title%",
         "category": "Resources",
         "icon": "$(eye)"
       },
       {
-        "command": "personalResources.addForward",
+        "command": "resources.addForward",
         "title": "%addForward.title%",
         "category": "Resources",
         "icon": "$(add)"
       },
       {
-        "command": "personalResources.forward",
+        "command": "resources.forward",
         "title": "%forward.title%",
         "category": "Resources",
         "icon": "$(radio-tower)"
       },
       {
-        "command": "personalResources.services",
+        "command": "resources.services",
         "title": "%services.title%",
         "category": "Resources",
         "icon": "$(server-process)"
       },
       {
-        "command": "personalResources.cron",
+        "command": "resources.cron",
         "title": "%cron.title%",
         "category": "Resources",
         "icon": "$(calendar)"
       },
       {
-        "command": "personalResources.batch",
+        "command": "resources.batch",
         "title": "%batch.title%",
         "category": "Resources",
         "icon": "$(run-all)"
       },
       {
-        "command": "personalResources.config",
+        "command": "resources.config",
         "title": "%config.title%",
         "category": "Resources",
         "icon": "$(settings-gear)"
       },
       {
-        "command": "personalResources.task",
+        "command": "resources.task",
         "title": "%task.title%",
         "category": "Resources",
         "icon": "$(list-selection)"
       },
       {
-        "command": "personalResources.cancel",
+        "command": "resources.cancel",
         "title": "%cancel.title%",
         "category": "Resources",
         "icon": "$(close)"
       },
       {
-        "command": "personalResources.retry",
+        "command": "resources.retry",
         "title": "%retry.title%",
         "category": "Resources",
         "icon": "$(refresh)"
       },
       {
-        "command": "personalResources.reveal",
+        "command": "resources.reveal",
         "title": "%reveal.title%",
         "category": "Resources",
         "icon": "$(list-tree)"
       },
       {
-        "command": "personalResources.interactive",
+        "command": "resources.interactive",
         "title": "%interactive.title%",
         "category": "Resources",
         "icon": "$(key)"
       },
       {
-        "command": "personalResources.pause",
+        "command": "resources.pause",
         "title": "%pause.title%",
         "category": "Resources",
         "icon": "$(debug-pause)"
       },
       {
-        "command": "personalResources.git.open",
+        "command": "resources.git.open",
         "title": "%git.open.title%",
         "icon": "$(repo)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.clone",
+        "command": "resources.git.clone",
         "title": "%git.clone.title%",
         "icon": "$(cloud-download)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.init",
+        "command": "resources.git.init",
         "title": "%git.init.title%",
         "icon": "$(repo-create)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.scan",
+        "command": "resources.git.scan",
         "title": "%git.scan.title%",
         "icon": "$(search)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.accounts",
+        "command": "resources.git.accounts",
         "title": "%git.accounts.title%",
         "icon": "$(account)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.activities",
+        "command": "resources.git.activities",
         "title": "%git.activities.title%",
         "icon": "$(pulse)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.settings",
+        "command": "resources.git.settings",
         "title": "%git.settings.title%",
         "icon": "$(settings-gear)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.fetch",
+        "command": "resources.git.fetch",
         "title": "Fetch",
         "icon": "$(cloud-download)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.pull",
+        "command": "resources.git.pull",
         "title": "Pull",
         "icon": "$(arrow-down)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.push",
+        "command": "resources.git.push",
         "title": "Push",
         "icon": "$(arrow-up)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.stage",
+        "command": "resources.git.stage",
         "title": "%git.stage.title%",
         "icon": "$(add)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.unstage",
+        "command": "resources.git.unstage",
         "title": "%git.unstage.title%",
         "icon": "$(remove)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.discard",
+        "command": "resources.git.discard",
         "title": "%git.discard.title%",
         "icon": "$(discard)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.commit",
+        "command": "resources.git.commit",
         "title": "%git.commit.title%",
         "icon": "$(check)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.refresh",
+        "command": "resources.git.refresh",
         "title": "%git.refresh.title%",
         "icon": "$(refresh)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.switch",
+        "command": "resources.git.switch",
         "title": "%git.switch.title%",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.branches",
+        "command": "resources.git.branches",
         "title": "%git.branches.title%",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.remotes",
+        "command": "resources.git.remotes",
         "title": "%git.remotes.title%",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.stashes",
+        "command": "resources.git.stashes",
         "title": "%git.stashes.title%",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.tags",
+        "command": "resources.git.tags",
         "title": "%git.tags.title%",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.worktrees",
+        "command": "resources.git.worktrees",
         "title": "%git.worktrees.title%",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.full",
+        "command": "resources.git.full",
         "title": "%git.full.title%",
         "icon": "$(open-preview)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.diff",
+        "command": "resources.git.diff",
         "title": "%git.diff.title%",
         "icon": "$(diff)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.pin",
+        "command": "resources.git.pin",
         "title": "%git.pin.title%",
         "icon": "$(star-empty)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.close",
+        "command": "resources.git.close",
         "title": "%git.close.title%",
         "icon": "$(close)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.connect",
+        "command": "resources.git.connect",
         "title": "%git.connect.title%",
         "icon": "$(plug)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.options",
+        "command": "resources.git.options",
         "title": "%git.options.title%",
         "icon": "$(settings-gear)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.menu",
+        "command": "resources.git.menu",
         "title": "%git.menu.title%",
         "icon": "$(ellipsis)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.git.forget",
+        "command": "resources.git.forget",
         "title": "%git.forget.title%",
         "icon": "$(trash)",
         "category": "Resources Git"
       },
       {
-        "command": "personalResources.profiles",
+        "command": "resources.profiles",
         "title": "%profiles.title%",
         "category": "Resources",
         "icon": "$(folder-library)"
       },
       {
-        "command": "personalResources.filesScope",
+        "command": "resources.filesScope",
         "title": "%filesScope.title%",
         "category": "Resources",
         "icon": "$(filter)"
       },
       {
-        "command": "personalResources.gitScope",
+        "command": "resources.gitScope",
         "title": "%gitScope.title%",
         "category": "Resources",
         "icon": "$(filter)"
       },
       {
-        "command": "personalResources.terminalScope",
+        "command": "resources.terminalScope",
         "title": "%terminalScope.title%",
         "category": "Resources",
         "icon": "$(filter)"
       },
       {
-        "command": "personalResources.manageProfiles",
+        "command": "resources.manageProfiles",
         "title": "%manageProfiles.title%",
         "category": "Resources",
         "icon": "$(settings-gear)"
       },
       {
-        "command": "personalResources.newProfile",
+        "command": "resources.newProfile",
         "title": "%newProfile.title%",
         "category": "Resources",
         "icon": "$(add)"
       },
       {
-        "command": "personalResources.renameProfile",
+        "command": "resources.renameProfile",
         "title": "%renameProfile.title%",
         "category": "Resources",
         "icon": "$(edit)"
       },
       {
-        "command": "personalResources.deleteProfile",
+        "command": "resources.deleteProfile",
         "title": "%deleteProfile.title%",
         "category": "Resources",
         "icon": "$(trash)"
       },
       {
-        "command": "personalResources.pickProject",
+        "command": "resources.pickProject",
         "title": "%addProject.title%",
         "category": "Resources",
         "icon": "$(new-folder)"
       },
       {
-        "command": "personalResources.addProject",
+        "command": "resources.addProject",
         "title": "%addProject.title%",
         "category": "Resources",
         "icon": "$(new-folder)"
       },
       {
-        "command": "personalResources.removeProject",
+        "command": "resources.removeProject",
         "title": "%removeProject.title%",
         "category": "Resources",
         "icon": "$(remove)"
       },
       {
-        "command": "personalResources.sortFiles",
+        "command": "resources.sortFiles",
         "title": "%sortFiles.title%",
         "category": "Resources",
         "icon": "$(list-selection)"
       },
       {
-        "command": "personalResources.toggleFollow",
+        "command": "resources.toggleFollow",
         "title": "%toggleFollow.title%",
         "category": "Resources",
         "icon": "$(target)",
-        "toggled": "config.personalResources.files.autoReveal"
+        "toggled": "config.resources.files.autoReveal"
       },
       {
-        "command": "personalResources.locateFile",
+        "command": "resources.locateFile",
         "title": "%locateFile.title%",
         "category": "Resources",
         "icon": "$(go-to-file)"
       },
       {
-        "command": "personalResources.clearRecent",
+        "command": "resources.clearRecent",
         "title": "%clearRecent.title%",
         "category": "Resources",
         "icon": "$(clear-all)"
       },
       {
-        "command": "personalResources.connectFolder",
+        "command": "resources.connectFolder",
         "title": "%connectFolder.title%",
         "category": "Resources",
         "icon": "$(plug)"
       },
       {
-        "command": "personalResources.searchSidebar",
+        "command": "resources.searchSidebar",
         "title": "%searchSidebar.title%",
         "category": "Resources",
         "icon": "$(search)"
       },
       {
-        "command": "personalResources.searchAll",
+        "command": "resources.searchAll",
         "title": "%searchAll.title%",
         "category": "Resources",
         "icon": "$(search-editor)"
       },
       {
-        "command": "personalResources.searchHere",
+        "command": "resources.searchHere",
         "title": "%searchHere.title%",
         "category": "Resources",
         "icon": "$(search-editor)"
       },
       {
-        "command": "personalResources.quickFile",
+        "command": "resources.quickFile",
         "title": "%quickFile.title%",
         "category": "Resources",
         "icon": "$(go-to-file)"
       },
       {
-        "command": "personalResources.searchCache",
+        "command": "resources.searchCache",
         "title": "%searchCache.title%",
         "category": "Resources",
         "icon": "$(database)"
       },
       {
-        "command": "personalResources.followLog",
+        "command": "resources.followLog",
         "title": "%followLog.title%",
         "category": "Resources",
         "icon": "$(output)"
       },
       {
-        "command": "personalResources.compareLocal",
+        "command": "resources.compareLocal",
         "title": "%compareLocal.title%",
         "category": "Resources",
         "icon": "$(diff)"
       },
       {
-        "command": "personalResources.fileBackups",
+        "command": "resources.fileBackups",
         "title": "%fileBackups.title%",
         "category": "Resources",
         "icon": "$(history)"
       },
       {
-        "command": "personalResources.reviewRemote",
+        "command": "resources.reviewRemote",
         "title": "%reviewRemote.title%",
         "category": "Resources",
         "icon": "$(diff)"
       },
       {
-        "command": "personalResources.envView",
+        "command": "resources.envView",
         "title": "%envView.title%",
         "category": "Resources",
         "icon": "$(symbol-variable)"
       },
       {
-        "command": "personalResources.snippets",
+        "command": "resources.snippets",
         "title": "%snippets.title%",
         "category": "Resources",
         "icon": "$(terminal)"
       },
       {
-        "command": "personalResources.cancelHostTasks",
+        "command": "resources.cancelHostTasks",
         "title": "%cancelHostTasks.title%",
         "category": "Resources",
         "icon": "$(debug-stop)"
       },
       {
-        "command": "personalResources.groupTasks",
+        "command": "resources.groupTasks",
         "title": "%groupTasks.title%",
         "category": "Resources",
         "icon": "$(group-by-ref-type)"
@@ -749,934 +749,934 @@
     "menus": {
       "view/title": [
         {
-          "command": "personalResources.filesScope",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.filesScope",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "navigation@5"
         },
         {
-          "command": "personalResources.gitScope",
-          "when": "view == personalResources.git.repos",
+          "command": "resources.gitScope",
+          "when": "view == resources.git.repos",
           "group": "navigation@8"
         },
         {
-          "command": "personalResources.connectEnvironment",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.connectEnvironment",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "1_environment@1"
         },
         {
-          "command": "personalResources.explore",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.explore",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "navigation@0"
         },
         {
-          "command": "personalResources.connect",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.connect",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "navigation@1"
         },
         {
-          "command": "personalResources.refresh",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.refresh",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "navigation@2"
         },
         {
-          "command": "personalResources.hidden",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.hidden",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
-          "command": "personalResources.search",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.search",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
-          "command": "personalResources.config",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.config",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
-          "command": "personalResources.forward",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.forward",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
-          "command": "personalResources.batch",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.batch",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "more"
         },
         {
-          "command": "personalResources.monitor",
-          "when": "view == personalResources.monitor",
+          "command": "resources.monitor",
+          "when": "view == resources.monitor",
           "group": "navigation"
         },
         {
-          "command": "personalResources.connect",
-          "when": "view == personalResources.monitor",
+          "command": "resources.connect",
+          "when": "view == resources.monitor",
           "group": "navigation@2"
         },
         {
-          "command": "personalResources.pause",
-          "when": "view == personalResources.monitor",
+          "command": "resources.pause",
+          "when": "view == resources.monitor",
           "group": "more"
         },
         {
-          "command": "personalResources.services",
-          "when": "view == personalResources.monitor",
+          "command": "resources.services",
+          "when": "view == resources.monitor",
           "group": "more"
         },
         {
-          "command": "personalResources.cron",
-          "when": "view == personalResources.monitor",
+          "command": "resources.cron",
+          "when": "view == resources.monitor",
           "group": "more"
         },
         {
-          "command": "personalResources.batch",
-          "when": "view == personalResources.monitor",
+          "command": "resources.batch",
+          "when": "view == resources.monitor",
           "group": "more"
         },
         {
-          "command": "personalResources.terminal",
-          "when": "view == personalResources.monitor",
+          "command": "resources.terminal",
+          "when": "view == resources.monitor",
           "group": "more"
         },
         {
-          "command": "personalResources.git.open",
-          "when": "view == personalResources.git.repos",
+          "command": "resources.git.open",
+          "when": "view == resources.git.repos",
           "group": "navigation@1"
         },
         {
-          "command": "personalResources.git.scan",
-          "when": "view == personalResources.git.repos",
+          "command": "resources.git.scan",
+          "when": "view == resources.git.repos",
           "group": "navigation@2"
         },
         {
-          "command": "personalResources.git.accounts",
-          "when": "view == personalResources.git.repos",
+          "command": "resources.git.accounts",
+          "when": "view == resources.git.repos",
           "group": "navigation@3"
         },
         {
-          "command": "personalResources.git.activities",
-          "when": "view == personalResources.git.repos",
+          "command": "resources.git.activities",
+          "when": "view == resources.git.repos",
           "group": "navigation@4"
         },
         {
-          "command": "personalResources.git.init",
-          "when": "view == personalResources.git.repos",
+          "command": "resources.git.init",
+          "when": "view == resources.git.repos",
           "group": "1_git@1"
         },
         {
-          "command": "personalResources.git.clone",
-          "when": "view == personalResources.git.repos",
+          "command": "resources.git.clone",
+          "when": "view == resources.git.repos",
           "group": "1_git@2"
         },
         {
-          "command": "personalResources.git.settings",
-          "when": "view == personalResources.git.repos",
+          "command": "resources.git.settings",
+          "when": "view == resources.git.repos",
           "group": "1_git@3"
         },
         {
-          "command": "personalResources.profiles",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|git\\.repos)$/",
+          "command": "resources.profiles",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|git\\.repos)$/",
           "group": "navigation@0"
         },
         {
-          "command": "personalResources.manageProfiles",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|git\\.repos)$/",
+          "command": "resources.manageProfiles",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|git\\.repos)$/",
           "group": "1_workspace@0"
         },
         {
-          "command": "personalResources.pickProject",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "command": "resources.pickProject",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
           "group": "navigation@1"
         },
         {
-          "command": "personalResources.sortFiles",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "command": "resources.sortFiles",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
           "group": "navigation@2"
         },
         {
-          "command": "personalResources.toggleFollow",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "command": "resources.toggleFollow",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
           "group": "navigation@3"
         },
         {
-          "command": "personalResources.locateFile",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "command": "resources.locateFile",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
           "group": "1_workspace@0"
         },
         {
-          "command": "personalResources.newProfile",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "command": "resources.newProfile",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
           "group": "1_workspace@1"
         },
         {
-          "command": "personalResources.renameProfile",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "command": "resources.renameProfile",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
           "group": "1_workspace@2"
         },
         {
-          "command": "personalResources.deleteProfile",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "command": "resources.deleteProfile",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
           "group": "1_workspace@3"
         },
         {
-          "command": "personalResources.refresh",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "command": "resources.refresh",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
           "group": "2_files@1"
         },
         {
-          "command": "personalResources.hidden",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace)$/",
+          "command": "resources.hidden",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
           "group": "2_files@2"
         },
         {
-          "command": "personalResources.sortFiles",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.sortFiles",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "1_files@1"
         },
         {
-          "command": "personalResources.locateFile",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.locateFile",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "1_files@2"
         },
         {
-          "command": "personalResources.clearRecent",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/",
+          "command": "resources.clearRecent",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
           "group": "1_files@3"
         },
         {
-          "command": "personalResources.groupTasks",
-          "when": "view =~ /^personalResources\\.(tasks|explorerTasks)$/",
+          "command": "resources.groupTasks",
+          "when": "view =~ /^resources\\.(tasks|explorerTasks)$/",
           "group": "navigation"
         }
       ],
       "view/item/context": [
         {
-          "command": "personalResources.explore",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
+          "command": "resources.explore",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
           "group": "inline@0"
         },
         {
-          "command": "personalResources.connect",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
+          "command": "resources.connect",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == host",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.disconnect",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
+          "command": "resources.disconnect",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.explore",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
+          "command": "resources.explore",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
           "group": "1_server@0"
         },
         {
-          "command": "personalResources.monitor",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
+          "command": "resources.monitor",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
           "group": "1_server@1"
         },
         {
-          "command": "personalResources.interactive",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
+          "command": "resources.interactive",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == host",
           "group": "1_server@2"
         },
         {
-          "command": "personalResources.terminal",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
+          "command": "resources.terminal",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@2"
         },
         {
-          "command": "personalResources.addForward",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
+          "command": "resources.addForward",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@3"
         },
         {
-          "command": "personalResources.forward",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
+          "command": "resources.forward",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
           "group": "1_server@4"
         },
         {
-          "command": "personalResources.services",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
+          "command": "resources.services",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@5"
         },
         {
-          "command": "personalResources.cron",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
+          "command": "resources.cron",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "1_server@6"
         },
         {
-          "command": "personalResources.connect",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == host",
+          "command": "resources.connect",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == host",
           "group": "9_connection"
         },
         {
-          "command": "personalResources.disconnect",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == connected",
+          "command": "resources.disconnect",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
           "group": "9_connection"
         },
         {
-          "command": "personalResources.newFile",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.newFile",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
           "group": "1_create@1"
         },
         {
-          "command": "personalResources.newFolder",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.newFolder",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
           "group": "1_create@2"
         },
         {
-          "command": "personalResources.revealInOS",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
+          "command": "resources.revealInOS",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
           "group": "2_open@1"
         },
         {
-          "command": "personalResources.terminal",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.terminal",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
           "group": "2_open@2"
         },
         {
-          "command": "personalResources.findInFolder",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.findInFolder",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
           "group": "4_search@1"
         },
         {
-          "command": "personalResources.cut",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
+          "command": "resources.cut",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
           "group": "5_cutcopypaste@1"
         },
         {
-          "command": "personalResources.copy",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.copy",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
           "group": "5_cutcopypaste@2"
         },
         {
-          "command": "personalResources.paste",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.paste",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
           "group": "5_cutcopypaste@3"
         },
         {
-          "command": "personalResources.copyPath",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.copyPath",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
           "group": "6_copypath@1"
         },
         {
-          "command": "personalResources.copyRelativePath",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.copyRelativePath",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
           "group": "6_copypath@2"
         },
         {
-          "command": "personalResources.explore",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.explore",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
           "group": "7_resources@1"
         },
         {
-          "command": "personalResources.git.full",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.git.full",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
           "group": "7_resources@2"
         },
         {
-          "command": "personalResources.pin",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|project|root|visit)(Remote)?$/",
+          "command": "resources.pin",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|project|root|visit)(Remote)?$/",
           "group": "7_resources@3"
         },
         {
-          "command": "personalResources.unpin",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^pin(Remote|Offline)?$/",
+          "command": "resources.unpin",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^pin(Remote|Offline)?$/",
           "group": "7_resources@3"
         },
         {
-          "command": "personalResources.unpin",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^pin(Remote|Offline)?$/",
+          "command": "resources.unpin",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^pin(Remote|Offline)?$/",
           "group": "inline"
         },
         {
-          "command": "personalResources.upload",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)Remote$/",
+          "command": "resources.upload",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)Remote$/",
           "group": "7_resources@4"
         },
         {
-          "command": "personalResources.download",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)Remote$/",
+          "command": "resources.download",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)Remote$/",
           "group": "7_resources@5"
         },
         {
-          "command": "personalResources.addProject",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^((root|folder|pin|visit)(Remote)?|(pin|visit)Offline)$/",
+          "command": "resources.addProject",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^((root|folder|pin|visit)(Remote)?|(pin|visit)Offline)$/",
           "group": "8_workspace@1"
         },
         {
-          "command": "personalResources.removeProject",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^project(Remote|Offline)?$/",
+          "command": "resources.removeProject",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^project(Remote|Offline)?$/",
           "group": "8_workspace@2"
         },
         {
-          "command": "personalResources.rename",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
+          "command": "resources.rename",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
           "group": "8_workspace@3"
         },
         {
-          "command": "personalResources.delete",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
+          "command": "resources.delete",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
           "group": "8_workspace@4"
         },
         {
-          "command": "personalResources.localProperties",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
+          "command": "resources.localProperties",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
           "group": "9_properties@1"
         },
         {
-          "command": "personalResources.properties",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)Remote$/",
+          "command": "resources.properties",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)Remote$/",
           "group": "9_properties@1"
         },
         {
-          "command": "personalResources.connectFolder",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(project|pin|visit)Offline$/",
+          "command": "resources.connectFolder",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(project|pin|visit)Offline$/",
           "group": "2_open@0"
         },
         {
-          "command": "personalResources.cancel",
-          "when": "view =~ /^personalResources\\.(tasks|explorerTasks)$/ && viewItem == running",
+          "command": "resources.cancel",
+          "when": "view =~ /^resources\\.(tasks|explorerTasks)$/ && viewItem == running",
           "group": "inline"
         },
         {
-          "command": "personalResources.retry",
-          "when": "view =~ /^personalResources\\.(tasks|explorerTasks)$/ && viewItem == failed",
+          "command": "resources.retry",
+          "when": "view =~ /^resources\\.(tasks|explorerTasks)$/ && viewItem == failed",
           "group": "inline"
         },
         {
-          "command": "personalResources.git.connect",
-          "when": "view == personalResources.git.repos && viewItem == gitOffline",
+          "command": "resources.git.connect",
+          "when": "view == resources.git.repos && viewItem == gitOffline",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.git.open",
-          "when": "view == personalResources.git.repos && viewItem == gitHost",
+          "command": "resources.git.open",
+          "when": "view == resources.git.repos && viewItem == gitHost",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.git.scan",
-          "when": "view == personalResources.git.repos && viewItem == gitHost",
+          "command": "resources.git.scan",
+          "when": "view == resources.git.repos && viewItem == gitHost",
           "group": "inline@2"
         },
         {
-          "command": "personalResources.git.full",
-          "when": "view == personalResources.git.repos && viewItem == gitActive",
+          "command": "resources.git.full",
+          "when": "view == resources.git.repos && viewItem == gitActive",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.git.pin",
-          "when": "view == personalResources.git.repos && viewItem == gitActive",
+          "command": "resources.git.pin",
+          "when": "view == resources.git.repos && viewItem == gitActive",
           "group": "inline@2"
         },
         {
-          "command": "personalResources.git.close",
-          "when": "view == personalResources.git.repos && viewItem == gitActive",
+          "command": "resources.git.close",
+          "when": "view == resources.git.repos && viewItem == gitActive",
           "group": "inline@3"
         },
         {
-          "command": "personalResources.git.pin",
-          "when": "view == personalResources.git.repos && viewItem == gitRecent",
+          "command": "resources.git.pin",
+          "when": "view == resources.git.repos && viewItem == gitRecent",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.git.options",
-          "when": "view == personalResources.git.repos && viewItem =~ /^git(Recent|Active)$/",
+          "command": "resources.git.options",
+          "when": "view == resources.git.repos && viewItem =~ /^git(Recent|Active)$/",
           "group": "2_repo@1"
         },
         {
-          "command": "personalResources.git.forget",
-          "when": "view == personalResources.git.repos && viewItem =~ /^git(Recent|Active)$/",
+          "command": "resources.git.forget",
+          "when": "view == resources.git.repos && viewItem =~ /^git(Recent|Active)$/",
           "group": "2_repo@2"
         },
         {
-          "command": "personalResources.clearRecent",
-          "when": "view =~ /^personalResources\\.(files|explorerFiles)$/ && viewItem == recent",
+          "command": "resources.clearRecent",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == recent",
           "group": "1_files"
         },
         {
-          "command": "personalResources.searchHere",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "command": "resources.searchHere",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
           "group": "4_search@2"
         },
         {
-          "command": "personalResources.followLog",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^file(Remote)?$/",
+          "command": "resources.followLog",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^file(Remote)?$/",
           "group": "4_resources"
         },
         {
-          "command": "personalResources.compareLocal",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == fileRemote",
+          "command": "resources.compareLocal",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == fileRemote",
           "group": "4_resources"
         },
         {
-          "command": "personalResources.fileBackups",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == fileRemote",
+          "command": "resources.fileBackups",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == fileRemote",
           "group": "4_resources"
         },
         {
-          "command": "personalResources.envView",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == connected",
+          "command": "resources.envView",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == connected",
           "group": "4_resources"
         },
         {
-          "command": "personalResources.snippets",
-          "when": "view =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == connected",
+          "command": "resources.snippets",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == connected",
           "group": "4_resources"
         },
         {
-          "command": "personalResources.cancelHostTasks",
-          "when": "view =~ /^personalResources\\.(tasks|explorerTasks)$/ && viewItem == taskHost",
+          "command": "resources.cancelHostTasks",
+          "when": "view =~ /^resources\\.(tasks|explorerTasks)$/ && viewItem == taskHost",
           "group": "inline"
         }
       ],
       "commandPalette": [
         {
-          "command": "personalResources.pickProject",
+          "command": "resources.pickProject",
           "when": "false"
         },
         {
-          "command": "personalResources.cut",
+          "command": "resources.cut",
           "when": "false"
         },
         {
-          "command": "personalResources.copy",
+          "command": "resources.copy",
           "when": "false"
         },
         {
-          "command": "personalResources.paste",
+          "command": "resources.paste",
           "when": "false"
         },
         {
-          "command": "personalResources.copyPath",
+          "command": "resources.copyPath",
           "when": "false"
         },
         {
-          "command": "personalResources.copyRelativePath",
+          "command": "resources.copyRelativePath",
           "when": "false"
         },
         {
-          "command": "personalResources.revealInOS",
+          "command": "resources.revealInOS",
           "when": "false"
         },
         {
-          "command": "personalResources.findInFolder",
+          "command": "resources.findInFolder",
           "when": "false"
         },
         {
-          "command": "personalResources.localProperties",
+          "command": "resources.localProperties",
           "when": "false"
         },
         {
-          "command": "personalResources.pin",
+          "command": "resources.pin",
           "when": "false"
         },
         {
-          "command": "personalResources.unpin",
+          "command": "resources.unpin",
           "when": "false"
         },
         {
-          "command": "personalResources.cancel",
+          "command": "resources.cancel",
           "when": "false"
         },
         {
-          "command": "personalResources.retry",
+          "command": "resources.retry",
           "when": "false"
         },
         {
-          "command": "personalResources.task",
+          "command": "resources.task",
           "when": "false"
         },
         {
-          "command": "personalResources.reveal",
+          "command": "resources.reveal",
           "when": "false"
         },
         {
-          "command": "personalResources.rename",
+          "command": "resources.rename",
           "when": "false"
         },
         {
-          "command": "personalResources.properties",
+          "command": "resources.properties",
           "when": "false"
         },
         {
-          "command": "personalResources.delete",
+          "command": "resources.delete",
           "when": "false"
         },
         {
-          "command": "personalResources.download",
+          "command": "resources.download",
           "when": "false"
         },
         {
-          "command": "personalResources.upload",
+          "command": "resources.upload",
           "when": "false"
         },
         {
-          "command": "personalResources.newFile",
+          "command": "resources.newFile",
           "when": "false"
         },
         {
-          "command": "personalResources.newFolder",
+          "command": "resources.newFolder",
           "when": "false"
         },
         {
-          "command": "personalResources.git.fetch",
+          "command": "resources.git.fetch",
           "when": "false"
         },
         {
-          "command": "personalResources.git.pull",
+          "command": "resources.git.pull",
           "when": "false"
         },
         {
-          "command": "personalResources.git.push",
+          "command": "resources.git.push",
           "when": "false"
         },
         {
-          "command": "personalResources.git.stage",
+          "command": "resources.git.stage",
           "when": "false"
         },
         {
-          "command": "personalResources.git.unstage",
+          "command": "resources.git.unstage",
           "when": "false"
         },
         {
-          "command": "personalResources.git.discard",
+          "command": "resources.git.discard",
           "when": "false"
         },
         {
-          "command": "personalResources.git.commit",
+          "command": "resources.git.commit",
           "when": "false"
         },
         {
-          "command": "personalResources.git.refresh",
+          "command": "resources.git.refresh",
           "when": "false"
         },
         {
-          "command": "personalResources.git.switch",
+          "command": "resources.git.switch",
           "when": "false"
         },
         {
-          "command": "personalResources.git.branches",
+          "command": "resources.git.branches",
           "when": "false"
         },
         {
-          "command": "personalResources.git.remotes",
+          "command": "resources.git.remotes",
           "when": "false"
         },
         {
-          "command": "personalResources.git.stashes",
+          "command": "resources.git.stashes",
           "when": "false"
         },
         {
-          "command": "personalResources.git.tags",
+          "command": "resources.git.tags",
           "when": "false"
         },
         {
-          "command": "personalResources.git.worktrees",
+          "command": "resources.git.worktrees",
           "when": "false"
         },
         {
-          "command": "personalResources.git.full",
+          "command": "resources.git.full",
           "when": "false"
         },
         {
-          "command": "personalResources.git.diff",
+          "command": "resources.git.diff",
           "when": "false"
         },
         {
-          "command": "personalResources.git.pin",
+          "command": "resources.git.pin",
           "when": "false"
         },
         {
-          "command": "personalResources.git.close",
+          "command": "resources.git.close",
           "when": "false"
         },
         {
-          "command": "personalResources.git.connect",
+          "command": "resources.git.connect",
           "when": "false"
         },
         {
-          "command": "personalResources.git.options",
+          "command": "resources.git.options",
           "when": "false"
         },
         {
-          "command": "personalResources.git.menu",
+          "command": "resources.git.menu",
           "when": "false"
         },
         {
-          "command": "personalResources.git.forget",
+          "command": "resources.git.forget",
           "when": "false"
         },
         {
-          "command": "personalResources.removeProject",
+          "command": "resources.removeProject",
           "when": "false"
         },
         {
-          "command": "personalResources.connectFolder",
+          "command": "resources.connectFolder",
           "when": "false"
         },
         {
-          "command": "personalResources.cancelHostTasks",
+          "command": "resources.cancelHostTasks",
           "when": "false",
           "group": ""
         },
         {
-          "command": "personalResources.searchHere",
+          "command": "resources.searchHere",
           "when": "false",
           "group": ""
         }
       ],
       "explorer/context": [
         {
-          "command": "personalResources.explore",
+          "command": "resources.explore",
           "when": "explorerResourceIsFolder && resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)",
           "group": "1_repo@0"
         },
         {
-          "command": "personalResources.git.full",
+          "command": "resources.git.full",
           "when": "explorerResourceIsFolder && (resourceScheme == file || (resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)))",
           "group": "1_repo@1"
         },
         {
-          "command": "personalResources.addProject",
+          "command": "resources.addProject",
           "when": "explorerResourceIsFolder && (resourceScheme == file || resourceScheme == resources-ssh || (resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)))",
           "group": "1_repo@2"
         },
         {
-          "command": "personalResources.searchHere",
+          "command": "resources.searchHere",
           "when": "explorerResourceIsFolder && resourceScheme == file",
           "group": "4_search"
         }
       ],
       "scm/repository": [
         {
-          "command": "personalResources.git.pull",
+          "command": "resources.git.pull",
           "when": "scmProvider == resourcesGit",
           "group": "1_header@1"
         },
         {
-          "command": "personalResources.git.push",
+          "command": "resources.git.push",
           "when": "scmProvider == resourcesGit",
           "group": "1_header@2"
         },
         {
-          "command": "personalResources.git.switch",
+          "command": "resources.git.switch",
           "when": "scmProvider == resourcesGit",
           "group": "1_header@3"
         },
         {
-          "command": "personalResources.git.fetch",
+          "command": "resources.git.fetch",
           "when": "scmProvider == resourcesGit",
           "group": "1_header@4"
         },
         {
-          "command": "personalResources.git.commit",
+          "command": "resources.git.commit",
           "when": "scmProvider == resourcesGit",
           "group": "2_commit@1"
         },
         {
-          "command": "personalResources.git.branches",
+          "command": "resources.git.branches",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@1"
         },
         {
-          "command": "personalResources.git.remotes",
+          "command": "resources.git.remotes",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@2"
         },
         {
-          "command": "personalResources.git.stashes",
+          "command": "resources.git.stashes",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@3"
         },
         {
-          "command": "personalResources.git.tags",
+          "command": "resources.git.tags",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@4"
         },
         {
-          "command": "personalResources.git.worktrees",
+          "command": "resources.git.worktrees",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@5"
         },
         {
-          "command": "personalResources.git.refresh",
+          "command": "resources.git.refresh",
           "when": "scmProvider == resourcesGit",
           "group": "3_footer@1"
         },
         {
-          "command": "personalResources.git.menu",
+          "command": "resources.git.menu",
           "when": "scmProvider == resourcesGit",
           "group": "3_footer@2"
         },
         {
-          "command": "personalResources.git.close",
+          "command": "resources.git.close",
           "when": "scmProvider == resourcesGit",
           "group": "3_footer@3"
         },
         {
-          "command": "personalResources.git.full",
+          "command": "resources.git.full",
           "when": "scmProvider == resourcesGit || (scmProvider == git && remoteName != ssh-remote && scmProviderRootUri =~ /^file:/)",
           "group": "1_resources"
         }
       ],
       "scm/sourceControl": [
         {
-          "command": "personalResources.git.close",
+          "command": "resources.git.close",
           "when": "scmProvider == resourcesGit",
           "group": "navigation@1"
         },
         {
-          "command": "personalResources.git.full",
+          "command": "resources.git.full",
           "when": "scmProvider == resourcesGit || (scmProvider == git && remoteName != ssh-remote && scmProviderRootUri =~ /^file:/)",
           "group": "1_resources"
         }
       ],
       "scm/title": [
         {
-          "command": "personalResources.git.switch",
+          "command": "resources.git.switch",
           "when": "scmProvider == resourcesGit",
           "group": "1_header@1"
         },
         {
-          "command": "personalResources.git.branches",
+          "command": "resources.git.branches",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@1"
         },
         {
-          "command": "personalResources.git.remotes",
+          "command": "resources.git.remotes",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@2"
         },
         {
-          "command": "personalResources.git.stashes",
+          "command": "resources.git.stashes",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@3"
         },
         {
-          "command": "personalResources.git.tags",
+          "command": "resources.git.tags",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@4"
         },
         {
-          "command": "personalResources.git.worktrees",
+          "command": "resources.git.worktrees",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@5"
         },
         {
-          "command": "personalResources.git.commit",
+          "command": "resources.git.commit",
           "when": "scmProvider == resourcesGit",
           "group": "navigation@1"
         },
         {
-          "command": "personalResources.git.refresh",
+          "command": "resources.git.refresh",
           "when": "scmProvider == resourcesGit",
           "group": "navigation@2"
         },
         {
-          "command": "personalResources.git.full",
+          "command": "resources.git.full",
           "when": "scmProvider == resourcesGit",
           "group": "1_resources"
         },
         {
-          "command": "personalResources.git.fetch",
+          "command": "resources.git.fetch",
           "when": "scmProvider == resourcesGit",
           "group": "1_git@1"
         },
         {
-          "command": "personalResources.git.pull",
+          "command": "resources.git.pull",
           "when": "scmProvider == resourcesGit",
           "group": "1_git@2"
         },
         {
-          "command": "personalResources.git.push",
+          "command": "resources.git.push",
           "when": "scmProvider == resourcesGit",
           "group": "1_git@3"
         },
         {
-          "command": "personalResources.git.menu",
+          "command": "resources.git.menu",
           "when": "scmProvider == resourcesGit",
           "group": "1_git@4"
         },
         {
-          "command": "personalResources.git.accounts",
+          "command": "resources.git.accounts",
           "when": "scmProvider == resourcesGit",
           "group": "1_git@5"
         },
         {
-          "command": "personalResources.git.activities",
+          "command": "resources.git.activities",
           "when": "scmProvider == resourcesGit",
           "group": "1_git@6"
         }
       ],
       "scm/resourceGroup/context": [
         {
-          "command": "personalResources.git.stage",
+          "command": "resources.git.stage",
           "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.git.discard",
+          "command": "resources.git.discard",
           "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
           "group": "inline@2"
         },
         {
-          "command": "personalResources.git.unstage",
+          "command": "resources.git.unstage",
           "when": "scmProvider == resourcesGit && scmResourceGroup == index",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.git.stage",
+          "command": "resources.git.stage",
           "when": "scmProvider == resourcesGit && scmResourceGroup == conflicts",
           "group": "inline@1"
         }
       ],
       "scm/resourceState/context": [
         {
-          "command": "personalResources.git.stage",
+          "command": "resources.git.stage",
           "when": "scmProvider == resourcesGit && scmResourceGroup == changes && scmResourceState != nestedRepository",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.git.discard",
+          "command": "resources.git.discard",
           "when": "scmProvider == resourcesGit && scmResourceGroup == changes && scmResourceState != nestedRepository",
           "group": "inline@2"
         },
         {
-          "command": "personalResources.git.unstage",
+          "command": "resources.git.unstage",
           "when": "scmProvider == resourcesGit && scmResourceGroup == index",
           "group": "inline@1"
         },
         {
-          "command": "personalResources.git.stage",
+          "command": "resources.git.stage",
           "when": "scmProvider == resourcesGit && scmResourceGroup == conflicts",
           "group": "inline@1"
         }
       ],
       "editor/title/context": [
         {
-          "command": "personalResources.locateFile",
+          "command": "resources.locateFile",
           "when": "resourceScheme == file || resourceScheme == resources-ssh || (resourceScheme == vscode-remote && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container))",
           "group": "navigation@8"
         },
         {
-          "command": "personalResources.followLog",
+          "command": "resources.followLog",
           "when": "resourceScheme == resources-ssh",
           "group": "4_resources"
         },
         {
-          "command": "personalResources.compareLocal",
+          "command": "resources.compareLocal",
           "when": "resourceScheme == resources-ssh",
           "group": "4_resources"
         },
         {
-          "command": "personalResources.fileBackups",
+          "command": "resources.fileBackups",
           "when": "resourceScheme == resources-ssh",
           "group": "4_resources"
         },
         {
-          "command": "personalResources.reviewRemote",
+          "command": "resources.reviewRemote",
           "when": "resourceScheme == resources-ssh",
           "group": "4_resources"
         }
@@ -1684,226 +1684,226 @@
     },
     "keybindings": [
       {
-        "command": "personalResources.completeFolderPath",
+        "command": "resources.completeFolderPath",
         "key": "tab",
-        "when": "inQuickOpen && personalResources.addFolderPicker"
+        "when": "inQuickOpen && resources.addFolderPicker"
       },
       {
-        "command": "personalResources.nextFolderCandidate",
+        "command": "resources.nextFolderCandidate",
         "key": "down",
-        "when": "inQuickOpen && personalResources.addFolderPicker"
+        "when": "inQuickOpen && resources.addFolderPicker"
       },
       {
-        "command": "personalResources.previousFolderCandidate",
+        "command": "resources.previousFolderCandidate",
         "key": "up",
-        "when": "inQuickOpen && personalResources.addFolderPicker"
+        "when": "inQuickOpen && resources.addFolderPicker"
       },
       {
-        "command": "personalResources.toggleFolderSelection",
+        "command": "resources.toggleFolderSelection",
         "key": "space",
-        "when": "inQuickOpen && personalResources.addFolderPicker && personalResources.addFolderCandidateFocused"
+        "when": "inQuickOpen && resources.addFolderPicker && resources.addFolderCandidateFocused"
       },
       {
-        "command": "personalResources.enterFolderCandidate",
+        "command": "resources.enterFolderCandidate",
         "key": "enter",
-        "when": "inQuickOpen && personalResources.addFolderPicker"
+        "when": "inQuickOpen && resources.addFolderPicker"
       },
       {
-        "command": "personalResources.finishFolderSelection",
+        "command": "resources.finishFolderSelection",
         "key": "ctrl+enter",
         "mac": "cmd+enter",
-        "when": "inQuickOpen && personalResources.addFolderPicker"
+        "when": "inQuickOpen && resources.addFolderPicker"
       },
       {
-        "command": "personalResources.copyPath",
+        "command": "resources.copyPath",
         "key": "ctrl+alt+c",
         "win": "shift+alt+c",
         "mac": "cmd+alt+c",
-        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "workspace"
         }
       },
       {
-        "command": "personalResources.copyPath",
+        "command": "resources.copyPath",
         "key": "ctrl+alt+c",
         "win": "shift+alt+c",
         "mac": "cmd+alt+c",
-        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "files"
         }
       },
       {
-        "command": "personalResources.copyRelativePath",
+        "command": "resources.copyRelativePath",
         "key": "ctrl+shift+alt+c",
         "win": "ctrl+k ctrl+shift+c",
         "mac": "cmd+shift+alt+c",
-        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "workspace"
         }
       },
       {
-        "command": "personalResources.copyRelativePath",
+        "command": "resources.copyRelativePath",
         "key": "ctrl+shift+alt+c",
         "win": "ctrl+k ctrl+shift+c",
         "mac": "cmd+shift+alt+c",
-        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "files"
         }
       },
       {
-        "command": "personalResources.findInFolder",
+        "command": "resources.findInFolder",
         "key": "shift+alt+f",
-        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "workspace"
         }
       },
       {
-        "command": "personalResources.findInFolder",
+        "command": "resources.findInFolder",
         "key": "shift+alt+f",
-        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "files"
         }
       },
       {
-        "command": "personalResources.copy",
+        "command": "resources.copy",
         "key": "ctrl+c",
-        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "workspace"
         }
       },
       {
-        "command": "personalResources.copy",
+        "command": "resources.copy",
         "key": "ctrl+c",
-        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "files"
         }
       },
       {
-        "command": "personalResources.paste",
+        "command": "resources.paste",
         "key": "ctrl+v",
-        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "workspace"
         }
       },
       {
-        "command": "personalResources.paste",
+        "command": "resources.paste",
         "key": "ctrl+v",
-        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "files"
         }
       },
       {
-        "command": "personalResources.cut",
+        "command": "resources.cut",
         "key": "ctrl+x",
-        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "workspace"
         }
       },
       {
-        "command": "personalResources.cut",
+        "command": "resources.cut",
         "key": "ctrl+x",
-        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "files"
         }
       },
       {
-        "command": "personalResources.rename",
+        "command": "resources.rename",
         "key": "f2",
-        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "workspace"
         }
       },
       {
-        "command": "personalResources.rename",
+        "command": "resources.rename",
         "key": "f2",
-        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "files"
         }
       },
       {
-        "command": "personalResources.delete",
+        "command": "resources.delete",
         "key": "delete",
-        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "workspace"
         }
       },
       {
-        "command": "personalResources.delete",
+        "command": "resources.delete",
         "key": "delete",
-        "when": "focusedView =~ /^personalResources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
         "args": {
           "filesPane": "files"
         }
       },
       {
-        "command": "personalResources.refresh",
+        "command": "resources.refresh",
         "key": "f5",
-        "when": "focusedView =~ /^personalResources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && listFocus && !inputFocus"
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && listFocus && !inputFocus"
       },
       {
-        "command": "personalResources.quickFile",
+        "command": "resources.quickFile",
         "key": "ctrl+p",
         "mac": "cmd+p",
-        "when": "config.personalResources.search.overrideNativeShortcuts && !inQuickOpen && !terminalFocus"
+        "when": "config.resources.search.overrideNativeShortcuts && !inQuickOpen && !terminalFocus"
       },
       {
-        "command": "personalResources.searchSidebar",
+        "command": "resources.searchSidebar",
         "key": "ctrl+shift+f",
         "mac": "cmd+shift+f",
-        "when": "config.personalResources.search.overrideNativeShortcuts && !inQuickOpen && !terminalFocus"
+        "when": "config.resources.search.overrideNativeShortcuts && !inQuickOpen && !terminalFocus"
       }
     ],
     "configuration": {
       "title": "Resources",
       "properties": {
-        "personalResources.sshConfig": {
+        "resources.sshConfig": {
           "type": "string",
           "default": "",
           "scope": "application",
           "description": "%sshConfig.description%"
         },
-        "personalResources.interval": {
+        "resources.interval": {
           "type": "integer",
           "default": 1,
           "minimum": 1,
           "maximum": 60,
           "description": "%interval.description%"
         },
-        "personalResources.backgroundInterval": {
+        "resources.backgroundInterval": {
           "type": "integer",
           "default": 5,
           "minimum": 1,
           "maximum": 120,
           "description": "%backgroundInterval.description%"
         },
-        "personalResources.monitor.historyMinutes": {
+        "resources.monitor.historyMinutes": {
           "type": "integer",
           "default": 5,
           "minimum": 1,
           "maximum": 120,
           "description": "%monitor.historyMinutes.description%"
         },
-        "personalResources.git.autoOpenPreview": {
+        "resources.git.autoOpenPreview": {
           "type": "boolean",
           "default": true,
           "description": "%git.autoOpenPreview.description%"
         },
-        "personalResources.git.commitDetailsPosition": {
+        "resources.git.commitDetailsPosition": {
           "type": "string",
           "scope": "window",
           "default": "bottom",
@@ -1917,13 +1917,13 @@
           ],
           "description": "%git.commitDetailsPosition.description%"
         },
-        "personalResources.git.autoRepositoryDetection": {
+        "resources.git.autoRepositoryDetection": {
           "type": "boolean",
           "default": true,
           "scope": "application",
           "description": "%git.autoRepositoryDetection.description%"
         },
-        "personalResources.git.scanRepositories": {
+        "resources.git.scanRepositories": {
           "type": "array",
           "default": [],
           "scope": "application",
@@ -1932,7 +1932,7 @@
             "type": "string"
           }
         },
-        "personalResources.git.scanMaxDepth": {
+        "resources.git.scanMaxDepth": {
           "type": "integer",
           "default": 1,
           "scope": "application",
@@ -1940,7 +1940,7 @@
           "minimum": 0,
           "maximum": 12
         },
-        "personalResources.git.ignoredFolders": {
+        "resources.git.ignoredFolders": {
           "type": "array",
           "default": [
             ".git",
@@ -1953,7 +1953,7 @@
             "type": "string"
           }
         },
-        "personalResources.git.autoFetch": {
+        "resources.git.autoFetch": {
           "type": "string",
           "default": "periodic",
           "scope": "application",
@@ -1964,21 +1964,21 @@
             "manual"
           ]
         },
-        "personalResources.git.fetchInterval": {
+        "resources.git.fetchInterval": {
           "type": "integer",
           "default": 5,
           "scope": "application",
           "description": "%git.fetchInterval.description%",
           "minimum": 1
         },
-        "personalResources.git.stallSeconds": {
+        "resources.git.stallSeconds": {
           "type": "integer",
           "default": 30,
           "scope": "application",
           "description": "%git.stallSeconds.description%",
           "minimum": 1
         },
-        "personalResources.git.activityHistoryThreshold": {
+        "resources.git.activityHistoryThreshold": {
           "type": "integer",
           "default": 100,
           "scope": "application",
@@ -1986,26 +1986,26 @@
           "minimum": 0,
           "maximum": 350
         },
-        "personalResources.git.activityRetentionMinutes": {
+        "resources.git.activityRetentionMinutes": {
           "type": "integer",
           "default": 10,
           "scope": "application",
           "description": "%git.activityRetentionMinutes.description%",
           "minimum": 0
         },
-        "personalResources.git.hostOverrides": {
+        "resources.git.hostOverrides": {
           "type": "object",
           "default": {},
           "scope": "application",
           "description": "%git.hostOverrides.description%"
         },
-        "personalResources.git.repositoryOverrides": {
+        "resources.git.repositoryOverrides": {
           "type": "object",
           "default": {},
           "scope": "application",
           "description": "%git.repositoryOverrides.description%"
         },
-        "personalResources.git.authorization": {
+        "resources.git.authorization": {
           "type": "string",
           "default": "auto",
           "scope": "application",
@@ -2023,19 +2023,19 @@
           ],
           "markdownDescription": "%git.authorization.markdownDescription%"
         },
-        "personalResources.profiles.autoConnect": {
+        "resources.profiles.autoConnect": {
           "type": "boolean",
           "default": true,
           "scope": "application",
           "description": "%profiles.autoConnect.description%"
         },
-        "personalResources.profiles.autoMonitor": {
+        "resources.profiles.autoMonitor": {
           "type": "boolean",
           "default": true,
           "scope": "application",
           "description": "%profiles.autoMonitor.description%"
         },
-        "personalResources.profiles.onSwitch": {
+        "resources.profiles.onSwitch": {
           "type": "string",
           "default": "stopMonitoring",
           "scope": "application",
@@ -2051,7 +2051,7 @@
             "%profiles.onSwitch.disconnect%"
           ]
         },
-        "personalResources.remote.helperMode": {
+        "resources.remote.helperMode": {
           "type": "string",
           "scope": "application",
           "default": "auto",
@@ -2072,13 +2072,13 @@
             "%remote.helperMode.never%"
           ]
         },
-        "personalResources.remote.autoMonitor": {
+        "resources.remote.autoMonitor": {
           "type": "boolean",
           "default": true,
           "scope": "application",
           "description": "%remote.autoMonitor.description%"
         },
-        "personalResources.tabs.remoteLabel": {
+        "resources.tabs.remoteLabel": {
           "type": "string",
           "scope": "window",
           "enum": ["smart", "always", "iconOnly"],
@@ -2090,44 +2090,44 @@
             "%tabs.remoteLabel.iconOnly%"
           ]
         },
-        "personalResources.files.integrateInExplorer": {
+        "resources.files.integrateInExplorer": {
           "type": "boolean",
           "default": true,
           "scope": "application",
           "description": "%files.integrateInExplorer.description%"
         },
-        "personalResources.files.autoReveal": {
+        "resources.files.autoReveal": {
           "type": "boolean",
           "default": true,
           "scope": "window",
           "description": "%files.autoReveal.description%"
         },
-        "personalResources.files.useSystemFolderPicker": {
+        "resources.files.useSystemFolderPicker": {
           "type": "boolean",
           "default": false,
           "scope": "application",
           "description": "%files.useSystemFolderPicker.description%"
         },
-        "personalResources.files.directoryPageSize": {
+        "resources.files.directoryPageSize": {
           "type": "integer",
           "default": 10000,
           "minimum": 0,
           "scope": "window",
           "description": "%files.directoryPageSize.description%"
         },
-        "personalResources.search.overrideNativeShortcuts": {
+        "resources.search.overrideNativeShortcuts": {
           "type": "boolean",
           "default": false,
           "scope": "application",
           "description": "%search.overrideNativeShortcuts.description%"
         },
-        "personalResources.search.everything": {
+        "resources.search.everything": {
           "type": "boolean",
           "default": true,
           "scope": "application",
           "description": "%search.everything.description%"
         },
-        "personalResources.search.memoryMB": {
+        "resources.search.memoryMB": {
           "type": "integer",
           "default": 128,
           "minimum": 0,
@@ -2135,7 +2135,7 @@
           "scope": "application",
           "description": "%search.memoryMB.description%"
         },
-        "personalResources.search.diskMB": {
+        "resources.search.diskMB": {
           "type": "integer",
           "default": 512,
           "minimum": 0,
@@ -2143,7 +2143,7 @@
           "scope": "application",
           "description": "%search.diskMB.description%"
         },
-        "personalResources.search.retentionDays": {
+        "resources.search.retentionDays": {
           "type": "integer",
           "default": 30,
           "minimum": 1,
@@ -2151,7 +2151,7 @@
           "scope": "application",
           "description": "%search.retentionDays.description%"
         },
-        "personalResources.search.largeFolderThreshold": {
+        "resources.search.largeFolderThreshold": {
           "type": "integer",
           "default": 50000,
           "minimum": 10,
@@ -2159,7 +2159,7 @@
           "scope": "application",
           "description": "%search.largeFolderThreshold.description%"
         },
-        "personalResources.transfers.relayMB": {
+        "resources.transfers.relayMB": {
           "type": "integer",
           "default": 100,
           "minimum": 0,
@@ -2167,7 +2167,7 @@
           "scope": "application",
           "description": "%transfers.relayMB.description%"
         },
-        "personalResources.transfers.relaySeconds": {
+        "resources.transfers.relaySeconds": {
           "type": "integer",
           "default": 30,
           "minimum": 1,
@@ -2175,7 +2175,7 @@
           "scope": "application",
           "description": "%transfers.relaySeconds.description%"
         },
-        "personalResources.files.backupCount": {
+        "resources.files.backupCount": {
           "type": "integer",
           "default": 0,
           "minimum": 0,
@@ -2183,7 +2183,7 @@
           "scope": "application",
           "description": "%files.backupCount.description%"
         },
-        "personalResources.files.logLines": {
+        "resources.files.logLines": {
           "type": "integer",
           "default": 5000,
           "minimum": 100,
@@ -2191,7 +2191,7 @@
           "scope": "application",
           "description": "%files.logLines.description%"
         },
-        "personalResources.files.backupCountByServer": {
+        "resources.files.backupCountByServer": {
           "type": "object",
           "additionalProperties": {
             "type": "integer",
@@ -2206,11 +2206,11 @@
     },
     "viewsWelcome": [
       {
-        "view": "personalResources.workspace",
+        "view": "resources.workspace",
         "contents": "%workspace.welcome%"
       },
       {
-        "view": "personalResources.explorerWorkspace",
+        "view": "resources.explorerWorkspace",
         "contents": "%workspace.welcome%"
       }
     ]

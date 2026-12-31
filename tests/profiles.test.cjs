@@ -166,9 +166,9 @@ test('Explorer and dedicated Files use distinct views with complementary conditi
     .flat()
     .map((x) => x.id)
   assert.equal(ids.length, new Set(ids).size)
-  const cfg = 'personalResources.files.integrateInExplorer'
+  const cfg = 'resources.files.integrateInExplorer'
   assert.equal(c.configuration.properties[cfg].default, true)
-  const standalone = c.views['personalResources-filesContainer']
+  const standalone = c.views['resources-filesContainer']
   assert.equal(standalone.length, 3)
   assert.equal(c.views.explorer.length, 3)
   for (const view of standalone) assert.equal(view.when, '!config.' + cfg)
@@ -181,8 +181,8 @@ test('Explorer and dedicated Files use distinct views with complementary conditi
 })
 test('workspace header opens a picker independently of the folder context menus', () => {
   const { menus } = require('../package.json').contributes
-  const picker = 'personalResources.pickProject'
-  const add = 'personalResources.addProject'
+  const picker = 'resources.pickProject'
+  const add = 'resources.addProject'
   const button = menus['view/title'].find((entry) => entry.command === picker)
   assert.ok(button.group.startsWith('navigation'))
   assert.ok(button.when.includes('workspace|explorerWorkspace'))
@@ -197,18 +197,18 @@ test('folder menus group native actions first and scope transfers and root opera
   const { menus, keybindings } = require('../package.json').contributes
   const server = menus['view/item/context'].filter(({ group }) => group?.startsWith('1_server@'))
   for (const action of ['monitor', 'terminal', 'addForward', 'services', 'cron'])
-    assert.ok(server.some(({ command }) => command === 'personalResources.' + action))
+    assert.ok(server.some(({ command }) => command === 'resources.' + action))
   const menu = (kind, view = 'explorerWorkspace') =>
     menus['view/item/context']
       .filter(({ when, group }) => {
         if (group === 'inline') return false
         const match = when.match(/^view =~ \/(.+)\/ && viewItem =~ \/(.+)\/$/)
         return (
-          match && new RegExp(match[1]).test('personalResources.' + view) && new RegExp(match[2]).test(kind)
+          match && new RegExp(match[1]).test('resources.' + view) && new RegExp(match[2]).test(kind)
         )
       })
       .sort((a, b) => a.group.localeCompare(b.group))
-      .map(({ command }) => command.slice('personalResources.'.length))
+      .map(({ command }) => command.slice('resources.'.length))
   const local = menu('project')
   assert.deepEqual(local, [
     'newFile',
@@ -228,7 +228,7 @@ test('folder menus group native actions first and scope transfers and root opera
     'localProperties',
   ])
   assert.deepEqual(menu('project', 'workspace'), local)
-  const folderGit = menus['explorer/context'].find((entry) => entry.command === 'personalResources.git.full')
+  const folderGit = menus['explorer/context'].find((entry) => entry.command === 'resources.git.full')
   for (const target of ['file', 'ssh-remote', 'wsl', 'dev-container', 'attached-container'])
     assert.ok(folderGit?.when.includes('== ' + target), 'Git folder action available for ' + target)
   const remote = menu('projectRemote')
@@ -250,8 +250,8 @@ test('folder menus group native actions first and scope transfers and root opera
     for (const action of ['copyPath', 'copyRelativePath', 'findInFolder']) {
       const binding = keybindings.find(
         (x) =>
-          x.command === 'personalResources.' + action &&
-          new RegExp(x.when.match(/focusedView =~ \/(.+?)\//)[1]).test('personalResources.' + view),
+          x.command === 'resources.' + action &&
+          new RegExp(x.when.match(/focusedView =~ \/(.+?)\//)[1]).test('resources.' + view),
       )
       assert.equal(binding.args.filesPane, view.toLowerCase().includes('workspace') ? 'workspace' : 'files')
     }

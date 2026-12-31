@@ -57,7 +57,7 @@ export function registerQuickStart(
       }
     }
     const changes = v.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('personalResources')) refresh()
+      if (e.affectsConfiguration('resources')) refresh()
     })
     panel.onDidDispose(() => {
       changes.dispose()
@@ -74,23 +74,23 @@ export function registerQuickStart(
             await apply(message.choices)
             return
           case 'sshConfig':
-            await v.commands.executeCommand('personalResources.config')
+            await v.commands.executeCommand('resources.config')
             return
           case 'files':
             await v.commands.executeCommand(
               settings().get('files.integrateInExplorer')
-                ? 'personalResources.explorerFiles.focus'
-                : 'personalResources.files.focus',
+                ? 'resources.explorerFiles.focus'
+                : 'resources.files.focus',
             )
             return
           case 'monitor':
-            await v.commands.executeCommand('personalResources.monitor.focus')
+            await v.commands.executeCommand('resources.monitor.focus')
             return
           case 'git':
             await v.commands.executeCommand('workbench.view.scm')
             return
           case 'tunnels':
-            await v.commands.executeCommand('personalResources.forward')
+            await v.commands.executeCommand('resources.forward')
             return
           case 'guide':
             await v.commands.executeCommand(
@@ -121,7 +121,7 @@ export function registerQuickStart(
     }
     if (!disposed) open()
   }
-  ctx.subscriptions.push(v.commands.registerCommand('personalResources.quickStart', open), {
+  ctx.subscriptions.push(v.commands.registerCommand('resources.quickStart', open), {
     dispose() {
       disposed = true
       current?.dispose()

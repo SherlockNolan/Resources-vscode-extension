@@ -22,7 +22,7 @@ Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Ini
 
 Double-click the Git tab to keep it open in VS Code. The **Pin Repository** button beside the repository name controls which repository the page shows. Pinning keeps the tab open and adds a small pin to its Git icon. Choose **Follow Repository Selection** to unlock it. The page stays exactly where it is until you select a repository.
 
-When you select a repository in **Source Control → Repositories**, an active Git page follows in place unless its repository is pinned. If another editor or a pinned repository is active, the selection opens in the editor group's preview slot. Disable `personalResources.git.autoOpenPreview` to prevent these automatic previews. VS Code's **Enable Preview** setting also applies. In a remote window, install the matching Resources Remote Helper for selection updates.
+When you select a repository in **Source Control → Repositories**, an active Git page follows in place unless its repository is pinned. If another editor or a pinned repository is active, the selection opens in the editor group's preview slot. Disable `resources.git.autoOpenPreview` to prevent these automatic previews. VS Code's **Enable Preview** setting also applies. In a remote window, install the matching Resources Remote Helper for selection updates.
 
 Press `Ctrl+Shift+G` to return to Source Control. Select **Switch Workspace Profile…** in **Resources Repositories** to open a saved combination of folders and repositories. Resources scans each folder and one level below it by default. Adding a folder also triggers discovery. Only servers you have connected to are scanned.
 
@@ -50,7 +50,7 @@ Right-click a local branch label in the graph and choose **Checkout** followed b
 
 To check whether `loss.backward()` also runs inside the new block, follow **View in File Tree** from the diff. The read-only snapshot shows it one indentation level outside the block. Use **View Changes** to return to the patch.
 
-The inspector opens below history. Choose **… → Commit Details on Right** for a vertical history list with details beside it. This updates `personalResources.git.commitDetailsPosition` in VS Code Settings. Narrow groups temporarily place details below history. Each layout remembers its divider positions. Use the expand icon on the tab strip to focus on details and the restore icon to return.
+The inspector opens below history. Choose **… → Commit Details on Right** for a vertical history list with details beside it. This updates `resources.git.commitDetailsPosition` in VS Code Settings. Narrow groups temporarily place details below history. Each layout remembers its divider positions. Use the expand icon on the tab strip to focus on details and the restore icon to return.
 
 The outer ring marks **HEAD**. Hollow circles mark merges. Each branch label follows the color of its line. Branches that point at the same commit share a color. Green `+` counts inserted lines and red `−` counts deleted lines.
 
@@ -138,7 +138,7 @@ Open **Resources Git: Show Git Activity**. Filter by host and repository, select
 
 **User** contains explicitly started operations, including manual refresh and fetch. **Background** includes automatic refresh, scheduled fetch and the history, commit details and diff that the Git view loads. The view labels those entries **View Read**.
 
-**Clear** removes finished activities matching the current server, repository, and All/User/Background filters. Queued, running, and authorization requests stay in the list. Each window keeps the latest 100 finished activities. Older entries expire 10 minutes after they finish, with a hard limit of 350 finished entries. Search Settings for `personalResources.git.activity` to adjust the [threshold and retention time](settings.md#git).
+**Clear** removes finished activities matching the current server, repository, and All/User/Background filters. Queued, running, and authorization requests stay in the list. Each window keeps the latest 100 finished activities. Older entries expire 10 minutes after they finish, with a hard limit of 350 finished entries. Search Settings for `resources.git.activity` to adjust the [threshold and retention time](settings.md#git).
 
 If a connection drops during a write, **Result unknown** means the command might have completed on the remote host. Reconnect and refresh the repository before deciding whether to retry. Resources does not automatically replay the write.
 

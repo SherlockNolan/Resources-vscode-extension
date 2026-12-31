@@ -159,7 +159,7 @@ async function setup({ system = false, initial, onRead, extraFolders = [] } = {}
     events.emit('accept')
     picker.selectedItems = []
   }
-  const key = (id) => commands.get('personalResources.' + id)()
+  const key = (id) => commands.get('resources.' + id)()
   const check = (predicate) => {
     const item = picker.items.find(predicate)
     assert.ok(item)
@@ -274,7 +274,7 @@ test('a slow listing keeps previous rows, delays progress and applies Tab to the
   const rows = ui.picker.items
   ui.key('nextFolderCandidate')
   ui.type('/slow/pr')
-  assert.deepEqual(ui.contexts.at(-1), ['personalResources.addFolderCandidateFocused', false])
+  assert.deepEqual(ui.contexts.at(-1), ['resources.addFolderCandidateFocused', false])
   ui.key('completeFolderPath')
   assert.equal(ui.picker.items, rows)
   assert.equal(ui.picker.busy, false)
@@ -349,7 +349,7 @@ test('Tab and Enter browse, and Space only toggles a folder explicitly focused b
   assert.deepEqual(await ui.result, [local(path.join(drives[0], 'project')), local(second)])
   assert.deepEqual(ui.connections, [])
   assert.deepEqual(
-    ui.contexts.filter(([key]) => key === 'personalResources.addFolderPicker').map(([, value]) => value),
+    ui.contexts.filter(([key]) => key === 'resources.addFolderPicker').map(([, value]) => value),
     [true, false],
   )
 })
@@ -385,7 +385,7 @@ test('select all and parent navigation only add actual folders to the workspace'
   await ui.listed(path.join(folder, 'data'))
   ui.key('previousFolderCandidate')
   assert.equal(ui.picker.activeItems[0].action, 'parent')
-  assert.deepEqual(ui.contexts.at(-1), ['personalResources.addFolderCandidateFocused', true])
+  assert.deepEqual(ui.contexts.at(-1), ['resources.addFolderCandidateFocused', true])
   ui.key('toggleFolderSelection')
   assert.equal(ui.picker.selectedItems.length, 0)
   assert.equal(ui.picker.value, folder + path.sep)

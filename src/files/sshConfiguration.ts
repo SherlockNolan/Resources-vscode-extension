@@ -31,7 +31,7 @@ export async function sshConfiguration(config: string, add: boolean) {
   )
   if (!pick) return
   if (pick.action === 'settings') {
-    await v.commands.executeCommand('workbench.action.openSettings', 'personalResources.sshConfig')
+    await v.commands.executeCommand('workbench.action.openSettings', 'resources.sshConfig')
     return
   }
   if (pick.action === 'help') {

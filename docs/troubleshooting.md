@@ -23,7 +23,7 @@ The first command prints the effective configuration. Check the hostname, user, 
 
 ## Files and transfers
 
-- **No Files icon.** Open **Explorer → Resources Locations**. To use a separate Activity Bar icon, turn off `personalResources.files.integrateInExplorer`.
+- **No Files icon.** Open **Explorer → Resources Locations**. To use a separate Activity Bar icon, turn off `resources.files.integrateInExplorer`.
 - **A folder will not open.** On a Linux target, test `sftp lab-gpu` from a local terminal. Try `ls` and then `bye`. If the shell works but SFTP fails, check the server's SFTP subsystem. Resources retries a timed-out directory read once on a fresh channel while the host is connected.
 - **A large directory looks incomplete.** Check for **Load more** or **Retry loading**. [Directory batches](files.md#large-directories) also limit sorting, selection, and path suggestions. Check the hidden files toggle for names beginning with a dot.
 - **A save fails.** Keep a separate copy of your edits. Check whether the remote file changed and whether you can create and rename files in its parent directory. See [remote saves](files.md#edit-a-remote-file) for the SFTP requirements.

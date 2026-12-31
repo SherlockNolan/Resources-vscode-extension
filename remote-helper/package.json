@@ -19,27 +19,27 @@
   "engines": { "vscode": "^1.100.0" },
   "extensionKind": ["workspace"],
   "capabilities": { "untrustedWorkspaces": { "supported": false } },
-  "activationEvents": ["onCommand:_personal.resources.remote.request"],
+  "activationEvents": ["onCommand:_resources.remote.request"],
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
       {
-        "command": "personalResources.git.fullRemote",
+        "command": "resources.git.fullRemote",
         "title": "%git.full.title%"
       }
     ],
     "menus": {
-      "commandPalette": [{ "command": "personalResources.git.fullRemote", "when": "false" }],
+      "commandPalette": [{ "command": "resources.git.fullRemote", "when": "false" }],
       "scm/repository": [
         {
-          "command": "personalResources.git.fullRemote",
+          "command": "resources.git.fullRemote",
           "when": "scmProvider == git && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)",
           "group": "1_resources"
         }
       ],
       "scm/sourceControl": [
         {
-          "command": "personalResources.git.fullRemote",
+          "command": "resources.git.fullRemote",
           "when": "scmProvider == git && (remoteName == ssh-remote || remoteName == wsl || remoteName == dev-container || remoteName == attached-container)",
           "group": "1_resources"
         }

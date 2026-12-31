@@ -7,7 +7,7 @@ import { confirm } from '../operations'
 import { Tunnels } from './manager'
 import { localAddress, targetAddress, type Snapshot } from './types'
 
-const viewId = 'personalResources.tunnels'
+const viewId = 'resources.tunnels'
 type Focus = { host: string; add: boolean }
 
 export class TunnelPanel implements v.WebviewViewProvider {
@@ -30,7 +30,7 @@ export class TunnelPanel implements v.WebviewViewProvider {
       () => this.changed(),
     )
     this.status.name = tr('SSH Tunnels')
-    this.status.command = 'personalResources.forward'
+    this.status.command = 'resources.forward'
     ctx.subscriptions.push(
       this.status,
       this.tunnels,
@@ -131,14 +131,14 @@ export class TunnelPanel implements v.WebviewViewProvider {
         this.publish()
         return
       case 'manager':
-        return v.commands.executeCommand('personalResources.manageProfiles', 'environments')
+        return v.commands.executeCommand('resources.manageProfiles', 'environments')
       case 'scope':
         return this.resources.filter('tunnels', m.scope)
       case 'refresh':
         await this.sessions.load()
         return
       case 'config':
-        return v.commands.executeCommand('personalResources.config')
+        return v.commands.executeCommand('resources.config')
       case 'connect':
         if (typeof m.host === 'string' && this.sessions.aliases.includes(m.host))
           await this.sessions.connect(m.host)

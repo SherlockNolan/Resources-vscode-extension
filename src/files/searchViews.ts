@@ -13,8 +13,8 @@ import type { Tree, Item } from './tree'
 import type { FileActions } from './actions'
 import type { Transfers } from './transfers'
 
-const config = () => v.workspace.getConfiguration('personalResources.search')
-const id = 'personalResources.'
+const config = () => v.workspace.getConfiguration('resources.search')
+const id = 'resources.'
 type Render = (web: v.Webview, root: v.Uri, kind: string) => void
 type Register = (name: string, handler: (...args: any[]) => unknown) => unknown
 function query(raw: any): Query {
@@ -232,7 +232,7 @@ export function registerSearch(
     presetRoots: Location[] = [],
   ) => {
     const panel = v.window.createWebviewPanel(
-      'personalResources.searchPage',
+      'resources.searchPage',
       tr('Resources Search'),
       v.ViewColumn.Active,
       { retainContextWhenHidden: true },
@@ -289,7 +289,7 @@ export function registerSearch(
               update()
               break
             case 'manager':
-              return v.commands.executeCommand('personalResources.manageProfiles', 'environments')
+              return v.commands.executeCommand('resources.manageProfiles', 'environments')
             case 'scope':
               catalog.filter('search', m.scope)
               break
@@ -540,7 +540,7 @@ export function registerSearch(
       }
     }),
     v.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('personalResources.search')) {
+      if (e.affectsConfiguration('resources.search')) {
         safely(engine.cache.prune())
         changed(true)
       }

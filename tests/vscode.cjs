@@ -20,7 +20,7 @@ exports.run = async function () {
     console.log(step)
     if (report) await fs.writeFile(report, JSON.stringify(steps, null, 2))
   }
-  const cmd = (name, ...args) => v.commands.executeCommand('personalResources.' + name, ...args)
+  const cmd = (name, ...args) => v.commands.executeCommand('resources.' + name, ...args)
   try {
     const ext = v.extensions.getExtension('SherlockNolan.resources')
     assert.ok(ext)
@@ -101,7 +101,7 @@ exports.run = async function () {
     await until(() => [...api.tabs].some((t) => t.ready), 'files Webview handshake')
     await cmd('monitor')
     await until(() => [...api.boards].some((b) => b.ready), 'monitor Webview handshake')
-    await v.commands.executeCommand('workbench.view.extension.personalResources-monitorContainer')
+    await v.commands.executeCommand('workbench.view.extension.resources-monitorContainer')
     await until(() => [...api.boards].filter((b) => b.ready).length >= 2, 'monitor sidebar handshake')
     assert.equal(api.sessions.all.size, 0)
     await log('Files tree, editor tab, Monitor sidebar and editor loaded offline')

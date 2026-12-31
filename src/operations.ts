@@ -264,7 +264,7 @@ export class Operations {
     const doc = await v.workspace.openTextDocument({ language: 'plaintext', content: original })
     await v.window.showTextDocument(doc)
     const control = v.window.createStatusBarItem(v.StatusBarAlignment.Left, 100)
-    const command = 'personalResources.applyCron.' + randomUUID()
+    const command = 'resources.applyCron.' + randomUUID()
     const sub = v.commands.registerCommand(command, () =>
       safely(
         (async () => {

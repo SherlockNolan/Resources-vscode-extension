@@ -5,7 +5,7 @@ import type { Location } from '../types'
 type Mode = 'smart' | 'always' | 'iconOnly'
 type Kind = 'files' | 'git'
 type Entry = { name: string; host: string; kind: Kind; pinned?: boolean }
-const setting = 'personalResources.tabs.remoteLabel'
+const setting = 'resources.tabs.remoteLabel'
 
 // One registry per window, including hidden and restored panels in all editor groups.
 export class TabLabels {

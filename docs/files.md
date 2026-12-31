@@ -8,7 +8,7 @@ The **Resources Workspace** tree in Explorer keeps project folders from differen
 
 In this example, selecting `train.py` in Explorer opens it on `lab-gpu`. To browse both machines side by side, right-click `training` and `results` in turn and choose **Open in Resources Files**. Drag one tab to a second editor group. Each tab has its own path and navigation history.
 
-Files and Git tabs share the **Tabs › Remote Label** setting (`personalResources.tabs.remoteLabel`). Local tabs show the name alone. Remote tabs carry an SSH badge. With the default `smart` mode, opening `training` on two servers shows `training [lab-gpu]` and `training [lab-cpu]`. Closing one removes the suffix from the other. A local tab with the same name also triggers the remote suffix. Choose `always` to keep server names visible or `iconOnly` to hide them. Hover over the location selector in Files or the repository button in Git to see the host and full path.
+Files and Git tabs share the **Tabs › Remote Label** setting (`resources.tabs.remoteLabel`). Local tabs show the name alone. Remote tabs carry an SSH badge. With the default `smart` mode, opening `training` on two servers shows `training [lab-gpu]` and `training [lab-cpu]`. Closing one removes the suffix from the other. A local tab with the same name also triggers the remote suffix. Choose `always` to keep server names visible or `iconOnly` to hide them. Hover over the location selector in Files or the repository button in Git to see the host and full path.
 
 Right-click a folder in either Resources tree to create files, launch a shell with **Open in Integrated Terminal**, or search with **Find in Folder...**. Folders inside the VS Code workspace open in Search. Other folders open in a Files tab with content search selected. On Windows, **Reveal in File Explorer** opens the local folder's location.
 
@@ -100,7 +100,7 @@ Drag across rows in Details view or tiles in Icon view to select multiple items.
 
 By default, Files reads **10,000 entries per batch**. The tree and browser share the listing for a directory. Choose **Load more** to continue, **Cancel loading** to stop the current read, or **Retry loading** after an error.
 
-Sorting, suggestions, and `Ctrl+A` apply to loaded entries. To find a file beyond the current batch, use search or enter its full path. Set [`personalResources.files.directoryPageSize`](settings.md#files) to `0` to read the entire directory in one go.
+Sorting, suggestions, and `Ctrl+A` apply to loaded entries. To find a file beyond the current batch, use search or enter its full path. Set [`resources.files.directoryPageSize`](settings.md#files) to `0` to read the entire directory in one go.
 
 ## Search by name or content
 
@@ -130,7 +130,7 @@ Background indexing skips large folders. An explicit search asks whether to cont
 ## Compare, recover and follow logs
 
 - Use **Compare with Local File…** on a remote file to open a VS Code diff. If a connection drops, keep the dirty tab open. On reconnect, review conflicting changes before choosing a new save base. Only a subsequent save writes the file.
-- Remote backups are off by default. Set `personalResources.files.backupCount` or its per-server override to enable them. Overwriting through Resources keeps versions under a sibling `.resources-backups` directory on that server. Consider excluding that directory from Git. Choose **Compare and Restore Backups…** to inspect a version, then confirm the restore. Terminal commands and saves by other providers are outside this mechanism.
+- Remote backups are off by default. Set `resources.files.backupCount` or its per-server override to enable them. Overwriting through Resources keeps versions under a sibling `.resources-backups` directory on that server. Consider excluding that directory from Git. Choose **Compare and Restore Backups…** to inspect a version, then confirm the restore. Terminal commands and saves by other providers are outside this mechanism.
 - **Follow Log** starts with the last 256 KiB. Pause, resume, clear or return to the bottom. The viewer limits retained text to the configured number of lines and two million characters. Closing the tab or disconnecting stops polling.
 
 ## Edit a remote file

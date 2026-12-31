@@ -16,7 +16,7 @@ function checkRepositoryActions(scm, repo, expected) {
   const commands = provider.statusBarCommands
   assert.deepEqual(
     commands.map((c) => c.command),
-    expected.map((id) => 'personalResources.git.' + id),
+    expected.map((id) => 'resources.git.' + id),
   )
   for (const c of commands) assert.equal(scm.find(c.arguments[0]), repo)
   return commands.map((c) => c.title)
@@ -100,8 +100,8 @@ exports.run = async () => {
     const api = await v.extensions.getExtension('SherlockNolan.resources').activate()
     const app = api.git
     assert.equal(api.sessions.all.size, 0)
-    const command = (id, ...args) => v.commands.executeCommand('personalResources.git.' + id, ...args)
-    assert.ok((await v.commands.getCommands()).includes('personalResources.git.repos.focus'))
+    const command = (id, ...args) => v.commands.executeCommand('resources.git.' + id, ...args)
+    assert.ok((await v.commands.getCommands()).includes('resources.git.repos.focus'))
     await command('repos.focus')
     await report('SCM view registered without SSH')
     git('init', '-q', '-b', 'main')
@@ -169,12 +169,12 @@ exports.run = async () => {
     checkRemoteSCM(app.scm, r.constructor)
     const menus = app.ctx.extension.packageJSON.contributes.menus
     for (const key of ['scm/repository', 'scm/sourceControl', 'scm/title']) {
-      const full = menus[key].filter((item) => item.command === 'personalResources.git.full')
+      const full = menus[key].filter((item) => item.command === 'resources.git.full')
       assert.equal(full.length, 1)
       assert.doesNotMatch(full[0].group, /^(inline|navigation)/)
     }
     for (const id of ['switch', 'branches', 'tags', 'stashes', 'fetch', 'pull', 'push']) {
-      const entry = menus['scm/repository'].find((item) => item.command === 'personalResources.git.' + id)
+      const entry = menus['scm/repository'].find((item) => item.command === 'resources.git.' + id)
       assert.equal(entry.when, 'scmProvider == resourcesGit')
     }
     assert.equal(api.sessions.all.size, 0)
@@ -193,7 +193,7 @@ exports.run = async () => {
     const entries = await r.tree(rootCommit.hash)
     assert.ok(entries.some((e) => e.type === 'blob' && e.name === 'sample.txt'))
     assert.equal((await r.blob(rootCommit.hash, 'sample.txt')).trim(), 'first')
-    const preferences = v.workspace.getConfiguration('personalResources.git')
+    const preferences = v.workspace.getConfiguration('resources.git')
     assert.equal(preferences.get('activityHistoryThreshold'), 100)
     assert.equal(preferences.get('activityRetentionMinutes'), 10)
     await preferences.update('activityHistoryThreshold', 1, v.ConfigurationTarget.Global)
@@ -204,7 +204,7 @@ exports.run = async () => {
     await report('Git Activity retention updates without a reload')
     assert.equal(preferences.get('commitDetailsPosition'), 'bottom')
     await preferences.update('commitDetailsPosition', 'right', v.ConfigurationTarget.Global)
-    assert.equal(v.workspace.getConfiguration('personalResources.git').get('commitDetailsPosition'), 'right')
+    assert.equal(v.workspace.getConfiguration('resources.git').get('commitDetailsPosition'), 'right')
     await preferences.update('commitDetailsPosition', undefined, v.ConfigurationTarget.Global)
     await report('Commit snapshots read the historical blob and the details position can be switched')
     assert.deepEqual(await preview(rootCommit.files[0], rootCommit.hash, rootCommit.base), ['', 'first'])
@@ -447,7 +447,7 @@ exports.run = async () => {
         .flatMap((g) => g.resourceStates)
         .find((row) => row.contextValue === 'nestedRepository')
       assert.equal(nestedRow.resourceUri.toString(), roots[1].toString())
-      assert.equal(nestedRow.command.command, 'personalResources.git.open')
+      assert.equal(nestedRow.command.command, 'resources.git.open')
     }
     const choices = app.repositoryChoices(original.loc)
     const choice = choices.find((x) => x.label === path.basename(second))
@@ -498,6 +498,37 @@ exports.run = async () => {
     assert.equal(otherRepo.state.draft, 'second draft')
     // In a folderless window Git reports both roots but hides its UI.
     assert.equal(app.scm.controllers.size, v.workspace.workspaceFolders === undefined ? 2 : 0)
+    if (!v.workspace.workspaceFolders) {
+      // Drive VS Code's real Repositories list instead of calling the selection callback.
+      await v.commands.executeCommand('workbench.view.scm')
+      const selectRow = async (repo) => {
+        const provider = app.scm.controllers.get(repo.key).scm
+        // VS Code can restore either of the two providers first after reopening a repository.
+        for (const position of ['First', 'Last']) {
+          if (provider.selected) return
+          await v.commands.executeCommand('workbench.scm.repositories.focus')
+          await v.commands.executeCommand('list.focus' + position)
+          await v.commands.executeCommand('list.select')
+          await pause(300)
+        }
+        assert.ok(provider.selected, 'native SCM selection ' + provider.label)
+      }
+      await selectRow(first)
+      original.p.reveal()
+      await wait(
+        () => original.p.active && activeTab()?.input?.uri?.path === original.resource.path,
+        'pinned editor beside a preview',
+      )
+      await selectRow(otherRepo)
+      const preview = () => [...app.tabs].find((t) => t.p.active && !t.pinned && t.repo)
+      await wait(() => preview()?.repo === otherRepo, 'select second SCM row beside pinned Git')
+      const followingTab = activeTab()
+      assert.ok(followingTab.isPreview && original.pinned && original.repo === first)
+      await selectRow(first)
+      await wait(() => preview()?.repo === first, 'select first SCM row in place')
+      assert.equal(activeTab(), followingTab)
+      await report('Native Repositories selection opens a separate preview and follows in place')
+    }
     assert.equal(api.sessions.all.size, 0)
     for (const repo of app.repos.values()) app.close(repo.loc)
     await report('Native Git roots selected independently, reusing tabs without duplicate SCM entries or SSH')
@@ -638,7 +669,7 @@ exports.run = async () => {
     assert.ok(registered(project))
     assert.equal(profiles.repositories(initial).length, 1)
     app.close(local(project))
-    const panel = v.window.createWebviewPanel('personalResources.git', 'Restored', v.ViewColumn.Active, {
+    const panel = v.window.createWebviewPanel('resources.git', 'Restored', v.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
     })

@@ -7,7 +7,7 @@ import * as v from 'vscode'
 import { hosts, Session, message, monitorSsh } from './ssh'
 import { aliasOf, runtimeFor, validTarget, type Target } from './platform'
 import type { HostInfo } from '../types'
-export const settings = () => v.workspace.getConfiguration('personalResources')
+export const settings = () => v.workspace.getConfiguration('resources')
 export const report = (error: unknown) => {
   if (!(error instanceof v.CancellationError)) void v.window.showErrorMessage('Resources · ' + message(error))
 }
@@ -256,7 +256,7 @@ export class Connections {
         return this.startStandalone(host, new Session(host, this.config, 'windows', () => this.approve(host)))
       if (target || error instanceof HelperUnavailable) throw error
       const result = await v.window.showErrorMessage(host + ' · ' + message(error), tr('Sign In in Terminal'))
-      if (result) await v.commands.executeCommand('personalResources.interactive', host)
+      if (result) await v.commands.executeCommand('resources.interactive', host)
     }
   }
   close(host: string) {

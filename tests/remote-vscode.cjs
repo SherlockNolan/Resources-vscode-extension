@@ -42,7 +42,7 @@ exports.run = async () => {
     assert.equal(git.online(loc.host), false)
     await report('Current folder auto-detected. Files works before helper install and no other host opens.')
     const session = sessions.get(loc.host)
-    await v.commands.executeCommand('personalResources.monitor', loc.host)
+    await v.commands.executeCommand('resources.monitor', loc.host)
     await wait(() => [...app.boards].some((board) => board.host === loc.host && board.ready), 'Monitor ready')
     assert.equal(session.monitoring, false)
     assert.equal(helperInstalls.length, 0)
@@ -54,7 +54,7 @@ exports.run = async () => {
       await report('Never keeps VS Code Files access without a helper handshake or monitor.')
       return
     }
-    await v.commands.executeCommand('personalResources.installHelper')
+    await v.commands.executeCommand('resources.installHelper')
     assert.equal(helperInstalls.length, 1)
     assert.match(helperInstalls[0].path, /\/dist\/resources-remote\.vsix$/)
     await wait(() => peer.info && session.monitoring, 'automatic helper handshake and sampling')
@@ -62,10 +62,10 @@ exports.run = async () => {
       'Monitor opens before helper setup. The install command uses the bundled VSIX and starts sampling.',
     )
     assert.equal(
-      (await v.commands.executeCommand('_personal.resources.remote.request', 'unknown')).error,
+      (await v.commands.executeCommand('_resources.remote.request', 'unknown')).error,
       'Expired workspace request',
     )
-    await v.commands.executeCommand('_personal.resources.ui.event', 'unknown', { type: 'repos', repos: [] })
+    await v.commands.executeCommand('_resources.ui.event', 'unknown', { type: 'repos', repos: [] })
     await wait(
       () => [...git.repos.values()].some((x) => x.state.branch === 'main'),
       'repository ' + JSON.stringify(git.runner.history.slice(0, 2)),
@@ -79,7 +79,7 @@ exports.run = async () => {
     await wait(() => repo.inputBox.value === 'test draft', 'draft to native SCM')
     repo.inputBox.value = 'edited'
     await wait(() => git.scm.input(r)?.value === 'edited', 'draft from native SCM')
-    await v.commands.executeCommand('personalResources.git.full', { rootUri: uri })
+    await v.commands.executeCommand('resources.git.full', { rootUri: uri })
     await wait(() => [...git.tabs].some((tab) => tab.ready && tab.repo === r), 'full Git')
     await report('Real Git history, native SCM entry and two-way drafts share one repository.')
     const remoteTab = [...git.tabs].find((tab) => tab.repo === r)
@@ -96,7 +96,7 @@ exports.run = async () => {
     const scm = v.scm.createSourceControl('git', 'Second native repository', second)
     try {
       // Native SCM passes a SourceControl in the workspace extension host.
-      await v.commands.executeCommand('personalResources.git.fullRemote', scm)
+      await v.commands.executeCommand('resources.git.fullRemote', scm)
       await wait(
         () =>
           [...git.tabs].some(

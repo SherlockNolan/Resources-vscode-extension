@@ -185,9 +185,9 @@ export function registerProfileManager(
     for (const choice of picks ?? []) {
       if (choice.action === 'create') {
         if (section === 'snippets')
-          await v.commands.executeCommand('personalResources.manageSnippet', p.id, '')
-        else if (section === 'searches') await v.commands.executeCommand('personalResources.searchAll', p.id)
-        else await v.commands.executeCommand('personalResources.forward')
+          await v.commands.executeCommand('resources.manageSnippet', p.id, '')
+        else if (section === 'searches') await v.commands.executeCommand('resources.searchAll', p.id)
+        else await v.commands.executeCommand('resources.forward')
         continue
       }
       const host = choice.action
@@ -246,7 +246,7 @@ export function registerProfileManager(
         await v.commands.executeCommand('workbench.action.openSettings', '@ext:SherlockNolan.resources')
         return
       case 'accounts':
-        await v.commands.executeCommand('personalResources.git.accounts')
+        await v.commands.executeCommand('resources.git.accounts')
         return
       case 'discover':
         await chooseEnvironment(sessions, m.kind === 'wsl' ? 'wsl' : 'docker', false)
@@ -266,12 +266,12 @@ export function registerProfileManager(
             if (m.action === 'favorite') await resources.favorite(m.key)
             if (m.action === 'connect' && m.key) await sessions.connect(m.key)
             if (m.action === 'scan' && (env.local || sessions.all.get(env.host)?.online))
-              await v.commands.executeCommand('personalResources.git.scan', { host: env.host })
+              await v.commands.executeCommand('resources.git.scan', { host: env.host })
             if (m.action === 'terminal')
-              await v.commands.executeCommand('personalResources.interactive', env.host)
+              await v.commands.executeCommand('resources.interactive', env.host)
             if (m.action === 'monitor') {
               if (env.local) await sessions.chooseMonitor('')
-              await v.commands.executeCommand('personalResources.monitor', env.host)
+              await v.commands.executeCommand('resources.monitor', env.host)
             }
             if (m.action === 'files') {
               const session = env.host ? await sessions.connect(env.host) : undefined
@@ -288,11 +288,11 @@ export function registerProfileManager(
             if (m.action === 'add') await resources.link(p.id, section, item.key, true)
             if (m.action === 'open' && p[section]?.includes(item.key)) {
               if (section === 'tunnels')
-                await v.commands.executeCommand('personalResources.forward', item.host)
+                await v.commands.executeCommand('resources.forward', item.host)
               if (section === 'snippets')
-                await v.commands.executeCommand('personalResources.manageSnippet', id, item.key)
+                await v.commands.executeCommand('resources.manageSnippet', id, item.key)
               if (section === 'searches')
-                await v.commands.executeCommand('personalResources.openSavedSearch', item.key, id)
+                await v.commands.executeCommand('resources.openSavedSearch', item.key, id)
             }
             if (
               m.action === 'delete' &&
@@ -312,7 +312,7 @@ export function registerProfileManager(
         )
         if (!loc) return
         if (m.action === 'open') {
-          if (repo) await v.commands.executeCommand('personalResources.git.open', { loc })
+          if (repo) await v.commands.executeCommand('resources.git.open', { loc })
           else browse(loc)
         } else if (m.action === 'add') {
           if (repo) {
@@ -450,12 +450,12 @@ export function registerProfileManager(
     render(panel.webview, ctx.extensionUri, 'profiles')
   }
   ctx.subscriptions.push(
-    v.commands.registerCommand('personalResources.manageProfiles', (page?: string) => {
+    v.commands.registerCommand('resources.manageProfiles', (page?: string) => {
       if (!current) return bind(create('profileManager', title), page === 'environments')
       current.reveal()
       if (page === 'environments') void current.webview.postMessage({ type: 'showEnvironments' })
     }),
-    v.window.registerWebviewPanelSerializer('personalResources.profileManager', {
+    v.window.registerWebviewPanelSerializer('resources.profileManager', {
       async deserializeWebviewPanel(panel) {
         if (current) {
           panel.dispose()

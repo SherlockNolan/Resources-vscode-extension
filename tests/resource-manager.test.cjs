@@ -17,6 +17,7 @@ buildSync({
       'src/files/sshConfiguration',
       'src/core/environments',
       'src/core/resources',
+      'src/core/settings',
       'src/core/profileRuntime',
       'src/core/ssh',
       'src/core/connections',
@@ -31,6 +32,7 @@ buildSync({
 })
 let config
 const vscode = {
+  ConfigurationTarget: { Global: 1, Workspace: 2 },
   commands: {},
   workspace: {
     isTrusted: true,
@@ -50,6 +52,7 @@ Module._load = function (id, ...args) {
 const {
   ProfileRuntime,
   ResourceCatalog,
+  migrateSettings,
   Profiles,
   Session,
   Connections,
@@ -58,6 +61,33 @@ const {
   sshConfiguration,
 } = require(file)
 Module._load = original
+test('Resources settings and commands use the product name and migrate only explicit values by scope', async (t) => {
+  const packageJSON = require('../package.json')
+  const { configuration, commands } = packageJSON.contributes
+  assert.equal(configuration.title, 'Resources')
+  assert.ok(Object.keys(configuration.properties).every((name) => name.startsWith('resources.')))
+  assert.ok(commands.every((entry) => entry.command.startsWith('resources.')))
+  const old = 'personal' + configuration.title
+  const user = { [old + '.git.autoOpenPreview']: false, [old + '.interval']: 9, 'resources.interval': 4 }
+  const workspace = { [old + '.interval']: 2, [old + '.sshConfig']: 'ignored' }
+  const values = {
+    has: (key) => key === old,
+    inspect: (key) => ({ globalValue: user[key], workspaceValue: workspace[key] }),
+    update: async (key, value, target) => {
+      const scope = target === 1 ? user : workspace
+      if (value === undefined) delete scope[key]
+      else scope[key] = value
+    },
+  }
+  t.mock.method(vscode.workspace, 'getConfiguration', () => values)
+  await migrateSettings({ extension: { packageJSON } })
+  assert.equal(user['resources.git.autoOpenPreview'], false)
+  assert.equal(user[old + '.git.autoOpenPreview'], undefined)
+  assert.equal(user['resources.interval'], 4)
+  assert.equal(workspace['resources.interval'], 2)
+  assert.equal(workspace['resources.sshConfig'], undefined)
+})
+
 class State extends Map {
   get(k, d) {
     return super.get(k) ?? d
@@ -186,7 +216,7 @@ test('native SSH commands take priority and the local chooser supports settings 
   pick = 'settings'
   await sshConfiguration('my-ssh-config', false)
   assert.equal(choices[0].label, path.resolve('my-ssh-config'))
-  assert.deepEqual(calls.at(-1), ['workbench.action.openSettings', 'personalResources.sshConfig'])
+  assert.deepEqual(calls.at(-1), ['workbench.action.openSettings', 'resources.sshConfig'])
 })
 
 test('discovery is transient, independent by provider and stable across duplicate refreshes', async () => {

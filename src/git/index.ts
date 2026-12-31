@@ -42,8 +42,8 @@ type InitialView =
   | { type: 'pushCompare'; base: string; head: string }
   | { type: 'filterFile'; file: string }
   | { type: 'rebase'; base: string; steps: Awaited<ReturnType<Repository['rebasePlan']>> }
-const prefix = 'personalResources.git.'
-const config = () => v.workspace.getConfiguration('personalResources.git')
+const prefix = 'resources.git.'
+const config = () => v.workspace.getConfiguration('resources.git')
 const positionSetting = 'commitDetailsPosition'
 const activitySettings = ['activityHistoryThreshold', 'activityRetentionMinutes']
 const repositoryViewReads = new Set([
@@ -302,14 +302,14 @@ export class Git {
         },
         { webviewOptions: { retainContextWhenHidden: true } },
       ),
-      v.window.registerWebviewPanelSerializer('personalResources.git', {
+      v.window.registerWebviewPanelSerializer('resources.git', {
         deserializeWebviewPanel: async (p, state: any) => {
           const loc = state?.loc
           if (loc && this.valid(loc)) this.bindTab(p, loc, '', !loc.host)
           else p.dispose()
         },
       }),
-      v.window.registerWebviewPanelSerializer('personalResources.gitAccounts', {
+      v.window.registerWebviewPanelSerializer('resources.gitAccounts', {
         deserializeWebviewPanel: async (p) => this.accountPanel(p),
       }),
       sessions.onChange((host) => this.changed(host)),
@@ -345,7 +345,7 @@ export class Git {
           )
             return
         }
-        if (e.affectsConfiguration('personalResources.git')) {
+        if (e.affectsConfiguration('resources.git')) {
           for (const host of ['', ...sessions.online().map((s) => s.host)]) safely(this.discover(host))
           if (
             ['autoRepositoryDetection', 'scanMaxDepth', 'ignoredFolders', 'hostOverrides', 'repositoryOverrides']
@@ -632,7 +632,7 @@ export class Git {
     if (cmd === 'accounts') return this.accountPanel()
     if (cmd === 'activities') return v.commands.executeCommand(prefix + 'activity.focus')
     if (cmd === 'settings')
-      return v.commands.executeCommand('workbench.action.openSettings', 'personalResources.git')
+      return v.commands.executeCommand('workbench.action.openSettings', 'resources.git')
     if (cmd === 'connect') return this.sessions.connect(x.host)
     if (cmd === 'full') {
       // Native SCM can own a repository that Resources has never opened.
@@ -968,7 +968,7 @@ export class Git {
     const panel = (this.account =
       existing ||
       v.window.createWebviewPanel(
-        'personalResources.gitAccounts',
+        'resources.gitAccounts',
         tr('Git · Accounts and Access'),
         v.ViewColumn.Active,
         {
@@ -1222,7 +1222,7 @@ export class Git {
       }
       if (!tab.ready) return
       if (tab.waitingForProfile && m.type === 'chooseProfile')
-        return v.commands.executeCommand('personalResources.profiles')
+        return v.commands.executeCommand('resources.profiles')
       if (tab.waitingForProfile && m.type === 'openRepository') return this.open(tab.loc)
       if (m.type === 'cancelPush') {
         pushes.get(m.request)?.abort(new v.CancellationError())

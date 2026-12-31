@@ -4,6 +4,7 @@ import { render } from './webview'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { chooseEnvironment } from './core/environments'
+import { migrateSettings } from './core/settings'
 import { ProfileRuntime } from './core/profileRuntime'
 import { resourceScopes, type ResourceModule } from './types'
 import { TabLabels } from './core/tabLabels'
@@ -44,7 +45,7 @@ import { Git } from './git'
 import { TunnelPanel } from './tunnels'
 import { registerQuickStart } from './quickStart'
 import { monitorSettings, validMonitorValue, type MonitorSetting } from './monitorSettings'
-const id = 'personalResources.'
+const id = 'resources.'
 const localHome = { host: '', path: homedir() }
 type View = v.WebviewPanel | v.WebviewView
 interface Board {
@@ -82,6 +83,7 @@ function validate(loc: Location) {
 
 export async function activate(ctx: v.ExtensionContext) {
   setDisplayLanguage(v.env.language)
+  await migrateSettings(ctx)
   const tabs = new Set<Tab>(),
     boards = new Set<Board>()
   let visibleMonitor: Board | undefined
@@ -247,7 +249,7 @@ export async function activate(ctx: v.ExtensionContext) {
     tab.navigation.show(
       tab.folder,
       roots,
-      v.workspace.getConfiguration('personalResources.files').get('autoReveal', true),
+      v.workspace.getConfiguration('resources.files').get('autoReveal', true),
       tree.hidden,
     )
   }
@@ -757,7 +759,7 @@ export async function activate(ctx: v.ExtensionContext) {
             return
           }
           if (m.type === 'helperSettings')
-            return v.commands.executeCommand('workbench.action.openSettings', '@id:personalResources.remote.helperMode')
+            return v.commands.executeCommand('workbench.action.openSettings', '@id:resources.remote.helperMode')
           if (m.type === 'installHelper' || m.type === 'reloadWindow') {
             if (!board.ready || m.host !== board.host || !needsHelper(board.host) || !v.workspace.isTrusted)
               return
@@ -872,8 +874,8 @@ export async function activate(ctx: v.ExtensionContext) {
     }),
     v.window.onDidChangeWindowState(() => cadence()),
     v.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('personalResources.sshConfig')) safely(sessions.load())
-      if (native?.info && e.affectsConfiguration('personalResources.remote.autoMonitor')) {
+      if (e.affectsConfiguration('resources.sshConfig')) safely(sessions.load())
+      if (native?.info && e.affectsConfiguration('resources.remote.autoMonitor')) {
         const s = sessions.get(native.host)
         if (settings().get('remote.autoMonitor', true)) startMonitor(s, 'native')
         else s.stopWorkspaceMonitor()

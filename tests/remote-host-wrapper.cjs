@@ -72,7 +72,7 @@ exports.activate = async (ctx) => {
         await start()
         return
       }
-      if (!id.startsWith('_personal.resources.')) return v.commands.executeCommand(id, ...args)
+      if (!id.startsWith('_resources.')) return v.commands.executeCommand(id, ...args)
       return wire(await v.commands.executeCommand(id, ...wire(args)))
     },
   })
@@ -102,7 +102,7 @@ exports.activate = async (ctx) => {
   }
   if (process.env.RESOURCES_TEST_HELPER_MODE)
     await v.workspace
-      .getConfiguration('personalResources')
+      .getConfiguration('resources')
       .update('remote.helperMode', process.env.RESOURCES_TEST_HELPER_MODE, v.ConfigurationTarget.Global)
   const app = await load(path.join(__dirname, 'ui.cjs'), ui).activate(ctx)
   app.git.showCommandDialog = async ({ title, detail, buttons }) => {

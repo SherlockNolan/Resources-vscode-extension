@@ -19,7 +19,7 @@ exports.run = async () => {
   }
   const root = await fs.mkdtemp(path.join(out, 'files-host-'))
   const loc = (path) => ({ host: '', path })
-  const command = (id, ...args) => v.commands.executeCommand('personalResources.' + id, ...args)
+  const command = (id, ...args) => v.commands.executeCommand('resources.' + id, ...args)
   try {
     const api = await v.extensions.getExtension('SherlockNolan.resources').activate()
     const { tree, sidebar, sessions } = api
@@ -28,7 +28,7 @@ exports.run = async () => {
         group.tabs.filter(
           (tab) =>
             tab.input instanceof v.TabInputWebview &&
-            tab.input.viewType.endsWith('personalResources.quickStart'),
+            tab.input.viewType.endsWith('resources.quickStart'),
         ),
       )
     await command('quickStart')
@@ -47,7 +47,7 @@ exports.run = async () => {
         .flatMap((g) => g.tabs)
         .find(
           (t) =>
-            t.input instanceof v.TabInputWebview && t.input.viewType.endsWith('personalResources.searchPage'),
+            t.input instanceof v.TabInputWebview && t.input.viewType.endsWith('resources.searchPage'),
         )
     await waitFor(findPanel, 'open advanced search')
     await v.window.tabGroups.close(findPanel())
@@ -60,7 +60,7 @@ exports.run = async () => {
     assert.equal(!!wsl, process.platform === 'win32')
     for (const group of [wsl, docker].filter(Boolean)) {
       const action = tree.getTreeItem((await tree.getChildren(group))[0]).command
-      assert.equal(action.command, 'personalResources.connectEnvironment')
+      assert.equal(action.command, 'resources.connectEnvironment')
       assert.deepEqual(action.arguments, [group.kind])
     }
     const sample = { kind: 'docker', name: 'test-dev', id: 'a'.repeat(64), context: 'default', owner: '' }
@@ -86,7 +86,7 @@ exports.run = async () => {
         .filter(
           (t) =>
             t.input instanceof v.TabInputWebview &&
-            t.input.viewType.endsWith('personalResources.profileManager'),
+            t.input.viewType.endsWith('resources.profileManager'),
         )
     await command('manageProfiles')
     await waitFor(() => managers().length === 1, 'open profile manager')
@@ -98,7 +98,7 @@ exports.run = async () => {
     await report('One profile manager tab, no profile activation or SSH')
 
     // Exercise the shared registry with offline hosts. No SSH config or network is needed.
-    const labels = v.workspace.getConfiguration('personalResources.tabs')
+    const labels = v.workspace.getConfiguration('resources.tabs')
     assert.equal(labels.get('remoteLabel'), 'smart')
     await command('explore', { kind: 'host', host: 'gpu-a' })
     const remoteFiles = [...api.tabs][0].panel
@@ -129,7 +129,7 @@ exports.run = async () => {
     assert.equal(sessions.all.size, 0)
     await report('Smart Files and Git tab labels, icon variants, live settings and collision cleanup')
 
-    const conf = v.workspace.getConfiguration('personalResources.files')
+    const conf = v.workspace.getConfiguration('resources.files')
     assert.equal(tree.integrated, true)
     await command('explorerWorkspace.focus')
     await waitFor(() => sidebar.workspace.visible, 'workspace view')
@@ -245,7 +245,7 @@ exports.run = async () => {
     assert.equal(v.window.activeTextEditor.document.uri.fsPath, file)
     await report('Deep reveal, editor focus, nested roots, deduplication')
     await command('toggleFollow')
-    await waitFor(() => !v.workspace.getConfiguration('personalResources.files').get('autoReveal'), 'off')
+    await waitFor(() => !v.workspace.getConfiguration('resources.files').get('autoReveal'), 'off')
     await sleep(300)
     await v.window.showTextDocument(v.Uri.file(other), { preview: false })
     await sleep(450)
@@ -348,7 +348,7 @@ exports.run = async () => {
         const first = await tree.projects.getChildren(project)
         assert.equal(first.filter((item) => item.kind === 'file').length, 2)
         const more = first.find((item) => item.kind === 'loadDirectory')
-        assert.equal(tree.getTreeItem(more).command.command, 'personalResources.directoryAction')
+        assert.equal(tree.getTreeItem(more).command.command, 'resources.directoryAction')
         await command('directoryAction', more)
         const all = await tree.projects.getChildren(project)
         assert.equal(all.length, 3)

@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- 设置、命令、视图和远程 Helper 统一使用 Resources 命名。已配置的设置会迁移到 `resources.*`。自定义快捷键需更新命令 ID，远程窗口需更新配套 Helper。
+- 单击源代码管理中由 Resources 注册的仓库时，Git 全页跟随切换。固定仓库或编辑文件时，按设置打开预览。
+
 - Git 标签页固定仓库时使用线框图钉，随主题切换明暗，远程仓库在右上角显示同色实心远程节点。
 - Git 提交图右键可直接检出本地分支、跟踪远程分支或以分离 HEAD 方式查看指定提交。
 
 - Git 全页使用 VS Code 原生预览。双击标签可保留页面，仓库名旁的图钉单独控制仓库跟随。取消固定时保留当前提交、Diff 和滚动位置，下一次选择仓库才原地切换。
-- 在源代码管理中选择仓库时，若当前仓库已固定或正在编辑文件，默认打开 Git 预览。可通过 `personalResources.git.autoOpenPreview` 关闭自动打开。
+- 在源代码管理中选择仓库时，若当前仓库已固定或正在编辑文件，默认打开 Git 预览。可通过 `resources.git.autoOpenPreview` 关闭自动打开。
 - Resources Workspace 和 Files 侧栏打开常规文件时沿用 VS Code 的预览、双击固定和侧边打开行为。
 
 - Git 弹窗中的错误输出使用 13px 编辑器字体，未提供编辑器字体时优先使用 Consolas。
@@ -22,7 +25,7 @@
 - SSH 分组可直接打开 Remote-SSH 配置选择器或添加主机。管理页的新增和配置按钮随悬浮或键盘焦点显示。悬浮时整行高亮，移到图标上仍保持同一底色。
 - 恢复侧栏底部的 Git 账号和设置入口。支持拖动分隔线调整侧栏宽度，双击恢复默认值。
 - 全页 Files 对齐路径栏，明确快速访问下的工作区、收藏和最近访问层级。分隔线及交点可拖动，项目计数只显示在文件列表下方，详细信息和图标视图均支持鼠标框选。
-- 新增 `personalResources.remote.helperMode`。默认 Auto 在 SSH、WSL 和容器直连时优先使用会话内的临时 Helper，在 VS Code 远程窗口复用 Remote Helper。可选择始终要求或禁用 Helper。
+- 新增 `resources.remote.helperMode`。默认 Auto 在 SSH、WSL 和容器直连时优先使用会话内的临时 Helper，在 VS Code 远程窗口复用 Remote Helper。可选择始终要求或禁用 Helper。
 
 ## 0.25.3
 
@@ -53,7 +56,7 @@
 ## 0.24.0
 
 - 添加工作区文件夹时保留路径候选和已勾选项，仅在加载超过 300 毫秒时显示进度，减少连续输入时的闪烁。
-- Files 与 Git 的本机标签只显示名称。远程标签带 SSH 角标，默认仅在不同主机有同名标签时显示 [服务器名]。可通过 `personalResources.tabs.remoteLabel` 调整。
+- Files 与 Git 的本机标签只显示名称。远程标签带 SSH 角标，默认仅在不同主机有同名标签时显示 [服务器名]。可通过 `resources.tabs.remoteLabel` 调整。
 - 区分系统文件资源管理器、Resources 文件标签页和侧栏定位，统一 Git 与工作区组合入口的名称，并同步中英文界面文案和使用文档。
 
 ## 0.23.0
@@ -168,7 +171,7 @@
 
 ## 0.15.1
 
-- 主插件和 Remote Helper 使用 Marketplace 发布者 `SherlockNolan`。从 `personal.resources` 切换时，请先禁用旧扩展。原有 `personalResources.*` 设置继续生效，扩展私有数据不会自动迁移。
+- 主插件和 Remote Helper 使用 Marketplace 发布者 `SherlockNolan`。切换发布者时，请先禁用旧扩展。扩展私有数据不会自动迁移。
 - GitHub Actions 支持手动构建验证包，推送正式版本标签后自动创建 GitHub Release，附主插件 VSIX 和 SHA-256 校验文件。
 - README 首屏采用新标语「资源无处不在，管理尽在一处。」海报展示了在同一窗口管理本机 Git 仓库、远程文件和 GPU 的场景。
 - README 和用户指南新增 Light Modern 实例图，演示跨服务器文件管理、GPU 进程与选卡、同端口转发和 Git 历史对比。
@@ -197,7 +200,7 @@
 ## 0.14.0
 
 - 全页 Git 增加“提交 / 更改 / 文件树”标签。可浏览所选提交的完整目录，预览只读文件，在差异和文件树间定位同一文件。
-- 提交详情默认位于底部，可从右上角更多菜单或设置项 personalResources.git.commitDetailsPosition 切换到右侧。两种布局分别记住分隔线位置。
+- 提交详情默认位于底部，可从右上角更多菜单或设置项 resources.git.commitDetailsPosition 切换到右侧。两种布局分别记住分隔线位置。
 - 顶部 Stash 旁可设置或清除比较基准。提交图标出基准，“更改”显示两次提交之间的差异，“提交”和“文件树”保持所选提交的内容。
 
 ## 0.13.0

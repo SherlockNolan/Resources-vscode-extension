@@ -8,13 +8,14 @@ import { Repository, repoKey } from './repository'
 import { tracking } from './pushModel'
 import type { FileChange } from './model'
 import type { Location } from '../types'
-const prefix = 'personalResources.git.'
+const prefix = 'resources.git.'
 type Row = v.SourceControlResourceState & { repo: Repository; change: FileChange }
 type Native = NativeSelection & { inputBox: { value: string } }
 type Badges = Map<string, { uri: v.Uri; value: v.FileDecoration }>
 type Controller = {
   repo: Repository
   scm: v.SourceControl
+  selection?: v.Disposable
   groups: v.SourceControlResourceGroup[]
   badges: Badges
 }
@@ -154,6 +155,7 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
     const record = this.controllers.get(r.key)
     if (!record) return
     this.controllers.delete(r.key)
+    record.selection?.dispose()
     record.scm.dispose()
     this.updateBadges(record, new Map())
   }
@@ -173,7 +175,10 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
     if (changed.length) this.badgeChanges.fire(changed)
   }
   dispose() {
-    for (const { scm } of this.controllers.values()) scm.dispose()
+    for (const { scm, selection } of this.controllers.values()) {
+      selection?.dispose()
+      scm.dispose()
+    }
     this.controllers.clear()
   }
   sync(r: Repository) {
@@ -216,7 +221,18 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
         g.hideWhenEmpty = id !== 'changes'
         return g
       })
-      record = { repo: r, scm, groups, badges: new Map() }
+      // Resources providers share the native Repositories list but have no vscode.git UI event.
+      // Some hosts expose selection on the provider itself. Keep the explicit open action on others.
+      const provider = scm as v.SourceControl & { onDidChangeSelection?: v.Event<boolean> }
+      // In an empty window Git can report roots even though it shows no providers.
+      let initial = !this.controllers.size && (!v.workspace.workspaceFolders || !this.localRoots().length)
+      const selection = provider.onDidChangeSelection?.((selected) => {
+        // VS Code focuses the first provider automatically at registration.
+        const automatic = initial && this.controllers.size === 1
+        initial = false
+        if (selected && !automatic && this.controllers.get(r.key)?.scm === scm) this.select?.(r.loc)
+      })
+      record = { repo: r, scm, selection, groups, badges: new Map() }
       this.controllers.set(r.key, record)
     }
     const { scm, groups } = record

@@ -159,7 +159,7 @@ export async function activate(ctx: v.ExtensionContext) {
   let ready: Promise<void> | undefined
   ctx.subscriptions.push(
     // VS Code resolves the SCM provider handle in its owning extension host.
-    v.commands.registerCommand('personalResources.git.fullRemote', (scm?: v.SourceControl) => {
+    v.commands.registerCommand('resources.git.fullRemote', (scm?: v.SourceControl) => {
       if (!v.workspace.isTrusted) return
       const root = scm?.rootUri
       const path = scm?.id === 'git' && root?.scheme === 'file' ? root.path : undefined

@@ -39,12 +39,12 @@ export interface Item {
   profile?: string
   branch?: string
 }
-const command = (name: string) => 'personalResources.' + name
+const command = (name: string) => 'resources.' + name
 function treeRoot(item: Item) {
   while ((item.kind === 'folder' || item.kind === 'file') && item.parent?.loc) item = item.parent
   return item
 }
-export const fileMime = 'application/vnd.code.tree.personalresources.files'
+export const fileMime = 'application/vnd.code.tree.resources.files'
 export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropController<Item> {
   private changed = new v.EventEmitter<Item | undefined>()
   private projectsChanged = new v.EventEmitter<Item | undefined>()
@@ -87,7 +87,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     this.projectsChanged.dispose()
   }
   get integrated() {
-    return v.workspace.getConfiguration('personalResources.files').get('integrateInExplorer', true)
+    return v.workspace.getConfiguration('resources.files').get('integrateInExplorer', true)
   }
   online(loc: Location) {
     return !loc.host || !!this.sessions.all.get(loc.host)?.online

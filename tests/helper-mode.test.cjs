@@ -17,7 +17,7 @@ before(async () => {
 
 test('the application setting defaults to Auto and explains each policy in both display languages', () => {
   const prop =
-    require('../package.json').contributes.configuration.properties['personalResources.remote.helperMode']
+    require('../package.json').contributes.configuration.properties['resources.remote.helperMode']
   assert.deepEqual(prop.enum, ['auto', 'always', 'never'])
   assert.equal(prop.default, 'auto')
   assert.equal(prop.scope, 'application')

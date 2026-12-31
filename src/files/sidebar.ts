@@ -18,8 +18,8 @@ import type { Location } from '../types'
 
 type Focus = { loc: Location; file: boolean }
 type Register = (name: string, handler: (...args: any[]) => unknown) => void
-const config = () => v.workspace.getConfiguration('personalResources.files')
-const id = 'personalResources.'
+const config = () => v.workspace.getConfiguration('resources.files')
+const id = 'resources.'
 const orderLabels = {
   manual: 'Manual Order',
   name: 'Name',
@@ -76,7 +76,7 @@ export class FilesSidebar {
       }),
       v.window.tabGroups.onDidChangeTabGroups(() => this.schedule()),
       v.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('personalResources.files')) {
+        if (e.affectsConfiguration('resources.files')) {
           this.selected = undefined
           this.changed()
         } else if (e.affectsConfiguration('files.exclude')) {

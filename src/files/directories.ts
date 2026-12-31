@@ -3,7 +3,7 @@ import { canonical, locationId } from './profiles'
 import type { Storage } from './storage'
 
 export const directoryPageSize = 10000
-export const directoryPageSetting = 'personalResources.files.directoryPageSize'
+export const directoryPageSetting = 'resources.files.directoryPageSize'
 
 interface Scan {
   abort: AbortController

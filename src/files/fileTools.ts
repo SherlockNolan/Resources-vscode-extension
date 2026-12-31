@@ -69,7 +69,7 @@ export function showTask(task: TransferInfo, sessions: Connections) {
 type Render = (web: v.Webview, root: v.Uri, kind: string) => void
 function logPage(ctx: v.ExtensionContext, sessions: Connections, fs: Storage, loc: Location, render: Render) {
   const page = v.window.createWebviewPanel(
-    'personalResources.log',
+    'resources.log',
     tr('Log · {0}', basename(loc)),
     v.ViewColumn.Active,
     { retainContextWhenHidden: true },
@@ -177,7 +177,7 @@ export function registerFileTools(
       .sort((a, b) => b.name.localeCompare(a.name))
   }
   fs.beforeOverwrite = async (file, signal) => {
-    const cfg = v.workspace.getConfiguration('personalResources.files', uri(file))
+    const cfg = v.workspace.getConfiguration('resources.files', uri(file))
     const overrides = cfg.get<Record<string, number>>('backupCountByServer', {})
     const limit = Object.hasOwn(overrides, file.host)
       ? overrides[file.host]

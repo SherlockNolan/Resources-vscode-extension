@@ -24,7 +24,7 @@ The links below the examples open real VS Code views or your SSH configuration. 
 
 ## Choose a helper mode
 
-Search VS Code Settings for `@id:personalResources.remote.helperMode`. The same preference applies to SSH, WSL and containers. It leaves your profile's connection and monitoring choices unchanged.
+Search VS Code Settings for `@id:resources.remote.helperMode`. The same preference applies to SSH, WSL and containers. It leaves your profile's connection and monitoring choices unchanged.
 
 - **Auto** is the default. In a trusted VS Code remote window, Resources reuses the bundled Remote Helper when installed. Basic file browsing works while you decide whether to install it.
 - **Always** requires a working helper. On a direct connection, check that the remote user can run `node` in a non-interactive shell. In a remote window, install the matching Remote Helper before using Resources for that folder.
@@ -73,7 +73,7 @@ Resources can coexist with System Monitor and SSH Lite. Each extension manages i
 
 ## Install and try a local folder
 
-**Switching from 0.15.0 or earlier?** Disable the old `personal.resources` extension and its Remote Helper before enabling the new IDs. Install the bundled helper again on each Remote-SSH host you use. Your `personalResources.*` settings still apply. VS Code keeps extension storage and saved credentials separate for the new IDs.
+**Switching from 0.15.0 or earlier?** Disable the old extension and its Remote Helper before enabling the new IDs. Install the bundled helper again on each Remote-SSH host you use. VS Code keeps extension storage and saved credentials separate for the new IDs.
 
 1. Install [Resources from Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SherlockNolan.resources) or search for `@id:SherlockNolan.resources` in Extensions (`Ctrl+Shift+X`). To install offline, download `SherlockNolan.resources-<version>.vsix` from [GitHub Releases](https://github.com/SherlockNolan/Resources-vscode-extension/releases) and choose **… → Install from VSIX…**. Reload the window if prompted.
 2. Press `Ctrl+Shift+E`. Under **Resources Locations → Local**, right-click a folder and select **Open in Resources Files**.
@@ -115,7 +115,7 @@ Host lab-cpu
 
 Repeat the connection steps for `lab-cpu` when you need it. Adding aliases to the file leaves them offline. With both connected, try the [two-server workflow](README.md#example-workflow).
 
-For a separate SSH config, set [`personalResources.sshConfig`](settings.md#connection-and-monitoring) and use the same file with `ssh -F` in your tests. Resources delegates keys, usernames, ports, and jump hosts to OpenSSH.
+For a separate SSH config, set [`resources.sshConfig`](settings.md#connection-and-monitoring) and use the same file with `ssh -F` in your tests. Resources delegates keys, usernames, ports, and jump hosts to OpenSSH.
 
 **Password-only login.** Run **Resources: Connect Interactively in Local Terminal** if you need a password prompt. The terminal is independent. Files, Git over SSH, and Monitor still need a login that works in batch mode. Resources does not save SSH passwords.
 

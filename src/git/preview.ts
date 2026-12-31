@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Location } from '../types'
 import { tr } from '../i18n'
 
-const viewType = 'personalResources.gitPreview'
+const viewType = 'resources.gitPreview'
 const scheme = 'resources-git-tab'
 const key = 'git.editorLocations'
 type SavedTab = Location & { pinned?: boolean }
