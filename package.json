@@ -39,6 +39,14 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "customEditors": [
+      {
+        "viewType": "personalResources.gitPreview",
+        "displayName": "%git.preview.title%",
+        "selector": [{ "filenamePattern": "*.resources-git-view" }],
+        "priority": "option"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -1889,6 +1897,11 @@
           "minimum": 1,
           "maximum": 120,
           "description": "%monitor.historyMinutes.description%"
+        },
+        "personalResources.git.autoOpenPreview": {
+          "type": "boolean",
+          "default": false,
+          "description": "%git.autoOpenPreview.description%"
         },
         "personalResources.git.commitDetailsPosition": {
           "type": "string",

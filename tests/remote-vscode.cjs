@@ -82,6 +82,8 @@ exports.run = async () => {
     await v.commands.executeCommand('personalResources.git.full', { rootUri: uri })
     await wait(() => [...git.tabs].some((tab) => tab.ready && tab.repo === r), 'full Git')
     await report('Real Git history, native SCM entry and two-way drafts share one repository.')
+    await v.commands.executeCommand('workbench.action.keepEditor')
+    await wait(() => [...git.tabs].some((tab) => tab.repo === r && tab.pinned), 'keep remote Git tab')
     const secondPath = path.join(repo.rootUri.fsPath, 'second repo')
     execFileSync('git', ['clone', '-q', '--no-hardlinks', repo.rootUri.fsPath, secondPath], {
       windowsHide: true,

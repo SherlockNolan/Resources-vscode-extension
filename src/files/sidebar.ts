@@ -170,6 +170,8 @@ export class FilesSidebar {
         view.onDidChangeSelection((e) => {
           if (e.selection.length) this.selected = view
           const [item] = e.selection
+          if (!this.revealing && e.selection.length === 1 && item.kind === 'file' && item.loc)
+            safely(this.tree.visited(parent(item.loc)))
           if (
             !this.revealing &&
             e.selection.length === 1 &&

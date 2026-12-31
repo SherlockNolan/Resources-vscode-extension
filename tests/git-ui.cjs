@@ -1598,7 +1598,7 @@ async function checkHistoryLayout(page, width) {
     }
   })
   const narrow = width <= 560
-  assert.equal(layout.buttons.length, 12)
+  assert.equal(layout.buttons.length, 13)
   assert.ok(
     layout.names.length === 2 && layout.names.every((n) => n >= 26),
     'Labels at ' + width + ' ' + layout.names,
@@ -1916,7 +1916,15 @@ async function main() {
           assert.equal(await project.innerText(), 'training')
           assert.equal(await project.getAttribute('aria-label'), ui('Switch Repository', '切换仓库'))
           assert.ok((await project.getAttribute('title')).endsWith('Lab-GPU · /home/lab/training'))
-          assert.equal(await page.locator('.gproject + .gbranch').count(), 1)
+          const pin = page.locator('.gproject + .tool')
+          assert.equal(await page.locator('.gproject + .tool + .gbranch').count(), 1)
+          assert.ok(await pin.locator('.codicon-pin').isVisible())
+          await pin.click()
+          assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'togglePin' })
+          await page.evaluate(() => window.postMessage({ type: 'pinState', pinned: true }, '*'))
+          await pin.locator('.codicon-pinned').waitFor()
+          await page.evaluate(() => window.postMessage({ type: 'pinState', pinned: false }, '*'))
+          await pin.locator('.codicon-pin').waitFor()
           await project.click()
           assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'switchRepository' })
           await fetch.hover()

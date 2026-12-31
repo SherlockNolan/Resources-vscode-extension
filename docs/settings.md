@@ -59,6 +59,7 @@ Changing the SSH configuration path can disconnect existing sessions. After edit
 | `personalResources.git.scanRepositories` | `[]` | Local directories to scan. Use a host override for SSH directories. |
 | `personalResources.git.scanMaxDepth` | `1` | Descend this many levels below each scan root. Range 0–12. |
 | `personalResources.git.ignoredFolders` | `[".git", "node_modules", ".venv"]` | Folder names to skip during discovery. |
+| `personalResources.git.autoOpenPreview` | `false` | Open a Git preview automatically when changing Git repositories in Source Control. A visible preview follows the selection even when this is off. |
 | `personalResources.git.autoFetch` | `"periodic"` | Fetch on open and periodically. Use `"open"` for open only or `"manual"` to disable automatic fetches. |
 | `personalResources.git.fetchInterval` | `5` | Minutes between periodic fetches. Minimum 1. |
 | `personalResources.git.stallSeconds` | `30` | Seconds without output before Git Activity displays a notice. Minimum 1. The task continues. |

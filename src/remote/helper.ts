@@ -1,3 +1,4 @@
+import { watchGitSelection, type NativeSelection } from '../git/selection'
 import * as v from 'vscode'
 import * as fs from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -20,9 +21,9 @@ import {
 const disk = (p: string) => v.Uri.from({ scheme: 'file', path: p }).fsPath
 const uriPath = (p: string) => v.Uri.file(p).path
 type NativeGit = {
-  repositories: { rootUri: v.Uri; inputBox: { value: string }; status(): Promise<void> }[]
-  onDidOpenRepository: v.Event<unknown>
-  onDidCloseRepository: v.Event<unknown>
+  repositories: (NativeSelection & { inputBox: { value: string }; status(): Promise<void> })[]
+  onDidOpenRepository: v.Event<NativeSelection>
+  onDidCloseRepository: v.Event<NativeSelection>
 }
 export class WorkspaceService {
   private local = new Session('', '', 'local')
@@ -72,7 +73,11 @@ export class WorkspaceService {
           this.publish({ type: 'repos', repos })
         }
       }
-      ctx.subscriptions.push(api.onDidOpenRepository(update), api.onDidCloseRepository(update))
+      ctx.subscriptions.push(
+        watchGitSelection(api, (uri) => this.publish({ type: 'selectedRepository', path: uri.path })),
+        api.onDidOpenRepository(update),
+        api.onDidCloseRepository(update),
+      )
       // The public Git API has no inputBox change event.
       this.timer = setInterval(update, 750)
     } catch {

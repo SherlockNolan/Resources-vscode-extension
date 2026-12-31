@@ -112,20 +112,21 @@ dialog.greview {
     text-overflow: ellipsis;
   }
 }
-@media (min-width: 561px) and (max-width: 625px) {
+@media (min-width: 901px) and (max-width: 960px) {
   .git .gtop {
     column-gap: 1px;
   }
-  .gtop .gbranch {
-    min-width: 72px;
-  }
 }
-@media (max-width: 470px) {
+@media (min-width: 561px) and (max-width: 625px), (max-width: 480px) {
   .git .gtop {
     column-gap: 0;
   }
+  .git .gtop > .tool:not(.gproject) {
+    min-width: 23px;
+    padding-inline: 2px;
+  }
 }
-@media (max-width: 360px) {
+@media (max-width: 410px) {
   .git .gtop .gpush .tool:last-child {
     min-width: 16px;
     padding: 0;
@@ -140,8 +141,9 @@ dialog.greview {
     min-width: 36px;
     max-width: none;
   }
-  .git .gtop .tool {
-    min-width: 20px;
-    padding-inline: 1px;
+  .git .gtop .tool,
+  .git .gtop > .tool:not(.gproject) {
+    min-width: 19px;
+    padding-inline: 0;
   }
 }

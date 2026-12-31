@@ -4,7 +4,7 @@ import { ResourceCatalog } from '../core/resources'
 import { Connections } from '../core/connections'
 import { basename, child, paths, Storage } from './storage'
 import { closestRoot, locationId, orderEntries, Profiles } from './profiles'
-import { uri } from './provider'
+import { scheme, uri } from './provider'
 import { Transfers } from './transfers'
 import { keyOf, type Location, type Entry, type TransferInfo } from '../types'
 import { DirectoryListings, type DirectoryLease } from './directories'
@@ -386,7 +386,13 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       if (item.kind === 'file') {
         row.resourceUri = uri(item.loc)
         row.iconPath = v.ThemeIcon.File
-        row.command = { command: command('open'), arguments: [item], title: tr('Open') }
+        // The tree supplies native preview, double-click and open-to-side options to vscode.open.
+        const guarded =
+          item.entry?.link ||
+          (row.resourceUri.scheme === scheme && (!item.entry || item.entry.size > 32 * 1024 * 1024))
+        row.command = guarded
+          ? { command: command('open'), arguments: [item], title: tr('Open') }
+          : { command: 'vscode.open', arguments: [row.resourceUri], title: tr('Open') }
       }
       if (['pin', 'visit', 'project'].includes(item.kind) && !this.online(item.loc)) {
         row.collapsibleState = v.TreeItemCollapsibleState.None

@@ -4,7 +4,7 @@ import type { Location } from '../types'
 
 type Mode = 'smart' | 'always' | 'iconOnly'
 type Kind = 'files' | 'git'
-type Entry = { name: string; host: string; kind: Kind }
+type Entry = { name: string; host: string; kind: Kind; pinned?: boolean }
 const setting = 'personalResources.tabs.remoteLabel'
 
 // One registry per window, including hidden and restored panels in all editor groups.
@@ -33,14 +33,21 @@ export class TabLabels {
     if (!entry) return
     const name = basename(loc)
     if (entry.name === name && entry.host === loc.host) return
-    if (!!entry.host !== !!loc.host) this.icon(panel, entry.kind, !!loc.host)
+    if (!!entry.host !== !!loc.host) this.icon(panel, entry.kind, !!loc.host, entry.pinned)
     entry.name = name
     entry.host = loc.host
     this.refresh()
   }
 
-  private icon(panel: v.WebviewPanel, kind: Kind, remote: boolean) {
-    const svg = (suffix: string) => v.Uri.joinPath(this.ctx.extensionUri, 'resources', kind + suffix + '.svg')
+  pin(panel: v.WebviewPanel, pinned: boolean) {
+    const entry = this.entries.get(panel)
+    if (!entry || entry.pinned === pinned) return
+    entry.pinned = pinned
+    this.icon(panel, entry.kind, !!entry.host, pinned)
+  }
+
+  private icon(panel: v.WebviewPanel, kind: Kind, remote: boolean, pinned = false) {
+    const svg = (suffix: string) => v.Uri.joinPath(this.ctx.extensionUri, 'resources', kind + suffix + (pinned ? '-pinned' : '') + '.svg')
     panel.iconPath = remote ? { light: svg('-ssh-light'), dark: svg('-ssh-dark') } : svg('')
   }
 

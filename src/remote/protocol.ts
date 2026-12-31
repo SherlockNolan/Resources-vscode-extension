@@ -16,6 +16,7 @@ export type WorkspaceInfo = {
   repos: NativeRepo[]
 }
 export type RemoteEvent =
+  | { type: 'selectedRepository'; path: string }
   | { type: 'repos'; repos: NativeRepo[] }
   | { type: 'frame'; model: Model; details: Details; warnings: string[] }
   | { type: 'error'; message: string }
