@@ -169,14 +169,14 @@ export function FileNavigation({
         }}
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0) return
-          e.currentTarget.setPointerCapture(e.pointerId)
-          // The end of a horizontal divider also moves the outer edge.
-          const corner = e.clientX >= nav.current!.getBoundingClientRect().right - 9
-          drag.current = { x: e.clientX, y: e.clientY, ...measure(corner) }
+          // Keep the junction hovered during the drag, even at a size limit.
+          const target = e.target as HTMLElement
+          target.setPointerCapture(e.pointerId)
+          drag.current = { x: e.clientX, y: e.clientY, ...measure(target.classList.contains('navJunction')) }
         }}
         onPointerMove={(e) => {
           const d = drag.current
-          if (d && e.isPrimary && e.currentTarget.hasPointerCapture(e.pointerId))
+          if (d && e.isPrimary && (e.target as HTMLElement).hasPointerCapture(e.pointerId))
             setDraft(resized(d, e.clientX - d.x, e.clientY - d.y))
         }}
         onPointerUp={(e) => {
@@ -187,7 +187,9 @@ export function FileNavigation({
         }}
         onPointerCancel={cancel}
         onLostPointerCapture={cancel}
-      />
+      >
+        {between && <span className="navJunction" aria-hidden="true" />}
+      </div>
     )
   }
 
@@ -200,23 +202,25 @@ export function FileNavigation({
       >
         <div className="navHead">{heading('quick', tr('Quick Access'))}</div>
         {quickOpen && (
-          <div className="quickItems">
-            {remoteHome && shortcut(remoteHome, 'home')}
-            {roots[0] && shortcut(roots[0], 'home')}
-            {roots.length > 1 && (
-              <div className="quickDrives">
-                {roots.slice(1).map((item) => (
-                  <button key={keyOf(item)} title={item.path} onClick={() => go(item)}>
-                    {icon('device-desktop')}
-                    {item.path}
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="navViewport">
+            <div className="quickItems">
+              {remoteHome && shortcut(remoteHome, 'home')}
+              {roots[0] && shortcut(roots[0], 'home')}
+              {roots.length > 1 && (
+                <div className="quickDrives">
+                  {roots.slice(1).map((item) => (
+                    <button key={keyOf(item)} title={item.path} onClick={() => go(item)}>
+                      {icon('device-desktop')}
+                      {item.path}
+                    </button>
+                  ))}
+                </div>
+              )}
 
-            {group('workspace', tr('Workspace') + ' · ' + quick.profile, quick.projects, 'folder-library')}
-            {group('favorites', tr('Favorites'), quick.favorites, 'star-empty')}
-            {group('recent', tr('Recent'), quick.recent, 'history')}
+              {group('workspace', tr('Workspace') + ' · ' + quick.profile, quick.projects, 'folder-library')}
+              {group('favorites', tr('Favorites'), quick.favorites, 'star-empty')}
+              {group('recent', tr('Recent'), quick.recent, 'history')}
+            </div>
           </div>
         )}
       </div>
@@ -234,50 +238,52 @@ export function FileNavigation({
         <Button name="collapse-all" title={tr('Collapse All')} click={() => command('collapse', folder)} />
       </div>
       {expanded && (
-        <div ref={tree} role="tree" aria-label={tr('Folders')} className="folderTree">
-          {rows.map((row, i) => {
-            const { loc, depth, action, selected } = row
-            return (
-              <div
-                key={keyOf(loc) + (action ? 'more' : '')}
-                className="navNode"
-                role="treeitem"
-                aria-level={depth + 1}
-                aria-expanded={row.expanded}
-                aria-selected={selected}
-                aria-disabled={action === 'loading'}
-                tabIndex={i === Math.max(current, 0) ? 0 : -1}
-                style={{ paddingLeft: 5 + depth * 12 }}
-                title={row.detail || fullName(loc)}
-                onKeyDown={(e) => move(e, row, i)}
-                onClick={() => (action ? command('more', loc) : go(loc))}
-              >
-                {!action && (
-                  <button
-                    tabIndex={-1}
-                    title={tr('Expand or collapse')}
-                    className="twist"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      command('toggle', loc)
-                    }}
-                  >
-                    {icon(row.expanded ? 'chevron-down' : 'chevron-right')}
-                  </button>
-                )}
-                {action
-                  ? icon(
-                      action === 'loading'
-                        ? 'loading codicon-modifier-spin'
-                        : action === 'retry'
-                          ? 'refresh'
-                          : 'ellipsis',
-                    )
-                  : depth === 0 && icon(loc.host ? 'remote' : 'device-desktop')}
-                <span>{row.label}</span>
-              </div>
-            )
-          })}
+        <div className="navViewport">
+          <div ref={tree} role="tree" aria-label={tr('Folders')} className="folderTree">
+            {rows.map((row, i) => {
+              const { loc, depth, action, selected } = row
+              return (
+                <div
+                  key={keyOf(loc) + (action ? 'more' : '')}
+                  className="navNode"
+                  role="treeitem"
+                  aria-level={depth + 1}
+                  aria-expanded={row.expanded}
+                  aria-selected={selected}
+                  aria-disabled={action === 'loading'}
+                  tabIndex={i === Math.max(current, 0) ? 0 : -1}
+                  style={{ paddingLeft: 5 + depth * 12 }}
+                  title={row.detail || fullName(loc)}
+                  onKeyDown={(e) => move(e, row, i)}
+                  onClick={() => (action ? command('more', loc) : go(loc))}
+                >
+                  {!action && (
+                    <button
+                      tabIndex={-1}
+                      title={tr('Expand or collapse')}
+                      className="twist"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        command('toggle', loc)
+                      }}
+                    >
+                      {icon(row.expanded ? 'chevron-down' : 'chevron-right')}
+                    </button>
+                  )}
+                  {action
+                    ? icon(
+                        action === 'loading'
+                          ? 'loading codicon-modifier-spin'
+                          : action === 'retry'
+                            ? 'refresh'
+                            : 'ellipsis',
+                      )
+                    : depth === 0 && icon(loc.host ? 'remote' : 'device-desktop')}
+                  <span>{row.label}</span>
+                </div>
+              )
+            })}
+          </div>
         </div>
       )}
       {handle(false)}

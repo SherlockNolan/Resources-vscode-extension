@@ -936,6 +936,7 @@ async function test() {
             window.calls.some((m) => m.type === 'folderTree' && m.action === 'toggle'),
           ),
         )
+        await nav.locator('.folderHeading').hover()
         await nav.getByTitle(label('Locate Current Folder', '定位当前目录')).click()
         assert.ok(
           await page.evaluate(() =>

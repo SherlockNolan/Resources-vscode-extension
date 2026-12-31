@@ -516,7 +516,7 @@ footer {
   flex: 0 1 auto;
 }
 .quickAccess.expanded {
-  min-height: calc(var(--nav-head-height) + var(--nav-row-height) + 4px);
+  min-height: calc(var(--nav-head-height) + var(--nav-row-height));
   max-height: 42%;
 }
 .quickAccess.expanded.fill {
@@ -527,8 +527,17 @@ footer {
   position: relative;
   border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--pane-border));
 }
-.fileNav .folderTree {
-  flex: 1 0 calc(var(--nav-row-height) + 4px);
+.navViewport {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.fileNav > .navViewport {
+  flex: 1 0 var(--nav-row-height);
 }
 .fileNav .navResize,
 .fileNav .navDivider {
@@ -538,26 +547,27 @@ footer {
 }
 .fileNav .navResize {
   inset: 0 -4px 0 auto;
-  width: 7px;
+  width: 8px;
   cursor: col-resize;
   z-index: 3;
 }
 .fileNav .navDivider {
-  inset: -4px -4px auto 0;
-  height: 7px;
+  inset: -5px -4px auto 0;
+  height: 8px;
   cursor: row-resize;
   z-index: 4;
 }
-.navDivider::after {
-  content: '';
+.navJunction {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 13px;
-  cursor: nwse-resize;
+  inset: -2px -2px -2px auto;
+  width: 12px;
+  cursor: move;
 }
-.fileNav :is(.navResize, .navDivider):is(:hover, :focus-visible, :active)::before {
+.fileNav :is(.navResize, .navDivider):is(:hover, :focus-visible, :active)::before,
+.fileNav:has(.navJunction:is(:hover, :active)) .navResize::before {
   content: '';
   position: absolute;
+  pointer-events: none;
   background: var(--sash);
 }
 .navResize::before {
@@ -566,11 +576,13 @@ footer {
 .navDivider::before {
   inset: 2px 4px 2px 0;
 }
+.navDivider:has(.navJunction:is(:hover, :active))::before {
+  right: 6px;
+}
 .quickItems,
 .folderTree {
   min-height: 0;
   flex: 1 1 auto;
-  padding: 2px 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -604,6 +616,29 @@ footer {
   background: var(--vscode-sideBarSectionHeader-background);
   color: var(--vscode-sideBarSectionHeader-foreground);
 }
+.navHead:hover:not(:has(.navDivider:hover)) {
+  background: var(--hover);
+}
+.navHead:has(> .navGroup:focus-visible) {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.navHead .navGroup:is(:hover, :focus-visible),
+.navNode .twist:hover {
+  background: transparent;
+  outline: none;
+}
+@media (hover: hover) {
+  .folderHeading .tool {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .folderHeading:hover:not(:has(.navDivider:hover)) .tool,
+  .folderHeading:has(> button:focus-visible) .tool {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
 .navHead .navGroup {
   flex: 1;
   padding-inline: var(--nav-inset) 4px;
@@ -619,18 +654,11 @@ footer {
   padding-left: var(--quick-indent);
 }
 .quickChildren {
-  position: relative;
+  background: linear-gradient(var(--vscode-tree-indentGuidesStroke, var(--pane-border)) 0 0)
+    calc(var(--quick-indent) + 8px) 0 / 1px 100% no-repeat;
 }
 .quickChildren .shortcut {
   padding-left: calc(var(--quick-indent) + 16px);
-}
-.quickChildren::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 calc(var(--quick-indent) + 8px);
-  width: 1px;
-  background: var(--vscode-tree-indentGuidesStroke, var(--pane-border));
-  pointer-events: none;
 }
 .shortcut span {
   flex: 1;
@@ -667,20 +695,47 @@ footer {
 .navNode > .codicon {
   margin-right: 4px;
 }
-.navNode:hover {
-  background: var(--hover);
+.navViewport :where(.navNode, .shortcut, .navGroup):hover {
+  --row-fill: var(--hover);
 }
 .navNode[aria-selected='true'] {
-  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+  --row-fill: var(--vscode-list-inactiveSelectionBackground, var(--hover));
   color: var(--vscode-list-inactiveSelectionForeground, inherit);
 }
-.navNode:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
-  outline-offset: -1px;
-}
 .navNode[aria-selected='true']:focus {
-  background: var(--highlight);
+  --row-fill: var(--highlight);
   color: var(--vscode-list-activeSelectionForeground);
+}
+.navViewport :is(.navNode, .shortcut, .navGroup):focus-visible {
+  --row-outline: 1px solid var(--vscode-focusBorder);
+}
+.navViewport :is(.navNode, .shortcut, .navGroup):is(:hover, :focus-visible, [aria-selected='true']) {
+  background: var(--row-fill, transparent);
+  outline: var(--row-outline, none);
+  outline-offset: -1px;
+
+  /* Paint under the native scrollbar. The anchor follows each row as it scrolls,
+     and the viewport clips it at both section boundaries. */
+  @supports (anchor-scope: --file-row) {
+    anchor-name: --file-row;
+    anchor-scope: --file-row;
+    background: transparent;
+    outline: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      position-anchor: --file-row;
+      inset-inline: 0;
+      top: anchor(top);
+      height: anchor-size(height);
+      pointer-events: none;
+      z-index: -1;
+      background: var(--row-fill, transparent);
+      outline: var(--row-outline, none);
+      outline-offset: -1px;
+    }
+  }
 }
 .navNode[aria-disabled] {
   color: var(--muted);
