@@ -59,6 +59,8 @@ async function check(browser, theme, zh, width) {
       label: 'LumiRime',
       kind: 'project',
       context: 'projectRemote',
+      resourcesCanRename: true,
+      resourcesHasAlias: true,
       description: 'lab',
       expanded: true,
       uri: 'resources-ssh://lab/',
@@ -164,6 +166,24 @@ async function check(browser, theme, zh, width) {
   await input.fill('another.md')
   await input.blur()
   await page.waitForFunction(() => window.calls.some((c) => c.name === 'another.md'))
+  await data()
+  await input.waitFor({ state: 'detached' })
+  const projectContext = JSON.parse(await row(1).getAttribute('data-vscode-context'))
+  assert.equal(projectContext.resourcesCanRename, true)
+  assert.equal(projectContext.resourcesHasAlias, true)
+  await data({ ...rename, id: 1, name: 'LumiRime.v2', directory: true, token: 10 }, [1])
+  await input.waitFor()
+  assert.equal(await input.evaluate((i) => i.value.slice(i.selectionStart, i.selectionEnd)), 'LumiRime.v2')
+  await input.fill('bad/name')
+  await input.press('Enter')
+  assert.equal(await input.getAttribute('aria-invalid'), 'true')
+  await input.press('Escape')
+  await data()
+  await input.waitFor({ state: 'detached' })
+  await data({ ...rename, id: 1, name: 'LumiRime', alias: true, directory: true, token: 11 }, [1])
+  await input.fill('Lab / Training')
+  await input.press('Enter')
+  assert.equal((await last('finish')).name, 'Lab / Training')
   await data()
   await input.waitFor({ state: 'detached' })
   await row(5).click()

@@ -2,7 +2,7 @@ import { ObjectTree, type TreeElement } from 'monaco-editor/base/browser/ui/tree
 import '@vscode/codicons/dist/codicon.css'
 import './explorer.css'
 import { setDisplayLanguage, tr } from '../src/i18n'
-import { parseName, type NameAction } from '../src/files/inlineName'
+import { displayName, parseName, type NameAction } from '../src/files/inlineName'
 import { fileIcon, setIcons } from './explorerIcons'
 import { inlineEdit } from './vendor/vscode/inlineEdit'
 
@@ -21,11 +21,14 @@ interface Row {
   kind: string
   uri?: string
   context: string
+  resourcesCanRename?: boolean
+  resourcesHasAlias?: boolean
   children?: Row[]
 }
 interface Edit {
   id: number
   token: number
+  alias?: boolean
   action: NameAction
   name: string
   directory: boolean
@@ -73,6 +76,8 @@ function renderRow({ element: id }: TreeElement<number>, _index: number, cell: H
   line.dataset.vscodeContext = JSON.stringify({
     webviewSection: row.context,
     resourcesRow: id,
+    resourcesCanRename: row.resourcesCanRename,
+    resourcesHasAlias: row.resourcesHasAlias,
     preventDefaultContextMenuItems: true,
   })
   cell.draggable = !!row.uri
@@ -275,13 +280,21 @@ function invalid(message: string) {
 function validate() {
   if (!edit) return false
   try {
+    if (edit.alias) {
+      displayName(input.value)
+      return invalid('')
+    }
     const { parts, directory } = parseName(edit.action, input.value, edit.windows)
     const parent = edit.action === 'rename' ? parents.get(edit.id) : edit.id
     const key = (name: string) => (edit!.windows ? name.toLowerCase() : name)
     const existing = rows
       .get(parent!)
       ?.children?.find((row) => row.id !== edit!.id && key(row.label) === key(parts[0]))
-    if (existing && (parts.length === 1 || existing.kind === 'file'))
+    if (
+      !(edit.action === 'rename' && rows.get(edit.id)?.kind === 'project') &&
+      existing &&
+      (parts.length === 1 || existing.kind === 'file')
+    )
       return invalid(tr('An item named “{0}” already exists.', parts[0]))
     const anchor = root.querySelector('.fieldAnchor')
     if (anchor) {

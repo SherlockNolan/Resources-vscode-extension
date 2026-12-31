@@ -17,6 +17,7 @@ Right-click a folder in either Resources tree to create files, launch a shell wi
 Right-click a folder in **Resources Workspace** or **Resources Locations** and choose **New File...** or **New Folder...**. You can also use the two creation buttons above the workspace tree. If you select a file first, the new item goes into its parent folder.
 
 - Type `src/lib/index.ts` to create missing folders and open the new file. End a new file name with `/` to create a folder instead.
+- On a folder added to Resources Workspace, `F2` renames the actual directory and updates saved paths across profiles. To change only its label in this profile, right-click and choose **Rename Display Name**. **Reset Display Name** restores the folder name. Both label actions work offline.
 - Press `F2` to rename a file or folder. The first selection leaves the extension intact. Press `F2` again to cycle through the full name, extension and base name.
 - Press `Enter` to confirm or `Esc` to cancel. Clicking another row accepts a valid name. A name conflict stays in the tree so you can correct it without overwriting anything.
 

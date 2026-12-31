@@ -489,6 +489,43 @@ exports.run = async () => {
       'Sidebar context and header create, validate, cancel and rename inline with nested selection',
     )
     await v.commands.executeCommand('workbench.action.closeAllEditors')
+    require('node:child_process').execFileSync('git', ['init', '-q', created], { windowsHide: true })
+    await profiles.add([loc(created)])
+    await profiles.trackRepository(loc(created), true)
+    const repo = await api.git.load(loc(created))
+    const draftText = 'Preserve my draft'
+    api.git.scm.input(repo).value = draftText
+    tree.refresh()
+    await view.reveal(tree.projectItem(loc(created)), { expand: true, select: true, focus: false })
+    await waitFor(() => selection()?.kind === 'project' && selection().loc.path === created, 'new project')
+    await command('renameDisplayName', context())
+    assert.equal(view.editDescriptor().alias, true)
+    await finish('My package')
+    await waitFor(() => selection()?.label === 'My package', 'alias applied')
+    await command('resetDisplayName', context())
+    await waitFor(() => selection()?.label === '新目录', 'alias reset')
+    await v.window.showTextDocument(v.Uri.file(renamed), { preview: false })
+    await view.reveal(tree.projectItem(loc(created)), { expand: true, select: true, focus: false })
+    await command('rename', context())
+    assert.equal(view.editDescriptor().directory, true)
+    await finish('sample.txt')
+    assert.equal(view.editing.action, 'rename')
+    await finish('moved-project')
+    const moved = path.join(root, 'moved-project')
+    await waitFor(() => selection()?.loc?.path === moved, 'renamed workspace root')
+    await assert.rejects(fs.stat(created), { code: 'ENOENT' })
+    await waitFor(
+      () => v.window.activeTextEditor?.document.uri.fsPath === path.join(moved, 'lib', 'renamed.ts'),
+      'open editor follows renamed root',
+    )
+    await v.commands.executeCommand('workbench.action.closeAllEditors')
+    assert.ok(profiles.repositories(profiles.active.id).some((r) => !path.relative(r.path, moved)))
+    const movedRepo = [...api.git.repos.values()].find((r) => !path.relative(r.loc.path, moved))
+    assert.ok(movedRepo, JSON.stringify([...api.git.repos.values()].map((r) => r.loc)))
+    assert.equal(api.git.scm.input(movedRepo).value, draftText)
+    assert.ok(!api.git.repos.has(repo.key))
+    api.git.close(movedRepo.loc)
+    await report('Workspace root label, reset, rename conflict and editor relocation')
     await report('success')
   } catch (e) {
     await report(e.stack || String(e))

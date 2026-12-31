@@ -121,6 +121,12 @@ export class FilesSidebar {
     // VS Code forwards the focused tree item and selection to view title actions too.
     register('pickProject', () => this.pickProject())
     register('addProject', (arg?: v.Uri | Item, multi?: (v.Uri | Item)[]) => this.addProject(arg, multi))
+    register('renameDisplayName', (item: Item) => this.workspace.begin('rename', item, true))
+    register('resetDisplayName', async (item: Item) => {
+      if (!item || !this.tree.savedProject(item)) return
+      await this.profiles.setAlias(item.profile!, item.loc!)
+      this.tree.refresh()
+    })
     register('removeProject', async (arg?: Item, multi?: Item[]) => {
       const items = multi?.length ? multi : arg ? [arg] : this.selection
       await this.profiles.forget(items.flatMap((i) => (i.kind === 'project' && i.loc ? [i.loc] : [])))

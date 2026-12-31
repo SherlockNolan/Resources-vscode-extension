@@ -112,7 +112,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     return folders
       .filter((f) => !parent || parent.host === f.host)
       .map((loc) => ({
-        label: basename(loc),
+        label: profile.aliases?.[locationId(loc)] ?? basename(loc),
         loc,
         parent,
         kind: 'project',
@@ -207,6 +207,12 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     })
   }
   // Saved roots can be selected even when their SSH server is offline.
+  savedProject(item: Item) {
+    const profile = this.profiles.opened
+    if (item.kind !== 'project' || !item.loc || !profile || profile.id !== item.profile) return
+    const key = locationId(item.loc)
+    if (profile.roots.some((root) => locationId(root) === key)) return profile
+  }
   projectItem(folder: Location) {
     const group = this.profiles.active.grouped
       ? this.projectItems().find((i) => i.host === folder.host)

@@ -20,6 +20,7 @@ export interface Profile {
   id: string
   name: string
   roots: Location[]
+  aliases?: Record<string, string>
   environments?: string[]
   tunnels?: string[]
   snippets?: string[]
@@ -56,6 +57,11 @@ export function canonical(loc: Location): Location {
 export function locationId(loc: Location) {
   const { host, path } = canonical(loc)
   return JSON.stringify([host, !host && process.platform === 'win32' ? path.toLowerCase() : path])
+}
+export function relocated<T extends Location>(loc: T, from: Location, to: Location): T {
+  if (!contains(from, loc)) return loc
+  const p = paths(from)
+  return { ...loc, path: p.join(to.path, p.relative(from.path, loc.path)) }
 }
 export function closestRoot(roots: Location[], target: Location) {
   return roots.filter((r) => contains(r, target)).sort((a, b) => b.path.length - a.path.length)[0]
@@ -212,7 +218,9 @@ export class Profiles {
     const profile = this.all.find((p) => p.id === id)
     if (!profile) return
     const ids = new Set(folders.map(locationId))
-    await this.update({ roots: profile.roots.filter((r) => !ids.has(locationId(r))) }, id)
+    const aliases = { ...profile.aliases }
+    for (const key of ids) delete aliases[key]
+    await this.update({ roots: profile.roots.filter((r) => !ids.has(locationId(r))), aliases }, id)
     if (this.openedId === id) this.onOpen?.()
   }
   async move(source: Location, target?: Location, profile = this.active) {
@@ -235,7 +243,10 @@ export class Profiles {
       p.order === 'manual'
         ? 0
         : p.order === 'name'
-          ? compare(paths(a).basename(a.path), paths(b).basename(b.path))
+          ? compare(
+              p.aliases?.[locationId(a)] ?? paths(a).basename(a.path),
+              p.aliases?.[locationId(b)] ?? paths(b).basename(b.path),
+            )
           : rank(b) - rank(a),
     )
   }
@@ -245,6 +256,45 @@ export class Profiles {
   last(host: string) {
     return this.global.get<Location[]>(lastKey, []).find((l) => l.host === host)
   }
+  async setAlias(id: string, root: Location, value?: string) {
+    const profile = this.all.find((p) => p.id === id)
+    const key = locationId(root)
+    if (!profile?.roots.some((r) => locationId(r) === key)) return
+    const aliases = { ...profile.aliases }
+    if (value === undefined) delete aliases[key]
+    else aliases[key] = value
+    await this.update({ aliases }, id)
+  }
+
+  async relocate(from: Location, to: Location) {
+    const move = (loc: Location) => relocated(loc, from, to)
+    const writes: Thenable<void>[] = []
+    const updateList = (key: string) => {
+      const items = this.global.get<Location[]>(key, [])
+      const next = items.map(move)
+      if (next.some((loc, i) => loc !== items[i])) {
+        writes.push(this.global.update(key, [...new Map(next.map((r) => [locationId(r), r])).values()]))
+      }
+    }
+    const profiles = this.all
+    const next = profiles.map((profile) => {
+      updateList(repositoryKey(profile.id))
+      const roots = profile.roots.map(move)
+      if (roots.every((r, i) => r === profile.roots[i])) return profile
+      const aliases: Record<string, string> = {}
+      profile.roots.forEach((root, i) => {
+        const alias = profile.aliases?.[locationId(root)]
+        if (alias) aliases[locationId(roots[i])] = alias
+      })
+      return { ...profile, aliases, roots: [...new Map(roots.map((r) => [locationId(r), r])).values()] }
+    })
+    if (next.some((p, i) => p !== profiles[i])) writes.push(this.global.update(listKey, next))
+    for (const key of [visitsKey, lastKey, 'files.usage', 'pins']) updateList(key)
+    if (!writes.length) return
+    await Promise.all(writes)
+    this.notify()
+  }
+
   async clearRecent() {
     await Promise.all([
       this.global.update(visitsKey, []),

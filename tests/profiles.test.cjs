@@ -21,6 +21,34 @@ const remote = (host, path) => ({ host, path })
 const a = remote('A', '/code/train'),
   b = remote('B', '/code/train'),
   z = remote('B', '/code/alpha')
+test('project aliases are scoped to profiles and follow physical moves on the same host', async () => {
+  const state = new State()
+  const profiles = new Profiles(state, new State())
+  const { locationId } = require(file)
+  const nested = remote('A', '/code/train/sub')
+  const sibling = remote('A', '/code/training')
+  await profiles.add([a, b, nested, sibling])
+  await profiles.visit(nested)
+  await profiles.saveRepositories('default', [a, nested, b])
+  await profiles.setAlias('default', a, 'First')
+  const second = await profiles.create('Other', profiles.active)
+  await profiles.setAlias(second, a, 'Second')
+  state.set('pins', [a, b, sibling])
+  const moved = remote('A', '/code/new')
+  const child = remote('A', '/code/new/sub')
+  await profiles.relocate(a, moved)
+  for (const profile of profiles.all) {
+    assert.deepEqual(profile.roots, [moved, b, child, sibling])
+    assert.deepEqual(profiles.repositories(profile.id), [moved, child, b])
+    assert.equal(profile.aliases[locationId(moved)], profile.id === second ? 'Second' : 'First')
+    assert.equal(profile.aliases[locationId(a)], undefined)
+  }
+  assert.deepEqual(profiles.last('A'), child)
+  assert.deepEqual(profiles.recent, [child])
+  assert.deepEqual(state.get('pins'), [moved, b, sibling])
+  await profiles.forget([moved])
+  assert.equal(profiles.active.aliases[locationId(moved)], undefined)
+})
 test('profiles isolate grouped roots, sort choices, expansion and current selections across workspaces', async () => {
   const shared = new State(),
     windowA = new State(),
@@ -223,6 +251,7 @@ test('folder menus group native actions first and scope transfers and root opera
     'folderGit',
     'pin',
     'removeProject',
+    'renameDisplayName',
     'localProperties',
   ])
   assert.deepEqual(menu('project', 'workspace'), local)
@@ -238,7 +267,7 @@ test('folder menus group native actions first and scope transfers and root opera
     local.filter((x) => !remote.includes(x)),
     ['revealInOS', 'localProperties'],
   )
-  assert.deepEqual(menu('projectOffline'), ['connectFolder', 'removeProject'])
+  assert.deepEqual(menu('projectOffline'), ['connectFolder', 'removeProject', 'renameDisplayName'])
   for (const view of ['files', 'explorerFiles', 'workspace', 'explorerWorkspace']) {
     const folder = menu('folder', view)
     for (const action of ['cut', 'rename', 'delete']) assert.ok(folder.includes(action))
