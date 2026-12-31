@@ -433,6 +433,13 @@ exports.run = async () => {
     assert.ok(activeTab().input instanceof v.TabInputCustom)
     assert.ok(original.p.iconPath.path.endsWith('/git.svg'))
     assert.equal(original.pinned, false)
+    const tip = git('rev-parse', 'HEAD')
+    await app.action(first, { id: 'checkoutCommit', hash: tip })
+    assert.equal(git('rev-parse', '--abbrev-ref', 'HEAD'), 'HEAD')
+    assert.equal(git('rev-parse', 'HEAD'), tip)
+    await app.action(first, { id: 'switch', ref: 'main' })
+    assert.equal(git('branch', '--show-current'), 'main')
+    await report('Checkout commit detaches HEAD and branch checkout reattaches it')
     assert.equal(preferences.get('autoOpenPreview'), true)
     await report('Git opens in the native preview slot')
     if (v.workspace.workspaceFolders === undefined) {

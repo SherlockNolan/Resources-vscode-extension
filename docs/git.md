@@ -44,6 +44,8 @@ Open **Navigation Options** next to **Working Tree Changes** to show hidden sect
 4. To compare two commits, select the starting commit and click **Set Comparison Base** in the commit details header, just before the commit ID. In a narrow pane, look for the compare icon. You can also `Ctrl+click` the starting commit. Select the other commit. **Changes** shows the range from the marked base to the selected revision. Click **×** on the base button to return to the parent diff. For a merge, the diff starts with the first parent. Click the left commit ID below the diff to choose another parent.
 5. **File Tree** shows the selected revision, including unchanged files. Expand folders on demand and select a file to preview it without checking it out. **View in File Tree** and **View Changes** follow the same file across tabs when available. The comparison base only affects **Changes**.
 
+Right-click a local branch label in the graph and choose **Checkout** followed by the branch name. For a remote branch, choose **Track This Branch**. To inspect an earlier revision in your working directory, right-click its row and choose **Checkout Commit (Detached HEAD)**. Create a branch before making commits you want to keep, or switch back to your original branch when you finish inspecting the revision.
+
 ![File Tree at c38b228a shows the complete read-only train.py with the mixed precision block and a View Changes action.](images/git-file-tree.png)
 
 To check whether `loss.backward()` also runs inside the new block, follow **View in File Tree** from the diff. The read-only snapshot shows it one indentation level outside the block. Use **View Changes** to return to the patch.

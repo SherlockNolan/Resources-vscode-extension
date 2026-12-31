@@ -1111,6 +1111,16 @@ async function checkWorktrees(page, ui, send, snap) {
   await shared.locator('.gpairStack').first().waitFor()
   assert.equal((await latest('gitNavigation')).layout.columns.worktree, true)
   assert.equal(await shared.locator('em.branch').count(), 2)
+  const branchBadge = shared.locator('em.branch').last()
+  const branchName = (await branchBadge.innerText()).trim()
+  await branchBadge.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: ui('Checkout ', '检出 ') + branchName, exact: true }).click()
+  assert.equal((await latest('action')).id, 'switch')
+  assert.equal((await latest('action')).ref, branchName)
+  await shared.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: ui('Checkout Commit (Detached HEAD)', '检出提交（分离 HEAD）') }).click()
+  assert.equal((await latest('action')).id, 'checkoutCommit')
+  assert.equal((await latest('action')).hash, clean.oid)
   assert.equal(await shared.locator('.ghistoryDirectory').innerText(), 'ready')
   const alignment = await shared.evaluate((el) => {
     const center = (item) => item.getBoundingClientRect().top + item.getBoundingClientRect().height / 2

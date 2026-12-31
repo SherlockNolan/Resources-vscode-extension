@@ -73,6 +73,7 @@ const actions: Record<string, string[][]> = {
     ['deinit', 'Deinitialize'],
   ],
   commit: [
+    ['checkoutCommit', 'Checkout Commit (Detached HEAD)'],
     ['create', 'Create Branch Here'],
     ['tag', 'Create Tag'],
     ['cherry', 'Cherry-pick'],
@@ -101,10 +102,12 @@ function refreshScope(scope: Scope, state: State): Scope {
 }
 function GitActions({
   item,
+  historyRef,
   compare,
   overview,
 }: {
   item: Ref
+  historyRef?: Ref
   compare: (hash: string) => void
   overview?: WorktreeOverview
 }) {
@@ -118,6 +121,12 @@ function GitActions({
   const branchName = isBranch(item) ? ref : worktreeName && !detached ? item.note : undefined
   return (
     <>
+      {historyRef?.type === 'branch' && (
+        <MenuItem label={tr('Checkout {0}', historyRef.name)} run={() => act('switch', { ref: historyRef.name })} />
+      )}
+      {historyRef?.type === 'remote' && (
+        <MenuItem label={tr('Track This Branch')} run={() => act('track', { ref: historyRef.name })} />
+      )}
       {hash && <MenuItem label={tr('Set Comparison Base')} run={() => compare(hash)} />}
       {hash && commands.length > 0 && <hr />}
       {commands.map(([id, label]) => (
@@ -278,7 +287,7 @@ function History({
   maximize: () => void
   scope: Scope
   state: State
-  context: (e: React.MouseEvent, x: Ref) => void
+  context: (e: React.MouseEvent, x: Ref, historyRef?: Ref) => void
   compare: string
   setCompare: (s: string) => void
 }) {
@@ -454,6 +463,7 @@ function History({
                 >
                   <HistoryCells
                     row={c}
+                    onRefContext={(e, ref) => context(e, { type: 'log', name: '', oid: c.oid }, ref)}
                     labels={labels}
                     layout={layout}
                     head={state.head}
@@ -600,7 +610,7 @@ function RepositoryView() {
     [work, working] = useState(false),
     [scope, filter] = useState<Scope>(empty),
     [query, search] = useState('')
-  const [menu, popup] = useState<{ target: MenuTarget; item: Ref }>(),
+  const [menu, popup] = useState<{ target: MenuTarget; item: Ref; historyRef?: Ref }>(),
     [compare, pin] = useState(''),
     [selection, select] = useState(''),
     [tab, setTab] = useState<DetailTab>('Changes'),
@@ -700,7 +710,8 @@ function RepositoryView() {
         )}
       </div>
     )
-  const context = (e: React.MouseEvent, item: Ref) => popup({ target: atPointer(e), item })
+  const context = (e: React.MouseEvent, item: Ref, historyRef?: Ref) =>
+    popup({ target: atPointer(e), item, historyRef })
   return (
     <div
       className={'git gcol' + (expanded && !work && selection ? ' gexpanded' : '')}
@@ -902,6 +913,7 @@ function RepositoryView() {
         <Menu target={menu.target} close={() => popup(undefined)} className="gmenu">
           <GitActions
             item={menu.item}
+            historyRef={menu.historyRef}
             overview={overview}
             compare={(hash) => {
               working(false)

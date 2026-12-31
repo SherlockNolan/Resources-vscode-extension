@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Git 提交图右键可直接检出本地分支、跟踪远程分支或以分离 HEAD 方式查看指定提交。
+
 - Git 全页使用 VS Code 原生预览。双击标签可保留页面，仓库名旁的图钉单独控制仓库跟随。取消固定时保留当前提交、Diff 和滚动位置，下一次选择仓库才原地切换。
 - 在源代码管理中选择仓库时，若当前仓库已固定或正在编辑文件，默认打开 Git 预览。可通过 `personalResources.git.autoOpenPreview` 关闭自动打开。
 - Resources Workspace 和 Files 侧栏打开常规文件时沿用 VS Code 的预览、双击固定和侧边打开行为。

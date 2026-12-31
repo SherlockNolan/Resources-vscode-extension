@@ -618,6 +618,8 @@
   "The selection contains no valid changes": "选择的内容不包含有效变更",
   "Create Branch": "创建分支",
   "Switch Branch": "切换分支",
+  "Checkout {0}": "检出 {0}",
+  "Checkout Commit (Detached HEAD)": "检出提交（分离 HEAD）",
   "Switch Repository": "切换仓库",
   "Track Remote Branch": "跟踪远程分支",
   "Rename Branch": "重命名分支",
