@@ -54,7 +54,7 @@ async function stageExtension() {
     await cp(file, host + '/' + file, {
       recursive: true,
       filter: (source) =>
-        !/^((git-editor|view)\.(js|css)|extension\.js|resources-monitor-source\.tar\.gz)$/.test(
+        !/^((git-editor|view|explorer)\.(js|css)|extension\.js|resources-monitor-source\.tar\.gz)$/.test(
           basename(source),
         ),
     })
@@ -78,7 +78,10 @@ async function run() {
     publicDir: false,
     envFile: false,
     cacheDir: 'node_modules/.vite-resources-' + (ui ? 'ui' : 'host'),
-    optimizeDeps: { entries: [ui ? 'scripts/dev/surface.html' : 'scripts/dev/host.mjs'] },
+    optimizeDeps: {
+      include: ui ? [] : ['monaco-editor/base/browser/ui/tree/objectTree.js'],
+      entries: ui ? ['scripts/dev/surface.html'] : ['scripts/dev/host.mjs', 'webviews/explorer.ts'],
+    },
     plugins: [
       react(),
       {
@@ -134,7 +137,11 @@ async function run() {
         {
           name: 'development-webview',
           setup(build) {
-            build.onResolve({ filter: /^\.\/webview$/ }, () => ({ path: resolve('scripts/dev/render.ts') }))
+            // Both top-level and nested providers must use the development renderer.
+            build.onResolve({ filter: /\/webview$/ }, ({ resolveDir, path }) => {
+              if (resolve(resolveDir, path) === resolve('src/webview'))
+                return { path: resolve('scripts/dev/render.ts') }
+            })
           },
         },
       ],
