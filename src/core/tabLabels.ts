@@ -47,8 +47,10 @@ export class TabLabels {
   }
 
   private icon(panel: v.WebviewPanel, kind: Kind, remote: boolean, pinned = false) {
-    const svg = (suffix: string) => v.Uri.joinPath(this.ctx.extensionUri, 'resources', kind + suffix + (pinned ? '-pinned' : '') + '.svg')
-    panel.iconPath = remote ? { light: svg('-ssh-light'), dark: svg('-ssh-dark') } : svg('')
+    const name = kind + (remote ? '-ssh' : '')
+    const svg = (theme: string) =>
+      v.Uri.joinPath(this.ctx.extensionUri, 'resources', name + theme + (pinned ? '-pinned' : '') + '.svg')
+    panel.iconPath = remote || pinned ? { light: svg('-light'), dark: svg('-dark') } : svg('')
   }
 
   private refresh() {

@@ -126,7 +126,7 @@ exports.run = async () => {
       () => firstEditor.pinned && !v.window.tabGroups.activeTabGroup.activeTab.isPreview,
       'toolbar keep open',
     )
-    assert.ok(firstEditor.p.iconPath.path.endsWith('/git-pinned.svg'))
+    assert.ok(firstEditor.p.iconPath.light.path.endsWith('/git-light-pinned.svg'))
     await report('Pin keeps the Git editor when another native preview is opened')
     const r = [...app.repos.values()][0]
     await wait(
@@ -482,7 +482,7 @@ exports.run = async () => {
     assert.equal(original.pinned, false)
     assert.ok(original.p.iconPath.path.endsWith('/git.svg'))
     await app.togglePin(original)
-    assert.ok(original.p.iconPath.path.endsWith('/git-pinned.svg'))
+    assert.ok(original.p.iconPath.dark.path.endsWith('/git-dark-pinned.svg'))
     await openNative(roots[1])
     await openNative(roots[0])
     await openNative(roots[1])
