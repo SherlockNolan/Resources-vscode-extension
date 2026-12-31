@@ -36,14 +36,15 @@ export class AddressBar {
     this.cache = undefined
   }
 
-  private read(folder: Location) {
+  private read(folder: Location, page?: { next: boolean }) {
     const key = locationId(folder)
-    if (this.cache?.key === key && this.cache.expires > Date.now()) return this.cache.candidates
+    if (!page?.next && this.cache?.key === key && this.cache.expires > Date.now())
+      return this.cache.candidates
     // Acquire first so another request for the same path keeps its in-flight scan.
     const lease = this.directories.acquire(folder)
     this.clear()
     const { listing } = lease
-    const candidates = Promise.resolve(listing.ensure())
+    const candidates = Promise.resolve(page?.next ? listing.next() : listing.ensure())
       .then(() => {
         if (listing.error) throw listing.error
         return {
@@ -51,7 +52,10 @@ export class AddressBar {
           partial: listing.more,
         }
       })
-      .finally(() => lease.dispose())
+      .finally(() => {
+        // The folder picker can continue a partial listing. Release it when it changes directories.
+        if (!page || !listing.more || listing.error) lease.dispose()
+      })
     this.cache = { key, expires: Date.now() + 3500, candidates, lease }
     candidates.catch(() => {
       if (this.cache?.candidates === candidates) this.clear()
@@ -64,7 +68,13 @@ export class AddressBar {
     return addressTarget(folder, raw, home)
   }
 
-  async suggest(folder: Location, text: string, hidden: boolean, foldersOnly = false) {
+  async suggest(
+    folder: Location,
+    text: string,
+    hidden: boolean,
+    foldersOnly = false,
+    page?: { limit: number; next: boolean },
+  ) {
     const system = paths(folder)
     const input = addressInput(folder, text)
     if (!folder.host && input.startsWith('\\\\') && !folder.path.startsWith('\\\\'))
@@ -79,7 +89,7 @@ export class AddressBar {
     const rank = (name: string) =>
       name === prefix ? 0 : name.startsWith(prefix) ? 1 : name.toLocaleLowerCase().startsWith(query) ? 2 : 3
     const { compare } = new Intl.Collator(displayLanguage(), { numeric: true })
-    const { entries, partial } = await this.read(base)
+    const { entries, partial } = await this.read(base, page)
     const matches = entries
       .filter(
         ({ name, directory }) =>
@@ -92,7 +102,7 @@ export class AddressBar {
           rank(a.name) - rank(b.name) || Number(b.directory) - Number(a.directory) || compare(a.name, b.name),
       )
     const choices: PathChoice[] = matches
-      .slice(0, 120)
+      .slice(0, page?.limit ?? 120)
       .map((item) => ({ ...item, path: child(base, item.name).path }))
     return { choices, total: matches.length, prefix, partial }
   }

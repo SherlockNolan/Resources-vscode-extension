@@ -316,7 +316,9 @@ export class FilesSidebar {
       } catch (error) {
         if (this.profiles.opened?.id !== profile.id) return
         this.tree.refresh()
-        await new Promise((resolve) => setTimeout(resolve, 80))
+        // Consecutive additions can share VS Code's 200 ms tree refresh debounce.
+        // Only defer the retry, after a failed reveal of the new root.
+        await new Promise((resolve) => setTimeout(resolve, 250))
         if (this.profiles.opened?.id !== profile.id) return
         const current = this.tree.projectItem(folder)
         if (!current) throw error
@@ -368,6 +370,7 @@ export class FilesSidebar {
         shortcuts,
         config().get<boolean>('useSystemFolderPicker', false),
         here,
+        this.tree,
       )
     } finally {
       this.pickingProject = false
