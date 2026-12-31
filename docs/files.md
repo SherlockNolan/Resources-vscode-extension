@@ -12,6 +12,14 @@ Files and Git tabs share the **Tabs › Remote Label** setting (`resources.tabs.
 
 Right-click a folder in either Resources tree to create files, launch a shell with **Open in Integrated Terminal**, or search with **Find in Folder...**. Folders inside the VS Code workspace open in Search. Other folders open in a Files tab with content search selected. On Windows, **Reveal in File Explorer** opens the local folder's location.
 
+### Create and rename in the sidebar
+
+Right-click a folder in **Resources Workspace** or **Resources Locations** and choose **New File...** or **New Folder...**. You can also use the two creation buttons above the workspace tree. If you select a file first, the new item goes into its parent folder.
+
+- Type `src/lib/index.ts` to create missing folders and open the new file. End a new file name with `/` to create a folder instead.
+- Press `F2` to rename a file or folder. The first selection leaves the extension intact. Press `F2` again to cycle through the full name, extension and base name.
+- Press `Enter` to confirm or `Esc` to cancel. Clicking another row accepts a valid name. A name conflict stays in the tree so you can correct it without overwriting anything.
+
 **Copy Relative Path** uses the project root you expanded. Selecting the root itself copies `.`. For multiple items, each path goes on its own line. **Remove from Resources Workspace** removes the shortcut and leaves the folder on disk.
 
 ## Workspace profiles

@@ -159,6 +159,10 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
     record.scm.dispose()
     this.updateBadges(record, new Map())
   }
+  fileBadge(f: FileChange) {
+    const staged = f.area === 'index' && (f.kind === 'M' || f.kind === 'D')
+    return this.badges[f.area === 'conflicts' ? '!' : staged ? 'index' + f.kind : f.kind]
+  }
   provideFileDecoration(resource: v.Uri) {
     const key = resource.toString()
     for (const { badges } of this.controllers.values()) {
@@ -263,8 +267,7 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
             }
           }
           const resourceUri = uri(r.file(f.file))
-          const staged = f.area === 'index' && (f.kind === 'M' || f.kind === 'D')
-          const value = this.badges[f.area === 'conflicts' ? '!' : staged ? 'index' + f.kind : f.kind]
+          const value = this.fileBadge(f)
           // VS Code shows one badge per URI. Working tree changes supersede the index.
           if (decorate && value) next.set(resourceUri.toString(), { uri: resourceUri, value })
           return {

@@ -2,7 +2,24 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const fs = require('node:fs/promises')
-const { DirectoryListings, Storage } = require('./engine.cjs')
+const { DirectoryListings, Storage, parseName } = require('./engine.cjs')
+
+test('Explorer names follow the target filesystem and support nested creates', () => {
+  assert.deepEqual(parseName('newFile', '项目\\src\\index.ts', true), {
+    parts: ['项目', 'src', 'index.ts'],
+    directory: false,
+  })
+  assert.deepEqual(parseName('newFile', 'foo/bar/', false), { parts: ['foo', 'bar'], directory: true })
+  assert.deepEqual(parseName('newFolder', 'foo\\bar', false), { parts: ['foo\\bar'], directory: true })
+  assert.deepEqual(parseName('rename', '.env', false), { parts: ['.env'], directory: false })
+  for (const name of ['', ' ', '/tmp', '../file', './file', 'src//file', 'x/../y', 'file\0.txt']) {
+    assert.throws(() => parseName('newFile', name, false))
+    assert.throws(() => parseName('newFolder', name, true))
+  }
+  for (const name of ['C:\\file', 'D:unsafe', 'NUL.txt', 'a\\LPT1', 'a.', 'bad<name'])
+    assert.throws(() => parseName('newFile', name, true))
+  assert.throws(() => parseName('rename', 'other/path', false))
+})
 
 const remote = { host: 'fixture', path: '/data' }
 function files(loc, count, start = 0) {

@@ -10,6 +10,9 @@ import {
   type ProjectOrder,
   type Profiles,
 } from './profiles'
+import { ExplorerView } from './explorerView'
+import type { FileActions } from './actions'
+import type { Git } from '../git'
 import { RemoteFiles } from './provider'
 import { basename, parent, Storage } from './storage'
 import { pickWorkspaceFolders } from './folderPicker'
@@ -30,7 +33,20 @@ const fieldLabels = { name: 'Name', mtime: 'Date Modified', type: 'Type', size: 
 
 export class FilesSidebar {
   private layouts: ReturnType<FilesSidebar['createViews']>[]
-  private selected?: v.TreeView<Item>
+  private selected?: ExplorerView
+  context(arg: { webview: string; resourcesRow: number }) {
+    return [this.files, this.workspace].find((v) => v.id === arg.webview)?.context(arg.resourcesRow)
+  }
+  edit(action: 'newFile' | 'newFolder' | 'rename', item?: Item) {
+    const view = item
+      ? item.profile
+        ? this.workspace
+        : this.files
+      : this.selected?.visible
+        ? this.selected
+        : this.workspace
+    view.begin(action, item)
+  }
   private revealing = 0
   private timer?: NodeJS.Timeout
   private serial = 0
@@ -60,6 +76,8 @@ export class FilesSidebar {
     private sessions: Connections,
     private storage: Storage,
     transfers: Transfers,
+    private actions: FileActions,
+    private git: Git,
     private browser: () => Location | undefined,
     private followInBrowser: (folder: Location) => boolean,
     register: Register,
@@ -91,6 +109,11 @@ export class FilesSidebar {
           ? { value: transfers.active, tooltip: tr('Transfers') }
           : undefined
     })
+    register('workspaceNewFile', () => this.workspace.begin('newFile'))
+    register('workspaceNewFolder', () => this.workspace.begin('newFolder'))
+    register('collapseWorkspace', () => this.workspace.collapseAll())
+    register('collapseLocations', () => this.files.collapseAll())
+    register('folderGit', (item: Item) => item?.loc && v.commands.executeCommand('resources.git.full', item))
     register('profiles', () => this.chooseProfile())
     register('newProfile', () => this.editName(false))
     register('renameProfile', () => this.editName(true))
@@ -142,31 +165,20 @@ export class FilesSidebar {
     this.serial++
   }
   private createViews(integrated: boolean, tasks: TaskTree) {
-    const create = (name: string, treeDataProvider: v.TreeDataProvider<Item>) =>
-      v.window.createTreeView(id + name, {
-        treeDataProvider,
-        canSelectMany: true,
-        dragAndDropController: this.tree,
-        showCollapseAll: true,
-      })
+    const create = (name: string, workspace: boolean) =>
+      new ExplorerView(id + name, workspace, this.ctx, this.tree, this.actions, this.git)
     const layout = {
-      workspace: create(integrated ? 'explorerWorkspace' : 'workspace', this.tree.projects),
-      files: create(integrated ? 'explorerFiles' : 'files', this.tree),
+      workspace: create(integrated ? 'explorerWorkspace' : 'workspace', true),
+      files: create(integrated ? 'explorerFiles' : 'files', false),
       tasks: v.window.createTreeView(id + (integrated ? 'explorerTasks' : 'tasks'), {
         treeDataProvider: tasks,
       }),
     }
     const sub = this.ctx.subscriptions
-    sub.push(
-      layout.tasks,
-      layout.workspace.onDidExpandElement(({ element }) => this.tree.rememberExpansion(element, true)),
-      layout.workspace.onDidCollapseElement(({ element }) => this.tree.rememberExpansion(element, false)),
-    )
+    sub.push(layout.tasks)
     for (const view of [layout.files, layout.workspace]) {
-      const workspace = view === layout.workspace
       sub.push(
         view,
-        view.onDidCollapseElement(({ element }) => this.tree.releaseDirectories(workspace, element)),
         view.onDidChangeSelection((e) => {
           if (e.selection.length) this.selected = view
           const [item] = e.selection
@@ -185,7 +197,6 @@ export class FilesSidebar {
         }),
         view.onDidChangeVisibility((e) => {
           if (e.visible) this.schedule()
-          else this.tree.releaseDirectories(workspace)
         }),
       )
     }
@@ -229,12 +240,12 @@ export class FilesSidebar {
   schedule() {
     clearTimeout(this.timer)
     const n = ++this.serial
-    if (!this.follow) return
+    if (!this.follow || this.files.isEditing || this.workspace.isEditing) return
     this.timer = setTimeout(() => {
       if (n === this.serial) safely(this.reveal(this.active(), false))
     }, 140)
   }
-  private async show(view: v.TreeView<Item>, node: Item, expand: boolean) {
+  private async show(view: ExplorerView, node: Item, expand: boolean) {
     this.revealing++
     try {
       await view.reveal(node, { select: true, focus: false, expand })

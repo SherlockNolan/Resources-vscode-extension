@@ -1,0 +1,146 @@
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--vscode-sideBar-background);
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  font: var(--vscode-font-size, 13px)/1.4 var(--vscode-font-family, system-ui);
+  overflow: hidden;
+  user-select: none;
+}
+#root {
+  height: 100vh;
+}
+.modern #root {
+  margin-inline: 4px;
+}
+.modern .monaco-list-row {
+  border-radius: var(--vscode-cornerRadius-small, 4px);
+}
+.monaco-list .monaco-tl-contents {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding-right: 8px;
+}
+.monaco-tl-twistie.collapsible::before {
+  content: '\eab4';
+  font: 16px codicon;
+}
+.monaco-list-row .monaco-tl-contents > .codicon,
+.fileIcon {
+  width: 16px;
+  height: 100%;
+  flex: none;
+  display: grid;
+  place-content: center;
+  background: no-repeat center / contain;
+}
+.label,
+.fieldAnchor {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fieldAnchor {
+  height: 100%;
+}
+.description {
+  margin-left: 6px;
+  font-size: 0.92em;
+  opacity: 0.75;
+}
+.badge {
+  font-size: 0.85em;
+  margin-inline: 6px;
+}
+.monaco-list:focus .selected :is(.label, .badge) {
+  color: inherit !important;
+}
+.monaco-list-row.drop {
+  background: var(--vscode-list-dropBackground) !important;
+}
+.monaco-list-row:not(:hover, :focus-within, .focused) .action {
+  visibility: hidden;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+button:focus-visible,
+.monaco-list-row:hover {
+  outline: 1px dashed var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+.inlineField {
+  position: fixed;
+  right: 9px;
+  z-index: 4;
+}
+.inlineField input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  padding: 0 3px;
+  border-radius: 0;
+  border: 1px solid var(--vscode-focusBorder);
+  background: var(--vscode-input-background);
+  outline: none;
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  font: inherit;
+}
+.inlineField input[aria-invalid='true'],
+#nameError {
+  border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+#nameError {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  background: var(--vscode-inputValidation-errorBackground, var(--vscode-editor-background));
+  color: var(--vscode-inputValidation-errorForeground, var(--vscode-foreground));
+  padding: 4px 6px;
+  overflow-wrap: anywhere;
+}
+#nameError.above {
+  top: auto;
+  bottom: 100%;
+}
+#nameError:empty {
+  display: none;
+}
+section {
+  position: absolute;
+  inset: 0;
+  padding: 8px 18px;
+  overflow: auto;
+  background: var(--vscode-sideBar-background);
+}
+section button {
+  display: block;
+  width: 100%;
+  padding: 4px;
+  margin: 8px 0;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 2px;
+}
+section button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+.monaco-scrollable-element > .scrollbar > .slider {
+  background: var(--vscode-scrollbarSlider-background);
+}
+.monaco-scrollable-element > .scrollbar > .slider:hover {
+  background: var(--vscode-scrollbarSlider-hoverBackground);
+}
+.monaco-scrollable-element > .scrollbar > .slider.active {
+  background: var(--vscode-scrollbarSlider-activeBackground);
+}

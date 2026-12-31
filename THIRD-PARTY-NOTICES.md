@@ -50,7 +50,9 @@ Copyright 2024-2026 TungTran (Hybr8). The two search command builder files are u
 
 ## Bundled libraries and assets
 
-- [Monaco Editor](https://github.com/microsoft/monaco-editor) 0.58.0, copyright Microsoft Corporation, provides the embedded Git diff. Its MIT license and dependency notices are packaged as `dist/monaco-LICENSE` and `dist/monaco-ThirdPartyNotices.txt`.
+- [Visual Studio Code](https://github.com/microsoft/vscode/tree/661626d0e72f97806550790a98fb87116c9db825), copyright Microsoft Corporation. Explorer rename selection and inline editing behavior adapted in `webviews/vendor/vscode/inlineEdit.ts` under the [MIT License](licenses/VSCode-MIT.txt).
+- [jsonc-parser](https://github.com/microsoft/node-jsonc-parser) 3.3.1, copyright Microsoft Corporation, reads installed file icon themes under the [MIT License](licenses/jsonc-parser.txt).
+- [Monaco Editor](https://github.com/microsoft/monaco-editor) 0.58.0, copyright Microsoft Corporation, provides the embedded Git diff and virtualized Explorer tree. Its MIT license and dependency notices are packaged as `dist/monaco-LICENSE` and `dist/monaco-ThirdPartyNotices.txt`.
 - [VS Code Codicons](https://github.com/microsoft/vscode-codicons), by Microsoft and contributors, provides the webview font and CSS. The [icons use CC BY 4.0](licenses/Codicons-CC-BY-4.0.txt) and the [code uses MIT](licenses/Codicons-Code.txt). Resources bundles the font and styles for local use.
 - [React](licenses/react.txt), [React DOM](licenses/react-dom.txt), and [Scheduler](licenses/scheduler.txt) render the webviews.
 - [node-pty](licenses/node-pty.txt) supplies the terminal runtime and bundled Windows binaries.

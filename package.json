@@ -84,13 +84,15 @@
           "id": "resources.workspace",
           "name": "%workspace.name%",
           "icon": "resources/files.svg",
-          "when": "!config.resources.files.integrateInExplorer"
+          "when": "!config.resources.files.integrateInExplorer",
+          "type": "webview"
         },
         {
           "id": "resources.files",
           "name": "%files.name%",
           "icon": "resources/files.svg",
-          "when": "!config.resources.files.integrateInExplorer"
+          "when": "!config.resources.files.integrateInExplorer",
+          "type": "webview"
         },
         {
           "id": "resources.tasks",
@@ -135,14 +137,16 @@
           "name": "%explorerWorkspace.name%",
           "icon": "resources/files.svg",
           "when": "config.resources.files.integrateInExplorer",
-          "collapsed": false
+          "collapsed": false,
+          "type": "webview"
         },
         {
           "id": "resources.explorerFiles",
           "name": "%explorerFiles.name%",
           "icon": "resources/files.svg",
           "when": "config.resources.files.integrateInExplorer",
-          "collapsed": false
+          "collapsed": false,
+          "type": "webview"
         },
         {
           "id": "resources.explorerTasks",
@@ -744,6 +748,36 @@
         "title": "%groupTasks.title%",
         "category": "Resources",
         "icon": "$(group-by-ref-type)"
+      },
+      {
+        "command": "resources.folderGit",
+        "title": "%git.full.title%",
+        "category": "Resources",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "resources.workspaceNewFile",
+        "title": "%newFile.title%",
+        "category": "Resources",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "resources.workspaceNewFolder",
+        "title": "%newFolder.title%",
+        "category": "Resources",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "resources.collapseWorkspace",
+        "title": "%collapseAll.title%",
+        "category": "Resources",
+        "icon": "$(collapse-all)"
+      },
+      {
+        "command": "resources.collapseLocations",
+        "title": "%collapseAll.title%",
+        "category": "Resources",
+        "icon": "$(collapse-all)"
       }
     ],
     "menus": {
@@ -891,12 +925,12 @@
         {
           "command": "resources.sortFiles",
           "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
-          "group": "navigation@2"
+          "group": "2_files@3"
         },
         {
           "command": "resources.toggleFollow",
           "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
-          "group": "navigation@3"
+          "group": "2_files@4"
         },
         {
           "command": "resources.locateFile",
@@ -947,194 +981,29 @@
           "command": "resources.groupTasks",
           "when": "view =~ /^resources\\.(tasks|explorerTasks)$/",
           "group": "navigation"
+        },
+        {
+          "command": "resources.workspaceNewFile",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
+          "group": "navigation@1.1"
+        },
+        {
+          "command": "resources.workspaceNewFolder",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
+          "group": "navigation@1.2"
+        },
+        {
+          "command": "resources.collapseWorkspace",
+          "when": "view =~ /^resources\\.(workspace|explorerWorkspace)$/",
+          "group": "navigation@5"
+        },
+        {
+          "command": "resources.collapseLocations",
+          "when": "view =~ /^resources\\.(files|explorerFiles)$/",
+          "group": "navigation@6"
         }
       ],
       "view/item/context": [
-        {
-          "command": "resources.explore",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
-          "group": "inline@0"
-        },
-        {
-          "command": "resources.connect",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == host",
-          "group": "inline@1"
-        },
-        {
-          "command": "resources.disconnect",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "inline@1"
-        },
-        {
-          "command": "resources.explore",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
-          "group": "1_server@0"
-        },
-        {
-          "command": "resources.monitor",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
-          "group": "1_server@1"
-        },
-        {
-          "command": "resources.interactive",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == host",
-          "group": "1_server@2"
-        },
-        {
-          "command": "resources.terminal",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "1_server@2"
-        },
-        {
-          "command": "resources.addForward",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "1_server@3"
-        },
-        {
-          "command": "resources.forward",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && (viewItem == host || viewItem == connected)",
-          "group": "1_server@4"
-        },
-        {
-          "command": "resources.services",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "1_server@5"
-        },
-        {
-          "command": "resources.cron",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "1_server@6"
-        },
-        {
-          "command": "resources.connect",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == host",
-          "group": "9_connection"
-        },
-        {
-          "command": "resources.disconnect",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == connected",
-          "group": "9_connection"
-        },
-        {
-          "command": "resources.newFile",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
-          "group": "1_create@1"
-        },
-        {
-          "command": "resources.newFolder",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
-          "group": "1_create@2"
-        },
-        {
-          "command": "resources.revealInOS",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
-          "group": "2_open@1"
-        },
-        {
-          "command": "resources.terminal",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
-          "group": "2_open@2"
-        },
-        {
-          "command": "resources.findInFolder",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
-          "group": "4_search@1"
-        },
-        {
-          "command": "resources.cut",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
-          "group": "5_cutcopypaste@1"
-        },
-        {
-          "command": "resources.copy",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
-          "group": "5_cutcopypaste@2"
-        },
-        {
-          "command": "resources.paste",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
-          "group": "5_cutcopypaste@3"
-        },
-        {
-          "command": "resources.copyPath",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
-          "group": "6_copypath@1"
-        },
-        {
-          "command": "resources.copyRelativePath",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
-          "group": "6_copypath@2"
-        },
-        {
-          "command": "resources.explore",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
-          "group": "7_resources@1"
-        },
-        {
-          "command": "resources.git.full",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
-          "group": "7_resources@2"
-        },
-        {
-          "command": "resources.pin",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|project|root|visit)(Remote)?$/",
-          "group": "7_resources@3"
-        },
-        {
-          "command": "resources.unpin",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^pin(Remote|Offline)?$/",
-          "group": "7_resources@3"
-        },
-        {
-          "command": "resources.unpin",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^pin(Remote|Offline)?$/",
-          "group": "inline"
-        },
-        {
-          "command": "resources.upload",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)Remote$/",
-          "group": "7_resources@4"
-        },
-        {
-          "command": "resources.download",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)Remote$/",
-          "group": "7_resources@5"
-        },
-        {
-          "command": "resources.addProject",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^((root|folder|pin|visit)(Remote)?|(pin|visit)Offline)$/",
-          "group": "8_workspace@1"
-        },
-        {
-          "command": "resources.removeProject",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^project(Remote|Offline)?$/",
-          "group": "8_workspace@2"
-        },
-        {
-          "command": "resources.rename",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
-          "group": "8_workspace@3"
-        },
-        {
-          "command": "resources.delete",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file)(Remote)?$/",
-          "group": "8_workspace@4"
-        },
-        {
-          "command": "resources.localProperties",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)$/",
-          "group": "9_properties@1"
-        },
-        {
-          "command": "resources.properties",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|file|root|pin|project|visit)Remote$/",
-          "group": "9_properties@1"
-        },
-        {
-          "command": "resources.connectFolder",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(project|pin|visit)Offline$/",
-          "group": "2_open@0"
-        },
         {
           "command": "resources.cancel",
           "when": "view =~ /^resources\\.(tasks|explorerTasks)$/ && viewItem == running",
@@ -1189,41 +1058,6 @@
           "command": "resources.git.forget",
           "when": "view == resources.git.repos && viewItem =~ /^git(Recent|Active)$/",
           "group": "2_repo@2"
-        },
-        {
-          "command": "resources.clearRecent",
-          "when": "view =~ /^resources\\.(files|explorerFiles)$/ && viewItem == recent",
-          "group": "1_files"
-        },
-        {
-          "command": "resources.searchHere",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^(folder|root|pin|project|visit)(Remote)?$/",
-          "group": "4_search@2"
-        },
-        {
-          "command": "resources.followLog",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem =~ /^file(Remote)?$/",
-          "group": "4_resources"
-        },
-        {
-          "command": "resources.compareLocal",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == fileRemote",
-          "group": "4_resources"
-        },
-        {
-          "command": "resources.fileBackups",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == fileRemote",
-          "group": "4_resources"
-        },
-        {
-          "command": "resources.envView",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == connected",
-          "group": "4_resources"
-        },
-        {
-          "command": "resources.snippets",
-          "when": "view =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && viewItem == connected",
-          "group": "4_resources"
         },
         {
           "command": "resources.cancelHostTasks",
@@ -1425,6 +1259,26 @@
           "command": "resources.searchHere",
           "when": "false",
           "group": ""
+        },
+        {
+          "command": "resources.folderGit",
+          "when": "false"
+        },
+        {
+          "command": "resources.workspaceNewFile",
+          "when": "false"
+        },
+        {
+          "command": "resources.workspaceNewFolder",
+          "when": "false"
+        },
+        {
+          "command": "resources.collapseWorkspace",
+          "when": "false"
+        },
+        {
+          "command": "resources.collapseLocations",
+          "when": "false"
         }
       ],
       "explorer/context": [
@@ -1680,6 +1534,208 @@
           "when": "resourceScheme == resources-ssh",
           "group": "4_resources"
         }
+      ],
+      "webview/context": [
+        {
+          "command": "resources.explore",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && (webviewSection == host || webviewSection == connected)",
+          "group": "1_server@0"
+        },
+        {
+          "command": "resources.monitor",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && (webviewSection == host || webviewSection == connected)",
+          "group": "1_server@1"
+        },
+        {
+          "command": "resources.interactive",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && webviewSection == host",
+          "group": "1_server@2"
+        },
+        {
+          "command": "resources.terminal",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && webviewSection == connected",
+          "group": "1_server@2"
+        },
+        {
+          "command": "resources.addForward",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && webviewSection == connected",
+          "group": "1_server@3"
+        },
+        {
+          "command": "resources.forward",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && (webviewSection == host || webviewSection == connected)",
+          "group": "1_server@4"
+        },
+        {
+          "command": "resources.services",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && webviewSection == connected",
+          "group": "1_server@5"
+        },
+        {
+          "command": "resources.cron",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && webviewSection == connected",
+          "group": "1_server@6"
+        },
+        {
+          "command": "resources.connect",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && webviewSection == host",
+          "group": "9_connection"
+        },
+        {
+          "command": "resources.disconnect",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && webviewSection == connected",
+          "group": "9_connection"
+        },
+        {
+          "command": "resources.newFile",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "1_create@1"
+        },
+        {
+          "command": "resources.newFolder",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "1_create@2"
+        },
+        {
+          "command": "resources.revealInOS",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file|root|pin|project|visit)$/",
+          "group": "2_open@1"
+        },
+        {
+          "command": "resources.terminal",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "2_open@2"
+        },
+        {
+          "command": "resources.findInFolder",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "4_search@1"
+        },
+        {
+          "command": "resources.cut",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file)(Remote)?$/",
+          "group": "5_cutcopypaste@1"
+        },
+        {
+          "command": "resources.copy",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
+          "group": "5_cutcopypaste@2"
+        },
+        {
+          "command": "resources.paste",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "5_cutcopypaste@3"
+        },
+        {
+          "command": "resources.copyPath",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
+          "group": "6_copypath@1"
+        },
+        {
+          "command": "resources.copyRelativePath",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file|root|pin|project|visit)(Remote)?$/",
+          "group": "6_copypath@2"
+        },
+        {
+          "command": "resources.explore",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "7_resources@1"
+        },
+        {
+          "command": "resources.folderGit",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "7_resources@2"
+        },
+        {
+          "command": "resources.pin",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|project|root|visit)(Remote)?$/",
+          "group": "7_resources@3"
+        },
+        {
+          "command": "resources.unpin",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^pin(Remote|Offline)?$/",
+          "group": "7_resources@3"
+        },
+        {
+          "command": "resources.upload",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|root|pin|project|visit)Remote$/",
+          "group": "7_resources@4"
+        },
+        {
+          "command": "resources.download",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file|root|pin|project|visit)Remote$/",
+          "group": "7_resources@5"
+        },
+        {
+          "command": "resources.addProject",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^((root|folder|pin|visit)(Remote)?|(pin|visit)Offline)$/",
+          "group": "8_workspace@1"
+        },
+        {
+          "command": "resources.removeProject",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^project(Remote|Offline)?$/",
+          "group": "8_workspace@2"
+        },
+        {
+          "command": "resources.rename",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file)(Remote)?$/",
+          "group": "8_workspace@3"
+        },
+        {
+          "command": "resources.delete",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file)(Remote)?$/",
+          "group": "8_workspace@4"
+        },
+        {
+          "command": "resources.localProperties",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file|root|pin|project|visit)$/",
+          "group": "9_properties@1"
+        },
+        {
+          "command": "resources.properties",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file|root|pin|project|visit)Remote$/",
+          "group": "9_properties@1"
+        },
+        {
+          "command": "resources.connectFolder",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(project|pin|visit)Offline$/",
+          "group": "2_open@0"
+        },
+        {
+          "command": "resources.clearRecent",
+          "when": "webviewId =~ /^resources\\.(files|explorerFiles)$/ && webviewSection == recent",
+          "group": "1_files"
+        },
+        {
+          "command": "resources.searchHere",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|root|pin|project|visit)(Remote)?$/",
+          "group": "4_search@2"
+        },
+        {
+          "command": "resources.followLog",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^file(Remote)?$/",
+          "group": "4_resources"
+        },
+        {
+          "command": "resources.compareLocal",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection == fileRemote",
+          "group": "4_resources"
+        },
+        {
+          "command": "resources.fileBackups",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection == fileRemote",
+          "group": "4_resources"
+        },
+        {
+          "command": "resources.envView",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection == connected",
+          "group": "4_resources"
+        },
+        {
+          "command": "resources.snippets",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection == connected",
+          "group": "4_resources"
+        }
       ]
     },
     "keybindings": [
@@ -1719,7 +1775,7 @@
         "key": "ctrl+alt+c",
         "win": "shift+alt+c",
         "mac": "cmd+alt+c",
-        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "workspace"
         }
@@ -1729,7 +1785,7 @@
         "key": "ctrl+alt+c",
         "win": "shift+alt+c",
         "mac": "cmd+alt+c",
-        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "files"
         }
@@ -1739,7 +1795,7 @@
         "key": "ctrl+shift+alt+c",
         "win": "ctrl+k ctrl+shift+c",
         "mac": "cmd+shift+alt+c",
-        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "workspace"
         }
@@ -1749,7 +1805,7 @@
         "key": "ctrl+shift+alt+c",
         "win": "ctrl+k ctrl+shift+c",
         "mac": "cmd+shift+alt+c",
-        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "files"
         }
@@ -1757,7 +1813,7 @@
       {
         "command": "resources.findInFolder",
         "key": "shift+alt+f",
-        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "workspace"
         }
@@ -1765,7 +1821,7 @@
       {
         "command": "resources.findInFolder",
         "key": "shift+alt+f",
-        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "files"
         }
@@ -1773,7 +1829,7 @@
       {
         "command": "resources.copy",
         "key": "ctrl+c",
-        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "workspace"
         }
@@ -1781,7 +1837,7 @@
       {
         "command": "resources.copy",
         "key": "ctrl+c",
-        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "files"
         }
@@ -1789,7 +1845,7 @@
       {
         "command": "resources.paste",
         "key": "ctrl+v",
-        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "workspace"
         }
@@ -1797,7 +1853,7 @@
       {
         "command": "resources.paste",
         "key": "ctrl+v",
-        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "files"
         }
@@ -1805,7 +1861,7 @@
       {
         "command": "resources.cut",
         "key": "ctrl+x",
-        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "workspace"
         }
@@ -1813,7 +1869,7 @@
       {
         "command": "resources.cut",
         "key": "ctrl+x",
-        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "files"
         }
@@ -1821,7 +1877,7 @@
       {
         "command": "resources.rename",
         "key": "f2",
-        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "workspace"
         }
@@ -1829,7 +1885,7 @@
       {
         "command": "resources.rename",
         "key": "f2",
-        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "files"
         }
@@ -1837,7 +1893,7 @@
       {
         "command": "resources.delete",
         "key": "delete",
-        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "workspace"
         }
@@ -1845,7 +1901,7 @@
       {
         "command": "resources.delete",
         "key": "delete",
-        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && listFocus && !inputFocus",
+        "when": "focusedView =~ /^resources\\.(files|explorerFiles)$/ && !resources.inlineEditing",
         "args": {
           "filesPane": "files"
         }
@@ -1853,7 +1909,7 @@
       {
         "command": "resources.refresh",
         "key": "f5",
-        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && listFocus && !inputFocus"
+        "when": "focusedView =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && !resources.inlineEditing"
       },
       {
         "command": "resources.quickFile",
@@ -2203,17 +2259,7 @@
           "description": "%files.backupCountByServer.description%"
         }
       }
-    },
-    "viewsWelcome": [
-      {
-        "view": "resources.workspace",
-        "contents": "%workspace.welcome%"
-      },
-      {
-        "view": "resources.explorerWorkspace",
-        "contents": "%workspace.welcome%"
-      }
-    ]
+    }
   },
   "scripts": {
     "dev": "node scripts/dev/start.mjs",
@@ -2222,7 +2268,7 @@
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 tests/*.test.cjs",
-    "test:ui": "node tests/webviews.cjs && node tests/git-ui.cjs && node tests/tunnels-ui.cjs",
+    "test:ui": "node tests/explorer-ui.cjs && node tests/webviews.cjs && node tests/git-ui.cjs && node tests/tunnels-ui.cjs",
     "package": "pnpm run build && node scripts/package.mjs",
     "test:git-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1",
     "test:remote-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1 -Suite remote",
@@ -2243,6 +2289,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "@vscode/vsce": "^3",
     "esbuild": "^0.27",
+    "jsonc-parser": "3.3.1",
     "minimatch": "10.2.6",
     "monaco-editor": "^0.58.0",
     "playwright-core": "^1.56.0",

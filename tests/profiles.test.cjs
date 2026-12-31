@@ -187,7 +187,7 @@ test('workspace header opens a picker independently of the folder context menus'
   assert.ok(button.group.startsWith('navigation'))
   assert.ok(button.when.includes('workspace|explorerWorkspace'))
   assert.ok(!menus['view/title'].some((entry) => entry.command === add))
-  for (const menu of ['view/item/context', 'explorer/context']) {
+  for (const menu of ['webview/context', 'explorer/context']) {
     assert.ok(menus[menu].some((entry) => entry.command === add))
     assert.ok(!menus[menu].some((entry) => entry.command === picker))
   }
@@ -195,17 +195,15 @@ test('workspace header opens a picker independently of the folder context menus'
 })
 test('folder menus group native actions first and scope transfers and root operations to the right nodes', () => {
   const { menus, keybindings } = require('../package.json').contributes
-  const server = menus['view/item/context'].filter(({ group }) => group?.startsWith('1_server@'))
+  const server = menus['webview/context'].filter(({ group }) => group?.startsWith('1_server@'))
   for (const action of ['monitor', 'terminal', 'addForward', 'services', 'cron'])
     assert.ok(server.some(({ command }) => command === 'resources.' + action))
   const menu = (kind, view = 'explorerWorkspace') =>
-    menus['view/item/context']
+    menus['webview/context']
       .filter(({ when, group }) => {
         if (group === 'inline') return false
-        const match = when.match(/^view =~ \/(.+)\/ && viewItem =~ \/(.+)\/$/)
-        return (
-          match && new RegExp(match[1]).test('resources.' + view) && new RegExp(match[2]).test(kind)
-        )
+        const match = when.match(/^webviewId =~ \/(.+)\/ && webviewSection =~ \/(.+)\/$/)
+        return match && new RegExp(match[1]).test('resources.' + view) && new RegExp(match[2]).test(kind)
       })
       .sort((a, b) => a.group.localeCompare(b.group))
       .map(({ command }) => command.slice('resources.'.length))
@@ -222,7 +220,7 @@ test('folder menus group native actions first and scope transfers and root opera
     'copyPath',
     'copyRelativePath',
     'explore',
-    'git.full',
+    'folderGit',
     'pin',
     'removeProject',
     'localProperties',

@@ -8,7 +8,7 @@ for (const file of ['ssh/dispatcher.sh', 'collectors/process-snapshot.sh'])
 buildSync({
   stdin: {
     contents:
-      "export * from './src/files/indexCache';export * from './src/files/discovery';export * from './src/files/query';export * from './src/files/desktop';export * from './src/files/hostOps';export { launch, Runner } from './src/git/runner';export { sshSessionCommand } from './src/remote/sessionChannel';export { forward } from './src/tunnels/forward';export * from './src/core/platform'; export * from './src/core/linuxFiles'; export * from './src/files/browserTree';" +
+      "export * from './src/files/inlineName';export * from './src/files/indexCache';export * from './src/files/discovery';export * from './src/files/query';export * from './src/files/desktop';export * from './src/files/hostOps';export { launch, Runner } from './src/git/runner';export { sshSessionCommand } from './src/remote/sessionChannel';export { forward } from './src/tunnels/forward';export * from './src/core/platform'; export * from './src/core/linuxFiles'; export * from './src/files/browserTree';" +
       "export * from './src/core/ssh'; export * from './src/core/windows'; export * from './src/core/windowsModel'; export * from './src/core/cuda'; export * from './src/files/storage'; export * from './src/files/transfers'; export * from './src/files/clipboard'; export * from './src/files/address'; export * from './src/files/directories'; export * from './src/core/processViews'",
     resolveDir: process.cwd(),
   },

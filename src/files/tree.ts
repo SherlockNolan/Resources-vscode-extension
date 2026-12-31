@@ -142,6 +142,10 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
       watch.lease.dispose()
     }
   }
+  // A refresh can deliver a loading row before the first refreshed page lands.
+  async waitForDirectory(item: Item) {
+    await this.directoryReads.get(this.directoryId(item))?.lease.listing.ensure()
+  }
   directoryAction(item: Item) {
     if (!item.parent) return
     const listing = this.directoryReads.get(this.directoryId(item.parent))?.lease.listing
@@ -237,7 +241,10 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
         node = roots.find((i) => i.loc === folder)
       }
     }
-    if (!node?.loc) return
+    if (node) return this.targetUnder(node, loc, file)
+  }
+  async targetUnder(node: Item, loc: Location, file: boolean): Promise<Item | undefined> {
+    if (!node.loc) return
     const p = paths(loc),
       relative = p.relative(node.loc.path, loc.path)
     if (!relative) return node

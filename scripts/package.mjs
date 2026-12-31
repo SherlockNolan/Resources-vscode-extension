@@ -5,6 +5,8 @@ for (const file of [
   'session-worker.mjs',
   'resources-monitor.exe',
   'resources-monitor-source.tar.gz',
+  'explorer.js',
+  'explorer.css',
   'git-editor.js',
   'git-editor.css',
   'monaco-LICENSE',

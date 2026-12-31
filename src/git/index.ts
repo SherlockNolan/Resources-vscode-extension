@@ -93,6 +93,17 @@ export class Git {
   readonly runner: Runner
   readonly accounts: Accounts
   readonly tree: RepoTree
+  fileDecorations() {
+    const badges = new Map<string, v.FileDecoration>()
+    const config = v.workspace.getConfiguration()
+    if (!config.get('git.decorations.enabled', true)) return badges
+    for (const repo of this.repos.values())
+      for (const change of repo.state.files) {
+        const badge = this.scm.fileBadge(change)
+        if (badge && !change.file.endsWith('/')) badges.set(uri(repo.file(change.file)).toString(), badge)
+      }
+    return badges
+  }
   private scm: SCM
   private editors: GitEditors<InitialView>
   private followTimer?: NodeJS.Timeout

@@ -1,3 +1,4 @@
+import { report } from '../core/connections'
 import { tr, displayLanguage } from '../i18n'
 import * as v from 'vscode'
 import { homedir } from 'node:os'
@@ -6,6 +7,8 @@ import { confirm, Operations } from '../operations'
 import { Storage, basename, child, parent, contains, topLevel } from './storage'
 import { uri, RemoteFiles } from './provider'
 import { Tree } from './tree'
+import { parseName, windowsNames, type NameAction } from './inlineName'
+import { locationId } from './profiles'
 import { FileClipboard } from './clipboard'
 import { Transfers } from './transfers'
 
@@ -115,19 +118,7 @@ export class FileActions {
           prompt: folder.path,
         })
         if (!name) return
-        const dest = child(rename ? parent(loc) : folder, name)
-        if (rename) {
-          if (contains(loc, parent(loc))) throw new Error(tr('Cannot rename the root folder'))
-          const edits = new v.WorkspaceEdit()
-          edits.renameFile(uri(loc), uri(dest), { overwrite: false })
-          if (!(await v.workspace.applyEdit(edits))) throw new Error(tr('Could not rename the item'))
-        } else if (action === 'newFolder') await this.fs.mkdir(dest)
-        else {
-          await this.fs.save(dest, new Uint8Array(), true, false)
-          this.provider.notify(dest, v.FileChangeType.Created)
-          await this.open(dest)
-        }
-        break
+        return this.applyName(action, rename ? loc : folder, name)
       }
       case 'delete': {
         const targets = topLevel(items)
@@ -158,6 +149,37 @@ export class FileActions {
         return this.open(loc)
     }
     this.refresh()
+  }
+  // Both the full-page picker and sidebar commit through the same storage and
+  // workspace APIs. Never trust client-side validation or a cached listing.
+  async applyName(action: NameAction, source: Location, name: string) {
+    const rename = action === 'rename'
+    const windows = windowsNames(source)
+    const { parts, directory } = parseName(action, name, windows)
+    if (rename && contains(source, parent(source))) throw Error(tr('Cannot rename the root folder'))
+    let dest = rename ? parent(source) : source
+    for (const part of parts.slice(0, -1)) {
+      dest = child(dest, part)
+      const existing = await this.fs.existing(dest)
+      if (!existing) await this.fs.mkdir(dest)
+      else if (!existing.directory || existing.link) throw Error(tr('Not a folder: {0}', part))
+    }
+    dest = child(dest, parts.at(-1)!)
+    if (rename && dest.path === source.path) return dest
+    if ((!rename || locationId(source) !== locationId(dest)) && (await this.fs.existing(dest)))
+      throw Error(tr('An item named “{0}” already exists.', basename(dest)))
+    if (rename) {
+      const edits = new v.WorkspaceEdit()
+      edits.renameFile(uri(source), uri(dest), { overwrite: false })
+      if (!(await v.workspace.applyEdit(edits))) throw new Error(tr('Could not rename the item'))
+      this.refresh()
+    } else {
+      if (directory) await this.fs.mkdir(dest)
+      else await this.fs.save(dest, new Uint8Array(), true, false)
+      this.provider.notify(dest, v.FileChangeType.Created)
+      if (!directory) await this.open(dest).catch(report)
+    }
+    return dest
   }
   async open(loc: Location): Promise<unknown> {
     const info = await this.fs.stat(loc, true)

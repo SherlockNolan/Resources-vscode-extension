@@ -40,7 +40,7 @@ try {
     if ((Get-FileHash -LiteralPath "$installed/dist/resources-remote.vsix").Hash -ne (Get-FileHash -LiteralPath $helperVsix).Hash) {
         throw 'Bundled Remote Helper does not match the standalone build.'
     }
-    foreach ($file in 'dist/extension.js','dist/view.js','dist/session-worker.mjs','dist/resources-monitor.exe','dist/resources-monitor-source.tar.gz') {
+    foreach ($file in 'dist/extension.js','dist/view.js','dist/explorer.js','dist/explorer.css','dist/session-worker.mjs','dist/resources-monitor.exe','dist/resources-monitor-source.tar.gz') {
         if ((Get-FileHash -LiteralPath "$installed/$file").Hash -ne (Get-FileHash -LiteralPath "$root/$file").Hash) {
             throw "Installed file does not match the build ($file)"
         }

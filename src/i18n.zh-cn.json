@@ -1316,5 +1316,15 @@
   "Review both versions. Keep your edits and allow the next explicit save against this remote version?": "请先检查两侧差异。保留当前修改，并允许下一次保存时以该远端版本为基准吗？",
   "Use Reviewed Version as Save Base": "使用已检查的版本作为保存基准",
   "Review the remote version before saving": "请先检查远端版本再保存",
-  "Match limit reached in {0}": "{0} 已达到单文件匹配上限"
+  "Match limit reached in {0}": "{0} 已达到单文件匹配上限",
+  "Type a name. Enter to confirm, Escape to cancel.": "请输入名称。按 Enter 确认，按 Esc 取消。",
+  "An item named “{0}” already exists.": "已存在名为“{0}”的文件或文件夹。",
+  "Enter a single name to rename this item.": "重命名时请输入单个名称。",
+  "Not a folder: {0}": "不是文件夹：{0}",
+  "Resources Workspace": "Resources 工作区",
+  "Resources Locations": "Resources 位置",
+  "Add folders to this workspace profile.": "将文件夹添加到此工作区组合。",
+  "Add Folder": "添加文件夹",
+  "Switch Profile": "切换工作区组合",
+  "Open in Files": "在文件管理器中打开"
 }

@@ -193,6 +193,11 @@ export async function activate(ctx: v.ExtensionContext) {
     ctx.subscriptions.push(
       v.commands.registerCommand(id + name, async (...args: any[]) => {
         try {
+          if (args[0]?.webview && args[0].resourcesRow !== undefined) {
+            const context = sidebar.context(args[0])
+            if (!context) return
+            return await handler(...context)
+          }
           return await handler(...args)
         } catch (error) {
           report(error)
@@ -219,6 +224,8 @@ export async function activate(ctx: v.ExtensionContext) {
     sessions,
     storage,
     transfers,
+    actions,
+    git,
     () => [...tabs].find((tab) => tab.panel.active && tab.ready && !tab.firstVisit)?.folder,
     (folder) => {
       const visible = [...tabs].filter((tab) => tab.panel.visible)
@@ -1065,6 +1072,10 @@ export async function activate(ctx: v.ExtensionContext) {
       }
       const item = clicked || selection[0]
       if (arg && 'filesPane' in arg && !item?.loc) return
+      if (action === 'newFolder' || action === 'newFile' || action === 'rename') {
+        if (action === 'rename' && (multi ?? selection).length > 1) return
+        return sidebar.edit(action, item)
+      }
       const loc = item?.loc || native?.roots[0] || localHome
       if (
         action === 'terminal' &&
@@ -1107,7 +1118,7 @@ export async function activate(ctx: v.ExtensionContext) {
         return v.window.createTerminal({ cwd: v.Uri.file(folder.path) }).show()
       const items = chosen.flatMap((n) => (n.loc ? [n.loc] : []))
       if (
-        ['cut', 'delete', 'rename'].includes(action) &&
+        ['cut', 'delete'].includes(action) &&
         (!items.length || chosen.some((n) => !['file', 'folder'].includes(n.kind)))
       )
         return

@@ -1,4 +1,5 @@
 import { tr, displayLanguage } from '../i18n'
+import { invalidChild, windowsNames } from './inlineName'
 import * as fs from 'node:fs/promises'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -17,15 +18,7 @@ export function basename(loc: Location) {
   return paths(loc).basename(loc.path) || loc.path
 }
 export function child(loc: Location, name: string): Location {
-  if (
-    !name ||
-    name === '.' ||
-    name === '..' ||
-    /[/\0]/.test(name) ||
-    (((!loc.host && process.platform === 'win32') || (loc.host && /^\/[a-z]:(\/|$)/i.test(loc.path))) &&
-      (/[\\:*?"<>|\x00-\x1F]|[. ]$/.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)))
-  )
-    throw new Error(tr('Invalid file name: {0}', name))
+  if (invalidChild(name, windowsNames(loc))) throw new Error(tr('Invalid file name: {0}', name))
   return { host: loc.host, path: paths(loc).join(loc.path, name) }
 }
 export function contains(folder: Location, target: Location) {

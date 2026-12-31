@@ -23,6 +23,16 @@ await vite({
   },
   define: { 'process.env.NODE_ENV': JSON.stringify('production') },
 })
+// Isolate the Monaco tree's list/input styles from other panels and the diff editor.
+await build({
+  entryPoints: ['webviews/explorer.ts'],
+  outfile: 'dist/explorer.js',
+  format: 'iife',
+  bundle: true,
+  minify: true,
+  legalComments: 'eof',
+  loader: { '.ttf': 'dataurl' },
+})
 await build(await editorOptions('dist/git-editor.js'))
 for (const name of ['LICENSE', 'ThirdPartyNotices.txt']) {
   await copyFile('node_modules/monaco-editor/' + name, 'dist/monaco-' + name)
