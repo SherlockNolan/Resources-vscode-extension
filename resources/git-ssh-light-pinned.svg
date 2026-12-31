@@ -1,4 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#424242" stroke-width="1.75">
-  <circle cx="5.5" cy="4.75" r="2.55"/><circle cx="5.5" cy="19" r="2.55"/><circle cx="17" cy="4.75" r="2.55"/><path d="M5.5 7.3v9.15M17 7.3C17 12.45 5.5 8.1 5.5 15.4"/>
-  <g transform="translate(17.6 17.5) rotate(36) scale(.9)" stroke="#0078d4" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path fill="none" d="M-2.45-4.9h4.9v4.3L4 1.25h-8L-2.45-.6Z"/><path d="M-3.3-4.9h6.6M0 1.4v5.3"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#727272" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="5" cy="5.15" r="2.45"/>
+  <circle cx="5" cy="19" r="2.45"/>
+  <path d="M5 7.6v8.95M5 16.35C5 9.8 17 15.4 17 9.8"/>
+  <circle cx="17" cy="5.15" r="4.75" stroke="none" fill="#727272"/>
+  <path transform="translate(17 5.15) scale(0.94)" stroke="#fff" stroke-width="1.36" d="M-2.4-.92l1.7 1.7-1.7 1.7M2.4.92l-1.7-1.7 1.7-1.7"/>
+  <g transform="translate(18 18) rotate(36) scale(.84)" stroke="#727272" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+  <path fill="none" d="M-2.45-4.9h4.9v4.3L4 1.25h-8L-2.45-.6Z"/>
+  <path d="M-3.3-4.9h6.6M0 1.4v5.3"/>
+  </g>
 </svg>
