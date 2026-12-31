@@ -88,7 +88,7 @@
   "backgroundInterval.description": "Monitor refresh interval in seconds for hosts in the background.",
   "monitor.historyMinutes.description": "Minutes of Monitor history retained and shown per host during this VS Code session.",
   "git.preview.title": "Resources Git Repository",
-  "git.autoOpenPreview.description": "Automatically open a preview when switching Git repositories in Source Control. When disabled, only a visible preview follows the selection. Kept tabs stay on their repository.",
+  "git.autoOpenPreview.description": "Open a Git preview when selecting a repository in Source Control while a pinned repository or another editor is active. An active, unpinned Git page always follows the selection in place.",
   "git.commitDetailsPosition.description": "Show commit details below or to the right of Git history. Narrow editor groups use the bottom layout.",
   "git.bottom": "Bottom",
   "git.right": "Right",

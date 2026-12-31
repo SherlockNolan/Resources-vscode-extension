@@ -738,7 +738,7 @@ function RepositoryView() {
         </button>
         <Button
           name={pinned ? 'pinned' : 'pin'}
-          title={tr(pinned ? 'Return to Preview' : 'Keep Repository Open')}
+          title={tr(pinned ? 'Follow Repository Selection' : 'Pin Repository')}
           active={pinned}
           click={() => send('togglePin')}
         />

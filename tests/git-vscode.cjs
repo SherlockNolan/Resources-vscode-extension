@@ -433,7 +433,7 @@ exports.run = async () => {
     assert.ok(activeTab().input instanceof v.TabInputCustom)
     assert.ok(original.p.iconPath.path.endsWith('/git.svg'))
     assert.equal(original.pinned, false)
-    assert.equal(preferences.get('autoOpenPreview'), false)
+    assert.equal(preferences.get('autoOpenPreview'), true)
     await report('Git opens in the native preview slot')
     if (v.workspace.workspaceFolders === undefined) {
       const nestedRow = app.scm.controllers.get(first.key).groups
@@ -471,7 +471,10 @@ exports.run = async () => {
     assert.equal(original.p.title, path.basename(root))
     await report('Git picker finds native roots, switches in place and preserves separate drafts')
     await v.commands.executeCommand('workbench.action.keepEditor')
-    await wait(() => original.pinned && !activeTab().isPreview, 'native Keep Open')
+    await wait(() => !activeTab().isPreview, 'native Keep Open')
+    assert.equal(original.pinned, false)
+    assert.ok(original.p.iconPath.path.endsWith('/git.svg'))
+    await app.togglePin(original)
     assert.ok(original.p.iconPath.path.endsWith('/git-pinned.svg'))
     await openNative(roots[1])
     await openNative(roots[0])
@@ -492,6 +495,7 @@ exports.run = async () => {
     for (const repo of app.repos.values()) app.close(repo.loc)
     await report('Native Git roots selected independently, reusing tabs without duplicate SCM entries or SSH')
     await wait(() => !app.tabs.has(original) && !app.tabs.has(other), 'closing kept tabs')
+    await preferences.update('autoOpenPreview', false, v.ConfigurationTarget.Global)
     await app.followRepository(first.loc, app.selection)
     assert.ok(![...app.tabs].some((t) => t.loc.path === first.loc.path))
     await preferences.update('autoOpenPreview', true, v.ConfigurationTarget.Global)
@@ -502,27 +506,87 @@ exports.run = async () => {
     )
     const automatic = [...app.tabs].find((t) => t.repo && t.loc.path === first.loc.path)
     await wait(() => automatic.p.active, 'automatic editor active')
+    const kept = activeTab()
+    const document = () => app.editors.openCustomDocument(automatic.resource)
     await app.togglePin(automatic)
-    await wait(() => automatic.pinned, 'pin automatic tab')
+    await wait(() => automatic.pinned && !kept.isPreview, 'pin automatic tab')
+    assert.ok(document().pinned)
+    const tabCount = v.window.tabGroups.activeTabGroup.tabs.length
+    const activeRepo = automatic.repo
+    // A pending selection must not move us as soon as we unpin.
+    app.scm.select(choice.loc)
     await app.togglePin(automatic)
-    await wait(
-      () =>
-        !app.tabs.has(automatic) &&
-        [...app.tabs].some((t) => t.repo && t.loc.path === first.loc.path && !t.pinned),
-      'back to preview',
-    )
-    const reused = activeTab()
-    assert.equal(reused.isPreview, true)
-    await v.window.showTextDocument(v.Uri.file(path.join(root, 'sample.txt')), { preview: true })
-    await wait(
-      () =>
-        !v.window.tabGroups.activeTabGroup.tabs.includes(reused) &&
-        ![...app.tabs].some((t) => t.loc.path === first.loc.path),
-      'native file preview replaces unpinned Git',
-    )
+    await pause(250)
+    assert.equal(activeTab(), kept)
+    assert.equal(kept.isPreview, false)
+    assert.equal(automatic.pinned, false)
+    assert.equal(document().pinned, false)
+    assert.equal(automatic.repo, activeRepo)
+    assert.ok(automatic.p.iconPath.path.endsWith('/git.svg'))
+    assert.equal(v.window.tabGroups.activeTabGroup.tabs.length, tabCount)
+    await preferences.update('autoOpenPreview', false, v.ConfigurationTarget.Global)
+    app.scm.select(choice.loc)
+    await wait(() => automatic.repo?.loc.path === otherRepo.loc.path, 'kept Git page follows in place')
+    assert.equal(activeTab(), kept)
+    assert.equal(kept.isPreview, false)
+    assert.equal(document().loc.path, otherRepo.loc.path)
+    await app.togglePin(automatic)
+    await app.followRepository(first.loc, app.selection)
+    assert.equal(activeTab(), kept)
+    await report('Unpin preserves the editor, native Keep Open, current repository and tab count')
+
     await preferences.update('autoOpenPreview', undefined, v.ConfigurationTarget.Global)
+    const previewOf = (folder) =>
+      [...app.tabs].find((t) => t.p.active && t.repo?.loc.path === folder && !t.pinned)
+    app.scm.select(first.loc)
+    await wait(() => previewOf(first.loc.path), 'SCM opens a separate preview beside pinned Git')
+    const following = previewOf(first.loc.path)
+    assert.ok(activeTab().isPreview && automatic.pinned && automatic.repo.loc.path === otherRepo.loc.path)
+    app.scm.select(choice.loc)
+    await wait(
+      () => following.repo?.loc.path === otherRepo.loc.path,
+      'preview follows even if destination is pinned elsewhere',
+    )
+    assert.ok(following.p.active && activeTab().isPreview)
+    assert.equal(v.window.tabGroups.activeTabGroup.tabs.length, tabCount + 1)
+    const sidebarRow = app.tree.getTreeItem({ host: '', loc: first.loc })
+    await v.commands.executeCommand(sidebarRow.command.command, ...sidebarRow.command.arguments)
+    await wait(() => following.repo?.loc.path === first.loc.path, 'Resources sidebar also follows in place')
+    assert.ok(following.p.active && automatic.pinned)
+    await report('Pinned Git stays put while the native preview follows both repository lists')
+
+    const file = v.Uri.file(path.join(root, 'sample.txt'))
+    await v.window.showTextDocument(file, { preview: true })
+    await wait(() => !app.tabs.has(following), 'native file preview replaces unpinned Git')
+    await v.commands.executeCommand('workbench.action.keepEditor')
+    const editing = activeTab()
+    await wait(() => !editing.isPreview, 'file kept open')
+    app.scm.select(choice.loc)
+    await wait(
+      () => previewOf(otherRepo.loc.path),
+      'SCM opens a preview from a file even for an already pinned repository',
+    )
+    assert.ok(activeTab().isPreview && automatic.pinned)
+    assert.ok(v.window.tabGroups.activeTabGroup.tabs.includes(editing))
+    assert.ok(v.window.tabGroups.activeTabGroup.tabs.includes(kept))
+
+    // Close the preview's repository while a refresh is reading Git operation markers.
+    const closing = previewOf(otherRepo.loc.path).repo
+    const list = app.fs.list
+    app.fs.list = async function (loc, ...args) {
+      const entries = await list.call(this, loc, ...args)
+      if (loc === closing.dir) app.close(closing.loc)
+      return entries
+    }
+    try {
+      await app.refresh(closing)
+    } finally {
+      app.fs.list = list
+    }
+    assert.ok(!app.repos.has(closing.key))
+    assert.ok(!app.scm.controllers.has(closing.key))
     for (const repo of app.repos.values()) app.close(repo.loc)
-    await report('Optional SCM preview and toolbar pin/unpin follow the native editor state')
+    await report('File editors and hidden pinned repositories survive automatic previews')
     const profiles = api.tree.profiles
     assert.equal(profiles.opened, undefined)
     const workspace = path.join(root, 'profile')

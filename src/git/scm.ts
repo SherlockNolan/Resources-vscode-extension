@@ -337,7 +337,7 @@ export class RepoTree implements v.TreeDataProvider<Node> {
       row.contextValue = repo ? 'gitActive' : 'gitRecent'
       row.description = repo?.state.branch || loc.path
       row.tooltip = loc.path
-      row.command = { command: prefix + 'open', title: tr('Open'), arguments: [x] }
+      row.command = { command: prefix + 'open', title: tr('Open'), arguments: [x, 'sidebar'] }
     } else {
       row.iconPath = new v.ThemeIcon(host ? (online ? 'vm-connect' : 'vm') : 'device-desktop')
       row.contextValue = online ? 'gitHost' : 'gitOffline'

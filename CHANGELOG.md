@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Git 全页使用 VS Code 原生预览标签，双击标签或点击仓库名旁的图钉即可固定。可见的预览页跟随源代码管理中内置 Git 的仓库选择，也可开启自动打开预览。
+- Git 全页使用 VS Code 原生预览。双击标签可保留页面，仓库名旁的图钉单独控制仓库跟随。取消固定时保留当前提交、Diff 和滚动位置，下一次选择仓库才原地切换。
+- 在源代码管理中选择仓库时，若当前仓库已固定或正在编辑文件，默认打开 Git 预览。可通过 `personalResources.git.autoOpenPreview` 关闭自动打开。
 - Resources Workspace 和 Files 侧栏打开常规文件时沿用 VS Code 的预览、双击固定和侧边打开行为。
 
 - Git 弹窗中的错误输出使用 13px 编辑器字体，未提供编辑器字体时优先使用 Consolas。
