@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["node", "vscode", "vite/client"]
   },
-  "include": ["src/**/*.ts", "webviews/**/*"]
+  "include": ["src/**/*.ts", "webviews/**/*", "scripts/dev/render.ts"]
 }

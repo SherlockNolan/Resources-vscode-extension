@@ -20,6 +20,24 @@ Open the checkout in VS Code. Press `F5` with the **Resources** launch configura
 
 On Windows, `start.bat` installs missing dependencies, builds the extension, and launches a development window using the `code` CLI. Use `start.bat check` for type checking, a build, and the automated tests.
 
+## Live development
+
+Run these commands from a checkout with dependencies installed. Both servers listen on `127.0.0.1` and print the selected port. Pass `--no-open` to start the server without opening a window.
+
+| Command | Where to use it |
+|---|---|
+| `pnpm dev:ui` | Open the browser preview. Pick Git, Files, Monitor, SSH Tunnels, Git Accounts, Git Activity, Profiles, Search, or the Search and Monitor sidebars. |
+| `pnpm dev` | Open an Extension Development Host. Use **Resources Git: Open Git Repository…** to test a checkout or open a Resources view. This window can act on **real** repositories, connections and credentials. |
+| `pnpm run test:dev` | Check the preview scenes and verify CSS updates and React state preservation in Chrome. Set `CHROME_PATH` if necessary. |
+
+**Browser preview.** Choose a scene, a light, dark or high contrast theme, English or Simplified Chinese, and a preview width. The URL remembers these choices. The refresh button resets the current scene. The frame renders the actual Webview components and Monaco Diff with sample data from `tests/fixtures`. The footer identifies simulated actions. This mode has no extension host, SSH sessions or Git commands. Use the development host to verify real VS Code colors, menus, editor tabs and Git operations.
+
+**Debugging.** Select **Resources (HMR)** in Run and Debug and press `F5` to start the development server and attach the debugger with source maps. Use **Developer: Toggle Developer Tools** in the new window for Webview inspection. Stop the background task **Resources: Start HMR** with **Tasks: Terminate Task** when finished. The original **Resources** configuration still loads the normal build.
+
+- Edit `webviews/` to see CSS and compatible React component updates immediately. A change to component exports or hooks can reset the view. The standalone Monaco bundle triggers a full reload.
+- Saving extension TypeScript recompiles the host. After **Host compiled**, run **Developer: Reload Window** in the development window. Restart the development command after manifest or resource changes. Run `pnpm run build` first after changing native or session helpers.
+- The host uses `.test-output/dev-host` and builds supporting assets on first launch if missing. The browser preview only needs JavaScript dependencies. Stop either terminal command with Ctrl+C. The release build loads its own local assets without the preview server.
+
 ## Windows collector builds
 
 On Windows, `native/prepare.mjs` extracts the pinned Argus v0.9.2 revision and applies the Resources patch to the extracted copy. It looks for an Argus Git checkout in `ARGUS_SOURCE` or alongside the project. If neither is available, it fetches the upstream release. An existing checkout must contain the pinned commit. The build leaves that checkout unchanged.

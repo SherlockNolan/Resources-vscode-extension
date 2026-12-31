@@ -7,6 +7,14 @@
       "request": "launch",
       "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
       "outFiles": ["${workspaceFolder}/dist/**/*.js"]
+    },
+    {
+      "name": "Resources (HMR)",
+      "type": "extensionHost",
+      "request": "launch",
+      "preLaunchTask": "Resources: Start HMR",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}/.test-output/dev-host"],
+      "outFiles": ["${workspaceFolder}/.test-output/dev-host/dist/extension.js"]
     }
   ]
 }

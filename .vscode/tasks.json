@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Resources: Start HMR",
+      "type": "shell",
+      "command": "pnpm dev --no-open",
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": { "regexp": "^(.*):(\\d+):(\\d+): (.*)$", "file": 1, "line": 2, "column": 3, "message": 4 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^Starting Resources Development Host",
+          "endsPattern": "^Resources Development Host  http"
+        }
+      }
+    }
+  ]
+}
