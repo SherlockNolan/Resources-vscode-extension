@@ -321,7 +321,20 @@ export class Runner {
       resolve = ok
       reject = no
     })
-    const task = { info, loc, argv, opt, group, owner, promise, resolve, reject, controller: new AbortController() }
+    // The queue may be drained by a different webview. Keep authorization in the requesting one.
+    const queued = opt.login ? { ...opt, login: AsyncLocalStorage.bind(opt.login) } : opt
+    const task = {
+      info,
+      loc,
+      argv,
+      opt: queued,
+      group,
+      owner,
+      promise,
+      resolve,
+      reject,
+      controller: new AbortController(),
+    }
     this.tasks.set(info.id, task)
     this.history.unshift(info)
     if (info.retry)

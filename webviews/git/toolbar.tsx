@@ -19,14 +19,18 @@ const stashPapers = [
   [10, 8, 15],
 ]
 
-function ActionIcon({ id }: { id: Action }) {
-  if (id === 'fetch')
+type SymbolOverride = 'cloud-upload' | 'warning'
+
+function ActionIcon({ id }: { id: Action | SymbolOverride }) {
+  if (id === 'warning') return icon(id)
+  if (id === 'fetch' || id === 'cloud-upload')
     return (
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
         <path d="M6 12.5H4.25a2.75 2.75 0 0 1 0-5.5h.25a3.5 3.5 0 0 1 6.83-1" stroke="currentColor" />
         <circle cx="11.5" cy="11.5" r="4.5" fill="currentColor" />
-        <g className="gfetchWindow">
-          <path className="gfetchArrow" d="M11.5 9v4.5m-2-2 2 2 2-2M11.5 0v4.5m-2-2 2 2 2-2" />
+        {/* Mirror only the arrow and its motion about the badge center (y = 11.5). */}
+        <g className="gcloudWindow" transform={id === 'cloud-upload' ? 'translate(0 23) scale(1 -1)' : undefined}>
+          <path className="gcloudArrow" d="M11.5 9v4.5m-2-2 2 2 2-2M11.5 0v4.5m-2-2 2 2 2-2" />
         </g>
       </svg>
     )
@@ -113,7 +117,7 @@ export function CommandButton({
   phase?: Phase
   label?: string
   text?: string
-  symbol?: string
+  symbol?: SymbolOverride
   disabled?: boolean
   hint?: string
   onClick: () => void
@@ -151,7 +155,7 @@ export function CommandButton({
       }}
     >
       <i className="gcommandIcon" aria-hidden="true">
-        {symbol ? icon(symbol) : <ActionIcon id={id} />}
+        <ActionIcon id={symbol ?? id} />
       </i>
       {id !== 'refresh' && <span>{text}</span>}
     </button>

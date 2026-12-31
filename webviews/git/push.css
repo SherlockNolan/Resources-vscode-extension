@@ -17,18 +17,22 @@
 .gpush .tool:focus-visible {
   z-index: 1;
 }
-.git dialog.gpublish {
+.git dialog.gpublish,
+dialog.greview {
   padding: 0;
-  width: min(434px, calc(100vw - 24px));
   margin: auto;
   max-height: calc(100vh - 24px);
   background: var(--vscode-quickInput-background, var(--surface));
-  color: var(--vscode-quickInput-foreground, inherit);
-  border: 1px solid var(--vscode-contrastBorder, var(--pane-border));
+  color: var(--vscode-quickInput-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-contrastBorder, var(--pane-border, var(--border)));
   border-radius: 6px;
   box-shadow: 0 6px 24px var(--vscode-widget-shadow, transparent);
 }
-.gpublish::backdrop {
+.git dialog.gpublish {
+  width: min(434px, calc(100vw - 24px));
+}
+.gpublish::backdrop,
+.greview::backdrop {
   background: color-mix(in srgb, var(--vscode-editor-background) 48%, transparent);
 }
 .gpublish form {

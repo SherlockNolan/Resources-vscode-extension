@@ -25,6 +25,7 @@ import { repoKey, Repository, oid } from './repository'
 import { operate, chooseAction, repositoryMenus, remoteOf, noDirty, smartCommitSettings } from './actions'
 import { canPostCommit, isPushAction } from './pushModel'
 import { pushAction } from './push'
+import { gitDialogs, GitDialogHost, type GitPrompt } from './dialog'
 import { GitHubWriteUnknown } from './github'
 import {
   patchChoices,
@@ -90,6 +91,7 @@ export class Git {
   readonly tree: RepoTree
   private scm: SCM
   private activity?: v.WebviewView
+  private readonly dialogs = new Map<v.WebviewPanel | v.WebviewView, GitDialogHost>()
   private account?: v.WebviewPanel
   private detailId = -1
   private status = v.window.createStatusBarItem(v.StatusBarAlignment.Right, 39)
@@ -114,6 +116,7 @@ export class Git {
     private resources: ResourceCatalog,
   ) {
     const sub = ctx.subscriptions
+    gitDialogs.standalone = (prompt, signal) => this.showCommandDialog(prompt, signal)
     this.runner = new Runner(
       (host) => {
         const s = sessions.get(host)
@@ -251,7 +254,7 @@ export class Git {
         {
           resolveWebviewView: (view) => {
             this.activity = view
-            this.bind(view.webview, 'gitActivity', async (m) => {
+            this.bind(view, 'gitActivity', async (m) => {
               if (m.type === 'activityDetail') this.detailId = m.id
               if (m.type === 'clearActivities' && Array.isArray(m.ids))
                 return this.runner.clearActivities(new Set<number>(m.ids))
@@ -403,6 +406,9 @@ export class Git {
   }
   dispose() {
     this.disposed = true
+    gitDialogs.standalone = undefined
+    for (const host of this.dialogs.values()) host.dispose()
+    this.dialogs.clear()
     this.profiles.onOpen = undefined
   }
   online(host: string) {
@@ -670,7 +676,10 @@ export class Git {
       .flatMap((item) => item?.resourceStates || [item])
       .filter((row) => row.repo === r && row.contextValue !== 'nestedRepository')
       .map((row) => row.change)
-    return this.action(r, { id: cmd, files, fromSCM: true })
+    const run = () => this.action(r, { id: cmd, files, fromSCM: true })
+    const tab = [...this.tabs].find((t) => t.repo === r && t.p.active)
+    const dialog = tab && this.dialogs.get(tab.p)
+    return dialog ? gitDialogs.run(dialog.present, run) : run()
   }
   private schedule(r: Repository) {
     this.nextFetch.set(
@@ -807,9 +816,23 @@ export class Git {
     }
   }
 
-  private bind(web: v.Webview, kind: string, handler: (m: any) => Promise<unknown>) {
+  private async showCommandDialog(prompt: GitPrompt, signal?: AbortSignal) {
+    // SCM and palette commands may have no editor. Only reveal Git Activity when a decision is needed.
+    await v.commands.executeCommand(prefix + 'activity.focus')
+    return this.activity && this.dialogs.get(this.activity)?.present(prompt, signal)
+  }
+
+  private bind(panel: v.WebviewPanel | v.WebviewView, kind: string, handler: (m: any) => Promise<unknown>) {
+    const web = panel.webview
+    const dialogs = new GitDialogHost(web)
+    this.dialogs.set(panel, dialogs)
+    panel.onDidDispose(() => {
+      dialogs.dispose()
+      this.dialogs.delete(panel)
+    })
     web.onDidReceiveMessage(async (m) => {
       try {
+        if (dialogs.receive(m)) return
         if (m.type === 'ready')
           await web.postMessage({ type: 'layout', layout: this.ctx.globalState.get('git.layout', {}) })
         if (m.type === 'layout') {
@@ -831,7 +854,7 @@ export class Git {
         }
         if (kind === 'git' && repositoryViewReads.has(m.type))
           await this.runner.withActivitySource('browse', () => handler(m))
-        else await handler(m)
+        else await gitDialogs.run(dialogs.present, () => handler(m))
       } catch (e) {
         if (!(e instanceof v.CancellationError))
           void web.postMessage({ type: 'error', message: clean(message(e)), request: m.request })
@@ -931,7 +954,7 @@ export class Git {
     panel.onDidDispose(() => {
       if (this.account === panel) this.account = undefined
     })
-    this.bind(panel.webview, 'gitAccounts', async (m) => {
+    this.bind(panel, 'gitAccounts', async (m) => {
       if (m.type === 'discoverAccounts') {
         const discovery = await discoverAccounts()
         return panel.webview.postMessage({ type: 'accountDiscovery', discovery, request: m.request })
@@ -1090,7 +1113,7 @@ export class Git {
       this.tabs.delete(tab)
     })
     const web = p.webview
-    this.bind(web, 'git', async (m) => {
+    this.bind(p, 'git', async (m) => {
       if (m.type === 'ready') {
         tab.ready = true
         if (tab.waitingForProfile && !this.repos.has(repoKey(tab.loc))) {

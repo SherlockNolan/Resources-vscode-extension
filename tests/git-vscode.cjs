@@ -257,6 +257,17 @@ exports.run = async () => {
     await command('accounts')
     await command('activities')
     await wait(() => app.activity?.visible && app.account, 'accounts / activity')
+    const cancelReview = new AbortController()
+    const review = app.showCommandDialog(
+      { kind: 'confirm', title: 'Review', detail: 'Local test', buttons: ['Confirm'] },
+      cancelReview.signal,
+    )
+    const host = app.dialogs.get(app.activity)
+    await wait(() => host.ready && host.pending.length === 1, 'Git Activity review')
+    cancelReview.abort()
+    assert.equal(await review, undefined)
+    assert.equal(host.pending.length, 0)
+    await report('Git Activity hosts command reviews and cancels without approving')
     const remote = { host: 'fake-unconnected', path: '/test/training' }
     await app.open(remote)
     await wait(() => [...app.tabs].some((t) => t.ready && t.loc.host === 'fake-unconnected'), 'offline tab')

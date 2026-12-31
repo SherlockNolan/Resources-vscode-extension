@@ -10,11 +10,11 @@
   width: 100%;
   height: 100%;
 }
-.gfetchWindow {
+.gcloudWindow {
   clip-path: circle(4px at 11.5px 11.5px) view-box;
   --git-arrow-step: 9px;
 }
-.gcommandIcon .gfetchArrow {
+.gcommandIcon .gcloudArrow {
   stroke: var(--surface, Canvas);
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -26,7 +26,6 @@
   cursor: pointer;
 }
 .gcommand[data-command='push'] {
-  --gcommand-travel: -2px;
   --git-arrow-step: -16px;
 }
 .gcommand[data-command='pull'] {
@@ -44,11 +43,8 @@
 
 @media (prefers-reduced-motion: no-preference) {
   body:not(.vscode-reduce-motion) {
-    .gcommand[data-preview]:hover :is(.gfetchArrow, .codicon-cloud-upload) {
+    .gcommand[data-preview]:hover .gcloudArrow {
       animation: git-command-preview 240ms ease-out;
-    }
-    .gcommand[data-progress='Running'] .codicon-cloud-upload {
-      animation: git-command-travel 1.05s ease-in-out infinite;
     }
     .gcommandIcon:has(.codicon-arrow-down, .codicon-arrow-up) {
       overflow: hidden;
@@ -61,7 +57,7 @@
     .gcommand[data-preview]:hover :is(.codicon-arrow-down, .codicon-arrow-up) {
       animation: git-arrow-flow 400ms cubic-bezier(0.32, 0, 0.22, 1);
     }
-    .gcommand[data-progress='Running'] :is(.gfetchArrow, .codicon-arrow-down, .codicon-arrow-up) {
+    .gcommand[data-progress='Running'] :is(.gcloudArrow, .codicon-arrow-down, .codicon-arrow-up) {
       animation: git-arrow-flow 460ms linear infinite;
     }
     /* Lift the cap, turn it over above the box, then lower it as a tray.
@@ -106,30 +102,7 @@
 
 @keyframes git-command-preview {
   45% {
-    transform: translateY(var(--gcommand-travel, 2px));
-  }
-}
-@keyframes git-command-travel {
-  0%,
-  18% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  54% {
-    transform: translateY(var(--gcommand-travel, 2px));
-    opacity: 1;
-  }
-  68% {
-    transform: translateY(var(--gcommand-travel, 2px));
-    opacity: 0;
-  }
-  69% {
-    transform: translateY(calc(var(--gcommand-travel, 2px) * -1));
-    opacity: 0;
-  }
-  100% {
-    transform: translateY(0);
-    opacity: 1;
+    transform: translateY(2px);
   }
 }
 @keyframes git-arrow-flow {
