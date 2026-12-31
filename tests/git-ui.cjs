@@ -4,8 +4,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const root = path.resolve('.test-output')
-const loc = { host: 'Lab-GPU', path: '/home/lab/training' },
-  now = Date.now()
+const { loc, now, sha, names, rows, refs, files, state, detail } = require('./fixtures/git.mjs')
 const colors = {
   foreground: '#ccc',
   'editor-background': '#1f1f1f',
@@ -25,67 +24,6 @@ const style =
     .map(([k, v]) => '--vscode-' + k + ':' + v)
     .join(';') +
   '}'
-const sha = (i) => (1234567890000 + i * 342543).toString(16).padEnd(40, 'f')
-const names = [
-  'Enable mixed precision training',
-  'Merge branch fix/loader',
-  'Cache tokenized batches',
-  'Tune batch size',
-  'Update README',
-  'Add AMP training flag',
-  'Merge branch main into feature/amp',
-  'Refactor data loader',
-  'Improve logging and metrics',
-  'Initial commit',
-]
-const rows = Array.from({ length: 160 }, (_, i) => ({
-  oid: sha(i),
-  parents: (i === 1 ? [2, 3] : i === 2 ? [4] : i === 3 ? [5] : i === 6 ? [7, 8] : [i + 1]).map(sha),
-  time: Date.now() / 1000 - i * 3500,
-  author: ['Lin', 'Wang', 'Zhang'][i % 3],
-  subject: names[i % 10],
-}))
-const refs = [
-  'main',
-  'feature/amp',
-  'fix/loader',
-  'origin/main',
-  'origin/feature/amp',
-  'v1.2.0',
-  'stash@{0}',
-  '/home/lab/training',
-].map((name, i) => ({
-  name,
-  type: ['branch', 'branch', 'branch', 'remote', 'remote', 'tag', 'stash', 'worktree'][i],
-  oid: sha([6, 0, 3, 7, 1, 4, 3, 0][i]),
-}))
-const files = ['train.py', 'data.py', 'config.yaml'].map((file, i) => ({
-  file,
-  kind: 'M',
-  area: i === 2 ? 'index' : 'changes',
-  plus: '4',
-  minus: '2',
-}))
-const state = {
-  ...loc,
-  branch: 'feature/amp',
-  head: sha(0),
-  refs,
-  files,
-  identity: 'Lin',
-  remotes: ['origin'],
-  account: 'lab',
-  draft: '',
-}
-const detail = {
-  hash: sha(0),
-  base: sha(1),
-  body: names[0],
-  date: '2026-01-18',
-  author: 'Lin',
-  parents: [sha(1)],
-  files: files.map((f) => ({ ...f, area: 'history' })),
-}
 async function checkFoldedDiff(viewer) {
   const modified = viewer.locator('.editor.modified')
   const bars = modified.locator('.diff-hidden-lines .center')
@@ -1598,7 +1536,7 @@ async function checkHistoryLayout(page, width) {
     }
   })
   const narrow = width <= 560
-  assert.equal(layout.buttons.length, 12)
+  assert.equal(layout.buttons.length, 13)
   assert.ok(
     layout.names.length === 2 && layout.names.every((n) => n >= 26),
     'Labels at ' + width + ' ' + layout.names,
@@ -1916,7 +1854,15 @@ async function main() {
           assert.equal(await project.innerText(), 'training')
           assert.equal(await project.getAttribute('aria-label'), ui('Switch Repository', '切换仓库'))
           assert.ok((await project.getAttribute('title')).endsWith('Lab-GPU · /home/lab/training'))
-          assert.equal(await page.locator('.gproject + .gbranch').count(), 1)
+          const pin = page.locator('.gproject + .tool')
+          assert.equal(await page.locator('.gproject + .tool + .gbranch').count(), 1)
+          assert.ok(await pin.locator('.codicon-pin').isVisible())
+          await pin.click()
+          assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'togglePin' })
+          await page.evaluate(() => window.postMessage({ type: 'pinState', pinned: true }, '*'))
+          await pin.locator('.codicon-pinned').waitFor()
+          await page.evaluate(() => window.postMessage({ type: 'pinState', pinned: false }, '*'))
+          await pin.locator('.codicon-pin').waitFor()
           await project.click()
           assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'switchRepository' })
           await fetch.hover()

@@ -114,6 +114,20 @@ exports.run = async () => {
     await fs.writeFile(path.join(root, 'sample.txt'), 'second\n')
     await command('open', v.Uri.file(root))
     await wait(() => [...app.tabs].some((t) => t.ready && t.repo), 'git webview startup')
+    const firstEditor = [...app.tabs].find((t) => t.p.active)
+    assert.ok(firstEditor.resource && !firstEditor.pinned)
+    await wait(
+      () => v.window.tabGroups.activeTabGroup.activeTab.label === path.basename(root),
+      'native Git tab title',
+    )
+    assert.equal(v.window.tabGroups.activeTabGroup.activeTab.isPreview, true)
+    await app.togglePin(firstEditor)
+    await wait(
+      () => firstEditor.pinned && !v.window.tabGroups.activeTabGroup.activeTab.isPreview,
+      'toolbar keep open',
+    )
+    assert.ok(firstEditor.p.iconPath.path.endsWith('/git-pinned.svg'))
+    await report('Pin keeps the Git editor when another native preview is opened')
     const r = [...app.repos.values()][0]
     await wait(
       () => app.runner.history.some((x) => x.command.startsWith('git log') && x.status === 'Succeeded'),
@@ -414,6 +428,13 @@ exports.run = async () => {
     await openNative(roots[0])
     const original = [...app.tabs].find((t) => t.p.active)
     const first = original.repo
+    const activeTab = () => v.window.tabGroups.activeTabGroup.activeTab
+    assert.equal(activeTab().isPreview, true)
+    assert.ok(activeTab().input instanceof v.TabInputCustom)
+    assert.ok(original.p.iconPath.path.endsWith('/git.svg'))
+    assert.equal(original.pinned, false)
+    assert.equal(preferences.get('autoOpenPreview'), false)
+    await report('Git opens in the native preview slot')
     if (v.workspace.workspaceFolders === undefined) {
       const nestedRow = app.scm.controllers.get(first.key).groups
         .flatMap((g) => g.resourceStates)
@@ -431,10 +452,16 @@ exports.run = async () => {
     app.scm.input(first).value = 'original draft'
     await assert.rejects(app.switchRepository(original, remote))
     assert.equal(original.repo, first)
-    await app.switchRepository(original, choice.loc)
+    app.scm.select(choice.loc)
+    app.scm.select(first.loc)
+    app.scm.select(choice.loc)
     await wait(() => original.repo && original.repo !== first, 'switch to native root in place')
     assert.ok(original.p.active)
     assert.equal(original.p.title, path.basename(second))
+    await wait(
+      () => activeTab().label === path.basename(second) && activeTab().isPreview,
+      'preview title follows selection',
+    )
     assert.equal([...app.tabs].filter((t) => t.repo).length, 1)
     assert.equal(original.repo.state.draft, '')
     app.scm.input(original.repo).value = 'second draft'
@@ -443,6 +470,9 @@ exports.run = async () => {
     assert.equal(first.state.draft, 'original draft')
     assert.equal(original.p.title, path.basename(root))
     await report('Git picker finds native roots, switches in place and preserves separate drafts')
+    await v.commands.executeCommand('workbench.action.keepEditor')
+    await wait(() => original.pinned && !activeTab().isPreview, 'native Keep Open')
+    assert.ok(original.p.iconPath.path.endsWith('/git-pinned.svg'))
     await openNative(roots[1])
     await openNative(roots[0])
     await openNative(roots[1])
@@ -461,6 +491,38 @@ exports.run = async () => {
     assert.equal(api.sessions.all.size, 0)
     for (const repo of app.repos.values()) app.close(repo.loc)
     await report('Native Git roots selected independently, reusing tabs without duplicate SCM entries or SSH')
+    await wait(() => !app.tabs.has(original) && !app.tabs.has(other), 'closing kept tabs')
+    await app.followRepository(first.loc, app.selection)
+    assert.ok(![...app.tabs].some((t) => t.loc.path === first.loc.path))
+    await preferences.update('autoOpenPreview', true, v.ConfigurationTarget.Global)
+    app.scm.select(first.loc)
+    await wait(
+      () => [...app.tabs].some((t) => t.repo && t.loc.path === first.loc.path && !t.pinned),
+      'auto preview',
+    )
+    const automatic = [...app.tabs].find((t) => t.repo && t.loc.path === first.loc.path)
+    await wait(() => automatic.p.active, 'automatic editor active')
+    await app.togglePin(automatic)
+    await wait(() => automatic.pinned, 'pin automatic tab')
+    await app.togglePin(automatic)
+    await wait(
+      () =>
+        !app.tabs.has(automatic) &&
+        [...app.tabs].some((t) => t.repo && t.loc.path === first.loc.path && !t.pinned),
+      'back to preview',
+    )
+    const reused = activeTab()
+    assert.equal(reused.isPreview, true)
+    await v.window.showTextDocument(v.Uri.file(path.join(root, 'sample.txt')), { preview: true })
+    await wait(
+      () =>
+        !v.window.tabGroups.activeTabGroup.tabs.includes(reused) &&
+        ![...app.tabs].some((t) => t.loc.path === first.loc.path),
+      'native file preview replaces unpinned Git',
+    )
+    await preferences.update('autoOpenPreview', undefined, v.ConfigurationTarget.Global)
+    for (const repo of app.repos.values()) app.close(repo.loc)
+    await report('Optional SCM preview and toolbar pin/unpin follow the native editor state')
     const profiles = api.tree.profiles
     assert.equal(profiles.opened, undefined)
     const workspace = path.join(root, 'profile')

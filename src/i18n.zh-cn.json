@@ -1,4 +1,8 @@
 {
+  "Keep Repository Open": "固定仓库标签页",
+  "Return to Preview": "恢复为预览标签页",
+  "Enable editor previews in VS Code to use a preview tab.": "请先在 VS Code 中启用编辑器预览。",
+  "This Git tab is no longer available.": "此 Git 标签页已失效。",
   "Resources Manager": "资源管理器",
   "Resources": "资源",
   "Shortcuts": "快捷入口",

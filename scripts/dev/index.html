@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/resources/git.svg" />
+    <title>Resources · UI Preview</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./shell.css" />
+  </head>
+  <body>
+    <header>
+      <strong><i class="codicon codicon-layers"></i> Resources <span>UI Preview</span></strong>
+      <label>Scene<select id="scene"></select></label>
+      <label
+        >Theme<select id="theme">
+          <option value="light">Light Modern</option>
+          <option value="dark">Dark Modern</option>
+          <option value="hc">High Contrast</option>
+        </select></label
+      >
+      <label
+        >Language<select id="lang">
+          <option value="en">English</option>
+          <option value="zh-cn">简体中文</option>
+        </select></label
+      >
+      <label
+        >Width<select id="size">
+          <option value="0">Fit</option>
+          <option>360</option>
+          <option>480</option>
+          <option>730</option>
+          <option>1024</option>
+          <option>1290</option>
+          <option>1440</option>
+        </select></label
+      >
+      <button id="reset" aria-label="Reset preview" title="Reset preview">
+        <i class="codicon codicon-refresh"></i>
+      </button>
+    </header>
+    <nav aria-label="Views"></nav>
+    <main><iframe title="Resources webview"></iframe></main>
+    <footer>
+      <span><i class="codicon codicon-database"></i> Mock data</span
+      ><output id="message" aria-live="polite"></output><output id="dimensions"></output>
+    </footer>
+    <script type="module" src="./shell.mjs"></script>
+  </body>
+</html>

@@ -39,6 +39,14 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "customEditors": [
+      {
+        "viewType": "personalResources.gitPreview",
+        "displayName": "%git.preview.title%",
+        "selector": [{ "filenamePattern": "*.resources-git-view" }],
+        "priority": "option"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -1890,6 +1898,11 @@
           "maximum": 120,
           "description": "%monitor.historyMinutes.description%"
         },
+        "personalResources.git.autoOpenPreview": {
+          "type": "boolean",
+          "default": false,
+          "description": "%git.autoOpenPreview.description%"
+        },
         "personalResources.git.commitDetailsPosition": {
           "type": "string",
           "scope": "window",
@@ -2203,6 +2216,9 @@
     ]
   },
   "scripts": {
+    "dev": "node scripts/dev/start.mjs",
+    "dev:ui": "node scripts/dev/start.mjs --ui",
+    "test:dev": "node tests/dev-preview.mjs",
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 tests/*.test.cjs",
@@ -2224,6 +2240,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/vscode": "1.100.0",
+    "@vitejs/plugin-react": "^5.2.0",
     "@vscode/vsce": "^3",
     "esbuild": "^0.27",
     "minimatch": "10.2.6",

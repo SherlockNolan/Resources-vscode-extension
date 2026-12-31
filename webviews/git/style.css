@@ -1008,14 +1008,14 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .gtimeline .ghistory
   max-width: 42%;
 }
 @media (max-width: 900px) {
+  .git .gtop {
+    column-gap: 2px;
+  }
   .gtop .tool:not(.gproject) span {
     display: none;
   }
 }
-@media (max-width: 700px) {
-  .git .gtop {
-    column-gap: 2px;
-  }
+@media (max-width: 740px) {
   .gtop .toolSeparator {
     margin-inline: 2px;
   }
@@ -1044,7 +1044,7 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .gtimeline .ghistory
     flex: 1 0 100%;
   }
 }
-@media (max-width: 440px) {
+@media (max-width: 470px) {
   .gtop > .grow {
     display: none;
   }
@@ -1058,7 +1058,7 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .gtimeline .ghistory
     padding-inline: 2px;
   }
 }
-@media (max-width: 410px) {
+@media (max-width: 450px) {
   .git .gtop {
     column-gap: 0;
   }

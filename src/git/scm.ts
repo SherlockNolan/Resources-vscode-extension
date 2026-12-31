@@ -1,3 +1,4 @@
+import { watchGitSelection, type NativeSelection } from './selection'
 import { tr } from '../i18n'
 import { workspace } from '../remote/client'
 import * as v from 'vscode'
@@ -9,7 +10,7 @@ import type { FileChange } from './model'
 import type { Location } from '../types'
 const prefix = 'personalResources.git.'
 type Row = v.SourceControlResourceState & { repo: Repository; change: FileChange }
-type Native = { rootUri: v.Uri; inputBox: { value: string } }
+type Native = NativeSelection & { inputBox: { value: string } }
 type Badges = Map<string, { uri: v.Uri; value: v.FileDecoration }>
 type Controller = {
   repo: Repository
@@ -70,6 +71,7 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
   constructor(
     private ctx: v.ExtensionContext,
     private refresh: () => void,
+    private select?: (loc: Location) => void,
   ) {
     ctx.subscriptions.push(
       this,
@@ -87,6 +89,7 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
       const api = (await ext.activate()).getAPI(1)
       this.native = api
       this.ctx.subscriptions.push(
+        watchGitSelection(api, (uri) => this.select?.({ host: '', path: uri.fsPath })),
         api.onDidOpenRepository(() => this.refresh()),
         api.onDidCloseRepository(() => this.refresh()),
         v.workspace.onDidChangeWorkspaceFolders(() => this.refresh()),

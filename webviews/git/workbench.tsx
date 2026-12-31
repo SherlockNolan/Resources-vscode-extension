@@ -592,6 +592,7 @@ export function Workbench() {
   return <RepositoryView key={revision} />
 }
 function RepositoryView() {
+  const [pinned, setPinned] = useState(false)
   const [state, set] = useState<State>(),
     [waitingForProfile, waitForProfile] = useState(''),
     [offline, off] = useState(''),
@@ -645,6 +646,7 @@ function RepositoryView() {
   }
   useMessages((m) => {
     if (m.type === 'error') error(m.message)
+    if (m.type === 'pinState') setPinned(m.pinned)
     if (m.type === 'location') remember(m.loc)
     if (m.type === 'chooseProfile') {
       remember(m.loc)
@@ -734,6 +736,12 @@ function RepositoryView() {
           {icon('repo')}
           <span className="grow">{state.path.split(/[\\/]/).pop() || state.path}</span>
         </button>
+        <Button
+          name={pinned ? 'pinned' : 'pin'}
+          title={tr(pinned ? 'Return to Preview' : 'Keep Repository Open')}
+          active={pinned}
+          click={() => send('togglePin')}
+        />
         <button className="gbranch" title={tr('Switch Branch')} onClick={() => act('switch')}>
           {icon('git-branch')}
           <span className="grow">{state.branch}</span>

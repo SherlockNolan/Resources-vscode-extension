@@ -20,6 +20,10 @@ In a Remote-SSH, WSL or Dev Container window with the [helper](getting-started.m
 
 Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Initialize Repository** for an existing folder, or **Resources Git: Scan Folders** to find repositories under a chosen directory. Scanning records entries in **Source Control → Resources Repositories**. Open one to load its status.
 
+Git uses VS Code's preview tab. Double-click the tab or click the pin beside the repository name to keep it open. A small pin appears on the Git icon. Click the pin again to return to preview mode. The editor's **Enable Preview** setting applies to Git as well.
+
+With a Git preview visible, selecting another repository managed by the built-in Git extension in **Source Control → Repositories** updates that preview. Turn on `personalResources.git.autoOpenPreview` to open the preview automatically when you change repositories. Kept tabs stay on their repository. In a remote window, install the matching Resources Remote Helper for selection updates.
+
 Press `Ctrl+Shift+G` to return to Source Control. Select **Switch Workspace Profile…** in **Resources Repositories** to open a saved combination of folders and repositories. Resources scans each folder and one level below it by default. Adding a folder also triggers discovery. Only servers you have connected to are scanned.
 
 Repositories you open while a profile is active are saved with it. After restarting VS Code, select a profile to restore its repositories, or open a single repository from a restored Git tab. **Repositories** shows active source control providers, including a Resources entry when VS Code hides its own Git provider in a window without a folder. **Resources Repositories** keeps recent and starred entries across profiles.

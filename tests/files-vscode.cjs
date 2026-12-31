@@ -210,7 +210,24 @@ exports.run = async () => {
     )
     assert.equal(await fs.readFile(file, 'utf8'), '# test')
     await report('Drag reorders workspace shortcuts without moving files')
-    await v.window.showTextDocument(v.Uri.file(file), { preview: false })
+    const fileRow = tree.getTreeItem(await tree.target(loc(file), true, true))
+    assert.equal(fileRow.command.command, 'vscode.open')
+    assert.equal(fileRow.command.arguments.length, 1)
+    const otherRow = tree.getTreeItem(await tree.target(loc(other), true, true))
+    await v.commands.executeCommand(otherRow.command.command, ...otherRow.command.arguments, {
+      preview: true,
+    })
+    const firstPreview = v.window.tabGroups.activeTabGroup.activeTab
+    assert.ok(firstPreview.isPreview)
+    await v.commands.executeCommand(fileRow.command.command, ...fileRow.command.arguments, { preview: true })
+    await waitFor(
+      () => !v.window.tabGroups.activeTabGroup.tabs.includes(firstPreview),
+      'reuse workspace preview',
+    )
+    assert.ok(v.window.tabGroups.activeTabGroup.activeTab.isPreview)
+    await v.commands.executeCommand('workbench.action.keepEditor')
+    await waitFor(() => !v.window.tabGroups.activeTabGroup.activeTab.isPreview, 'keep workspace file')
+    await report('Workspace file rows accept native preview and Keep Open')
     const selection = () => sidebar.workspace.selection[0]
     await waitFor(() => selection()?.loc?.path === file, 'reveal nested file')
     let top = selection()
