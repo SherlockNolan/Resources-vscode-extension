@@ -97,6 +97,48 @@ exports.run = async () => {
     await v.window.tabGroups.close(managers()[0])
     await report('One profile manager tab, no profile activation or SSH')
 
+    // Exercise the real Quick Pick, including the native selection events emitted when its rows change.
+    const { storage } = api
+    const originalRoots = storage.roots
+    const originalDirectory = storage.directory
+    const drive = path.parse(root).root
+    const parentFolder = path.join(drive, 'Sample 中文')
+    const subfolder = path.join(parentFolder, 'nested')
+    const reads = []
+    let shown = false
+    try {
+      storage.roots = async () => {
+        shown = true
+        return [loc(drive)]
+      }
+      storage.directory = async function* (folder) {
+        reads.push(folder.path)
+        const file = folder.path === drive ? parentFolder : subfolder
+        yield [{ ...loc(file), name: path.basename(file), directory: true }]
+      }
+      const result = sidebar.pickFolders('Add Folder')
+      await waitFor(() => shown, 'show folder picker')
+      await command('completeFolderPath') // Local
+      if (process.platform === 'win32') await command('completeFolderPath') // Drive
+      for (const folder of [drive, parentFolder]) {
+        await waitFor(() => reads.includes(folder), 'load ' + folder)
+        await command('nextFolderCandidate')
+        await sleep(150)
+        await v.commands.executeCommand('workbench.action.quickPickManyToggle')
+        await sleep(100)
+        if (folder === drive) await command('completeFolderPath')
+      }
+      await v.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem')
+      const selected = await Promise.race([result, sleep(2500).then(() => null)])
+      assert.deepEqual(selected, [loc(parentFolder), loc(subfolder)])
+      assert.equal(profiles.opened, undefined)
+      assert.equal(sessions.all.size, 0)
+      await report('Quick Pick keeps native checkboxes across resources:// folders without opening a profile')
+    } finally {
+      storage.roots = originalRoots
+      storage.directory = originalDirectory
+    }
+
     // Exercise the shared registry with offline hosts. No SSH config or network is needed.
     const labels = v.workspace.getConfiguration('resources.tabs')
     assert.equal(labels.get('remoteLabel'), 'smart')

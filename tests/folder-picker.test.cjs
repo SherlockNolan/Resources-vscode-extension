@@ -13,7 +13,11 @@ fs.mkdirSync(fixtures, { recursive: true })
 for (const name of ['ssh/dispatcher.sh', 'collectors/process-snapshot.sh'])
   fs.copyFileSync(path.join('src/monitor', name), path.join(fixtures, path.basename(name)))
 const bundle = buildSync({
-  entryPoints: ['src/files/folderPicker.ts'],
+  stdin: {
+    contents:
+      "export * from './src/files/folderPicker'; export * from './src/files/directories'; export * from './src/i18n'",
+    resolveDir: process.cwd(),
+  },
   platform: 'node',
   bundle: true,
   external: ['vscode'],
@@ -21,7 +25,15 @@ const bundle = buildSync({
   write: false,
 }).outputFiles[0].text
 
-async function setup({ system = false, initial, onRead, extraFolders = [] } = {}) {
+async function setup({
+  system = false,
+  initial,
+  onRead,
+  extraFolders = [],
+  environments = [],
+  pageSize,
+  language = 'en',
+} = {}) {
   const events = new EventEmitter()
   const connections = []
   const reads = []
@@ -77,7 +89,10 @@ async function setup({ system = false, initial, onRead, extraFolders = [] } = {}
   const sessions = {
     all,
     list: () =>
-      ['gpu', 'lab', 'instance'].map((host) => ({ host, status: all.has(host) ? 'Connected' : 'Not Connected' })),
+      ['gpu', 'lab', 'instance'].map((host) => ({
+        host,
+        status: all.has(host) ? 'Connected' : 'Not Connected',
+      })),
     get: (host) => all.get(host),
     async connect(host) {
       connections.push(host)
@@ -140,7 +155,27 @@ async function setup({ system = false, initial, onRead, extraFolders = [] } = {}
   )
   const shown = new Promise((resolve) => events.once('show', resolve))
   const shortcuts = [local(path.join(drives[0], 'Inkfront'))]
-  const result = mod.exports.pickWorkspaceFolders(sessions, storage, 'Add Folder', shortcuts, system, initial)
+  mod.exports.setDisplayLanguage(language)
+  const tree = {
+    directories: new mod.exports.DirectoryListings(storage, () => pageSize),
+    resources: {
+      inventory: () => [
+        ...sessions.list().map((h) => ({ ...h, kind: 'ssh' })),
+        ...environments.map((h) => ({ status: 'Not Connected', ...h })),
+      ],
+      subscribe: subscribe('inventory'),
+      discover() {},
+    },
+  }
+  const result = mod.exports.pickWorkspaceFolders(
+    sessions,
+    storage,
+    'Add Folder',
+    shortcuts,
+    system,
+    initial,
+    tree,
+  )
   await shown
   const waitFor = async (predicate) => {
     for (let i = 0; i < 150; i++) {
@@ -166,15 +201,34 @@ async function setup({ system = false, initial, onRead, extraFolders = [] } = {}
     picker.selectedItems = [...picker.selectedItems, item]
   }
   const finish = () => events.emit('accept')
-  const button = (tooltip) => events.emit('button', picker.buttons.find((item) => item.tooltip === tooltip))
+  const button = (tooltip) =>
+    events.emit(
+      'button',
+      picker.buttons.find((item) => item.tooltip === tooltip),
+    )
   const listed = (folder) => waitFor(() => picker.items.some((item) => item.folder?.path === folder))
   const clearActive = () => {
     picker.activeItems = []
     events.emit('active', [])
   }
   return {
-    picker, result, waitFor, listed, type, select, finish, key, check, button,
-    connections, contexts, dialogs, reads, renders, clearActive,
+    picker,
+    result,
+    waitFor,
+    listed,
+    type,
+    select,
+    finish,
+    key,
+    check,
+    button,
+    connections,
+    contexts,
+    dialogs,
+    reads,
+    renders,
+    clearActive,
+    updateInventory: () => events.emit('inventory', 'files'),
   }
 }
 
@@ -392,7 +446,10 @@ test('select all and parent navigation only add actual folders to the workspace'
 
   ui.picker.selectedItems = ui.picker.items
   assert.equal(ui.picker.value, folder + path.sep)
-  assert.deepEqual(ui.picker.selectedItems.map((item) => item.action), ['folder', 'folder'])
+  assert.deepEqual(
+    ui.picker.selectedItems.map((item) => item.action),
+    ['folder', 'folder'],
+  )
   ui.check((item) => item.action === 'parent')
   await ui.listed(path.join(drives[0], 'data'))
   assert.equal(ui.picker.value, drives[0])
@@ -407,7 +464,7 @@ test('remote paths use the chosen host and only explicit connection confirmation
   await ui.select((item) => item.action === 'locations')
   await ui.select((item) => item.action === 'host' && item.host === 'gpu')
   await ui.select((item) => item.action === 'connect' && item.host === 'gpu')
-  await ui.waitFor(() => ui.picker.value === '/home/user/')
+  await ui.waitFor(() => ui.picker.value === 'resources://ssh/gpu/home/user/')
   ui.type('/data/')
   await ui.listed('/data/data')
   ui.key('nextFolderCandidate')
@@ -432,4 +489,155 @@ test('the optional system dialog contributes to the same selection', async () =>
   assert.deepEqual(await ui.result, [local(homedir())])
   assert.equal(ui.dialogs[0].canSelectFolders, true)
   assert.equal(ui.dialogs[0].canSelectMany, true)
+})
+
+test('resources:// completes environment names and paths, with an explicit connect step', async () => {
+  const ui = await setup()
+  ui.type('resources://')
+  assert.ok(ui.picker.items.some((item) => item.address === 'resources://local/'))
+  ui.type('resources://s')
+  ui.key('completeFolderPath')
+  assert.equal(ui.picker.value, 'resources://ssh/')
+  ui.type('resources://ssh/g')
+  ui.key('completeFolderPath')
+  assert.equal(ui.picker.value, 'resources://ssh/gpu/')
+  ui.type('resources://ssh/gpu/srv/pr')
+  ui.key('completeFolderPath')
+  assert.equal(ui.picker.activeItems[0].action, 'connect')
+  assert.deepEqual(ui.connections, [])
+  assert.deepEqual(ui.reads, [])
+  ui.key('enterFolderCandidate')
+  await ui.listed('/srv/project')
+  ui.key('completeFolderPath')
+  await ui.listed('/srv/project/data')
+  assert.equal(ui.picker.value, 'resources://ssh/gpu/srv/project/')
+  ui.finish()
+  assert.deepEqual(await ui.result, [{ host: 'gpu', path: '/srv/project' }])
+  assert.deepEqual(ui.connections, ['gpu'])
+})
+
+test('one confirmation returns like-named folders on two servers and a local folder in selection order', async () => {
+  const ui = await setup()
+  for (const host of ['gpu', 'lab']) {
+    ui.type('resources://ssh/' + host + '/data/')
+    await ui.select((item) => item.action === 'connect' && item.host === host)
+    const match = (item) => item.folder?.host === host && item.folder.path === '/data/project'
+    await ui.waitFor(() => ui.picker.items.some(match))
+    ui.check(match)
+    ui.button('Folder Locations')
+    assert.equal(ui.picker.value, '')
+  }
+  assert.match(ui.picker.title, /2 selected/)
+  ui.type('resources://ssh/gpu/data/')
+  await ui.listed('/data/data')
+  assert.equal(ui.picker.selectedItems.length, 2)
+  ui.picker.selectedItems = ui.picker.selectedItems.filter((item) => item.folder.host === 'lab')
+  assert.equal(ui.picker.selectedItems.length, 1)
+  ui.check((item) => item.folder?.host === 'gpu' && item.folder.path === '/data/project')
+  const folder = process.platform === 'win32' ? 'D:\\Workspace' : '/Workspace'
+  ui.type('resources://local/' + (process.platform === 'win32' ? 'D:/' : '') + 'Workspace/')
+  await ui.listed(path.join(folder, 'data'))
+  ui.button('Select Current Folder')
+  assert.match(ui.picker.title, /3 selected/)
+  assert.equal(ui.picker.selectedItems.length, 3)
+  ui.key('finishFolderSelection')
+  assert.deepEqual(await ui.result, [
+    { host: 'lab', path: '/data/project' },
+    { host: 'gpu', path: '/data/project' },
+    local(folder),
+  ])
+  assert.deepEqual(ui.connections, ['gpu', 'lab'])
+})
+
+test('WSL and container discovery skips stopped targets, preserves aliases and escapes path components', async () => {
+  const environments = [{ kind: 'wsl', name: 'My Ubuntu', host: 'WSL:My%20Ubuntu' }]
+  const ui = await setup({ environments, extraFolders: ['模型 #1%?'] })
+  ui.type('resources://docker/')
+  environments.push(
+    { kind: 'docker', name: 'Dev', host: 'Docker:local:dev:abcdef123456' },
+    { kind: 'docker', name: 'Stopped', host: 'Docker:local:stopped:abc', stopped: true },
+  )
+  ui.updateInventory()
+  assert.deepEqual(
+    ui.picker.items.filter((i) => i.host).map((i) => i.host),
+    ['Docker:local:dev:abcdef123456'],
+  )
+  assert.deepEqual(ui.connections, [])
+  ui.type('resources://wsl/My%20Ubuntu/home/模')
+  await ui.select((item) => item.action === 'connect')
+  await ui.listed('/home/模型 #1%?')
+  ui.key('completeFolderPath')
+  await ui.listed('/home/模型 #1%?/data')
+  assert.equal(ui.picker.value, 'resources://wsl/My Ubuntu/home/模型 %231%25%3F/')
+  ui.button('Select Current Folder')
+  ui.type('resources://docker/local:dev:abcdef123456/workspace/')
+  await ui.select((item) => item.action === 'connect')
+  await ui.listed('/workspace/data')
+  ui.button('Select Current Folder')
+  ui.finish()
+  assert.deepEqual(await ui.result, [
+    { host: 'WSL:My%20Ubuntu', path: '/home/模型 #1%?' },
+    { host: 'Docker:local:dev:abcdef123456', path: '/workspace' },
+  ])
+})
+
+test('virtual parent rows return to the host list and root without selecting either', async () => {
+  const ui = await setup({ initial: { host: 'gpu', path: '/' } })
+  ui.type('resources://ssh/gpu/')
+  await ui.listed('/project')
+  ui.check((item) => item.action === 'parent')
+  assert.equal(ui.picker.value, 'resources://ssh/')
+  ui.key('previousFolderCandidate')
+  ui.key('enterFolderCandidate')
+  assert.equal(ui.picker.value, 'resources://')
+  assert.deepEqual(ui.picker.selectedItems, [])
+  ui.picker.hide()
+  assert.deepEqual(await ui.result, [])
+})
+
+test('invalid virtual paths and unknown hosts cannot fall back to a local path or connect', async () => {
+  const ui = await setup()
+  for (const value of [
+    'resources://other/',
+    'resources://ssh/not-saved/root/',
+    'resources://ssh/gpu/a%2Fb/',
+    'resources://ssh/gpu/%00/',
+    'ftp://bad/',
+  ]) {
+    ui.type(value)
+    assert.ok(ui.picker.items.some((item) => item.label.includes('Invalid path')))
+  }
+  assert.deepEqual(ui.reads, [])
+  assert.deepEqual(ui.connections, [])
+  ui.picker.hide()
+  assert.deepEqual(await ui.result, [])
+})
+
+test('a picker can continue a paged directory without rescanning or dropping previous checks', async () => {
+  const ui = await setup({ pageSize: 2, extraFolders: ['first', 'second'] })
+  ui.type(drives[0])
+  const first = path.join(drives[0], 'first')
+  await ui.listed(first)
+  ui.check((item) => item.folder?.path === first)
+  ui.button('Load More')
+  await ui.listed(path.join(drives[0], 'project'))
+  ui.button('Load More')
+  await ui.listed(path.join(drives[0], 'data'))
+  assert.equal(
+    ui.picker.buttons.some((b) => b.tooltip === 'Load More'),
+    false,
+  )
+  assert.equal(ui.reads.length, 1)
+  ui.finish()
+  assert.deepEqual(await ui.result, [local(first)])
+})
+
+test('Chinese labels follow VS Code and cancelling discards the whole selection', async () => {
+  const ui = await setup({ language: 'zh-cn' })
+  ui.type(drives[0])
+  await ui.listed(path.join(drives[0], 'project'))
+  ui.button('勾选当前文件夹')
+  assert.match(ui.picker.title, /已选 1 个/)
+  ui.picker.hide()
+  assert.deepEqual(await ui.result, [])
 })

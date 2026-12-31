@@ -75,7 +75,7 @@ export class Tree implements v.TreeDataProvider<Item>, v.TreeDragAndDropControll
     private files: Storage,
     private ctx: v.ExtensionContext,
     private transfers: Transfers,
-    private directories: DirectoryListings,
+    readonly directories: DirectoryListings,
   ) {
     this.profiles = new Profiles(ctx.globalState, ctx.workspaceState)
     this.resources = new ResourceCatalog(this.profiles, sessions, ctx.globalState)
