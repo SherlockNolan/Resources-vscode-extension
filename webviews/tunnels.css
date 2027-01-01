@@ -97,6 +97,16 @@
   font-size: var(--vscode-font-size, 13px);
   width: 100%;
 }
+.tn-fields input[type='number'] {
+  appearance: textfield;
+  border-color: var(--vscode-input-border, var(--vscode-contrastBorder, transparent));
+  border-radius: var(--vscode-cornerRadius-small, 3px);
+}
+.tn-fields input[type='number']::-webkit-inner-spin-button,
+.tn-fields input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
 .tn-fields label:not(.tn-server, .tn-name) {
   width: 100px;
 }
