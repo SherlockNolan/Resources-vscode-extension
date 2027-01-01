@@ -39,7 +39,7 @@ A profile can group folders from several machines without changing your VS Code 
 
 1. Run **Resources: New Workspace Profile…** and give the profile a name such as `Training`.
 2. Click **Add Folder to Resources Workspace** in the view header. Type a server name, a recent folder, a path such as `F:\Projects`, or `resources://` to browse by environment. The picker lists known environments without connecting. Choose **Connect** to browse an offline host.
-   - Try `resources://local/D:/Code/`, `resources://ssh/lab-gpu/data/`, or `resources://wsl/Ubuntu/home/`. Use `resources://docker/` to choose a running container. These addresses are shortcuts inside the picker. Profiles store the original host and path.
+   - Try `resources://local/D:/Code/`, `resources://ssh/lab-gpu/data/`, or `resources://wsl/Ubuntu/home/`. Use `resources://docker/` to choose a running container. These [picker addresses](design.md#from-a-picker-address-to-a-file) use forward slashes. Profiles store the original host and path.
    - Press `Tab` to complete a path or `Enter` to browse a folder. Choose `..` to go up. The eye button toggles dot folders. **Load More** continues a long listing.
    - Use `↑` or `↓` to focus a folder, then `Space` to toggle its checkbox. While typing a path, spaces remain part of its name. Use **Select Current Folder** to include the directory you are browsing.
    - Clear the field or choose **Folder Locations** to switch environments. For example, check `project` on two servers and a local drive. The title shows the total. Choose **OK** or press `Ctrl+Enter` (`Cmd+Enter` on macOS) once to add all three to the profile. `Esc` discards the selection.
@@ -145,10 +145,12 @@ Background indexing skips large folders. An explicit search asks whether to cont
 
 ## Edit a remote file
 
-Double-click a file to open it in VS Code. Remote editors use the `resources-ssh` file system. Saving writes to the selected host.
+Double-click a file to open it in VS Code. Files on the current VS Code remote workspace host keep their `vscode-remote:` URI. Files on other Resources connections use the `resources-ssh:` file system. Saving writes to the selected host.
+
+For files managed by Resources, keep these limits in mind.
 
 - Resources checks for external changes before replacing a file. If a save conflicts, preserve your edits in a separate buffer, reopen the remote version, and reconcile the changes.
-- A save uses a temporary file in the same directory. Replacing an existing file requires write access to that directory and OpenSSH's atomic rename extension on the SFTP server. Basic permission bits are retained. ACLs, hard links, and extended attributes may change.
+- A save uses a temporary file in the same directory. Over SFTP, replacing an existing file requires write access to that directory and OpenSSH's atomic rename extension on the server. Basic permission bits are retained. ACLs, hard links, and extended attributes may change.
 - For remote files larger than 32 MiB, choose **Preview Last 256 KiB** or **Download to Local**. The separate **Preview** pane shows text or supported images without opening an editor.
 - Use **Properties and Permissions → Change Permissions** on a remote file or folder to enter a three-digit octal mode. This action uses your SSH account's permissions.
 

@@ -1,6 +1,6 @@
 # Resources user guide
 
-[Installation and SSH setup](getting-started.md) · [Settings](settings.md) · [Troubleshooting](troubleshooting.md)
+[How Resources works](design.md) · [Installation and SSH setup](getting-started.md) · [Settings](settings.md) · [Troubleshooting](troubleshooting.md)
 
 Resources brings local folders, remote compute, forwarded services, and Git repositories into one VS Code window. Start with [a local folder](getting-started.md#install-and-try-a-local-folder), [a Linux server](getting-started.md#connect-a-linux-server), or [your current Remote-SSH window](getting-started.md#work-in-an-existing-remote-ssh-window).
 
@@ -10,9 +10,11 @@ Use the Command Palette (`Ctrl+Shift+P`) to search for **Resources** or **Resour
 
 | I want to… | Open in VS Code | Guide |
 | --- | --- | --- |
+| See which environments are available and choose a profile | **Resources: Resources Manager · Workspace Profiles…** | [Environments and profiles](design.md#environments-and-profiles) |
 | Use an SSH alias, key, or jump host | **Resources: Edit SSH Configuration** | [Connect a machine](getting-started.md#connect-a-linux-server) |
 | Keep a set of project folders together | **Explorer → Resources Workspace** | [Workspace profiles](files.md#workspace-profiles) |
 | Browse a directory or edit a remote file | **Resources: Open in Resources Files** | [Files and shortcuts](files.md) |
+| Find a file by name or a line of code | **Resources: Go to File** or **Resources Search** | [Search scope and filters](files.md#search-by-name-or-content) |
 | Copy a folder to another server | **Explorer → Resources Transfers** to track the copy | [Transfers](files.md#transfer-files) |
 | See who is using a GPU | **Monitor → Overview → View Procs** | [Processes](monitor.md#find-a-process) |
 | Pick GPUs for a new job | **Monitor → Overview → Copy Env Var** | [CUDA selection](monitor.md#select-gpus-for-a-job) |

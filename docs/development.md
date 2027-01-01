@@ -1,8 +1,25 @@
 # Build and test Resources
 
-[User guide](README.md) · [Install a VSIX](getting-started.md#install-and-try-a-local-folder) · [Menu labels](menu-labels.md) · [Webview UI guidelines](ui-guidelines.md)
+[User guide](README.md) · [Core design](design.md) · [Install a VSIX](getting-started.md#install-and-try-a-local-folder) · [Menu labels](menu-labels.md) · [Webview UI guidelines](ui-guidelines.md)
 
 These steps are for a source checkout. A packaged installation already includes the extension, webviews, and Windows collector.
+
+## Where a behavior belongs
+
+Use the [resource model](design.md#environments-and-profiles) to decide what owns a change. Paths below are relative to the source checkout.
+
+| Question | Start in | Regression check |
+| --- | --- | --- |
+| Which resources belong to a profile, and who may connect or monitor them? | `src/core/resources.ts`, `src/files/profiles.ts`, `src/core/profileRuntime.ts` | `tests/resource-manager.test.cjs`, `tests/profiles.test.cjs` |
+| How does a picker address become an editor URI? | `src/files/workspacePaths.ts` for `workspacePath` and `parseWorkspacePath`, `src/files/provider.ts` for `uri` and `RemoteFiles.locate`, `src/remote/client.ts` for the current workspace | `tests/folder-picker.test.cjs`, `tests/remote-vscode.cjs` |
+| How do two locations compare? | `Location` in `src/types.ts`, `locationId` in `src/files/profiles.ts`, `paths` and `contains` in `src/files/storage.ts`, `repoKey` in `src/git/repository.ts` | Same path on different hosts, nested roots, workspace aliases and Windows drive-letter case |
+| Which tree follows an editor? Where does a file action run? | `src/files/sidebar.ts`, `src/files/explorerView.ts`, `src/files/actions.ts`, `src/files/transfers.ts` | `tests/explorer-ui.cjs`, `tests/files-vscode.cjs`, `tests/find-transfer.test.cjs` |
+| Which roots and cached paths may a search use? | `src/files/searchViews.ts`, `src/files/search.ts`, `src/files/indexCache.ts` | `tests/search.test.cjs`, `tests/find-transfer.test.cjs` |
+| Who owns SCM changes, previews, pinning and tab restoration? | `src/git/scm.ts`, `src/git/index.ts`, `src/git/preview.ts`, `src/core/tabRestore.ts` | `tests/git-vscode.cjs`, `tests/tab-restore.test.cjs` |
+| Can sampling stop independently of a connection? | `src/core/connections.ts`, `src/core/profileRuntime.ts`, `src/monitor/services/collection-policy.js` | `tests/resource-manager.test.cjs`, `tests/sessions.test.cjs` |
+| Which session owns a terminal or port forward? | `src/operations.ts`, `src/tunnels/manager.ts`, `src/tunnels/forward.ts` | `tests/tunnels.test.cjs`, two targets with the same remote port |
+
+Keep shared decisions in the extension host. A webview can display a location, but its shortened label cannot identify the target of a command. When changing shared behavior, update [the design guide](design.md) and the affected user guide together. See [Verify a change](#verify-a-change) for the test commands.
 
 ## Build and launch
 
