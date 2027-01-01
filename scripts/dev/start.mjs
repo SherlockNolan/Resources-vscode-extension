@@ -1,21 +1,27 @@
 import { context } from 'esbuild'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { cp, mkdir } from 'node:fs/promises'
 import { resolve, basename } from 'node:path'
 import { spawn } from 'node:child_process'
 import { editorOptions, extensionOptions } from '../bundles.mjs'
+import { host, syncAssets, watchAssets } from './sync.mjs'
 
 const ui = process.argv.includes('--ui')
 const launch = !process.argv.includes('--no-open')
-const host = '.test-output/dev-host'
 const watches = []
 let server
 let stopping = false
+let stopWatching
+function reloadNeeded() {
+  writeFileSync(host + '/.reload', String(Date.now()))
+  console.log('Resources changed. Use Developer: Reload Window in the development host.')
+}
 async function stop() {
   if (stopping) return
   stopping = true
+  stopWatching?.()
   await Promise.all([...watches.map((w) => w.dispose()), server?.close()])
 }
 process.once('SIGINT', stop)
@@ -50,15 +56,13 @@ async function stageExtension() {
   // Build once on a fresh checkout. Development scripts never replace the packaged entry point.
   if (!existsSync('dist/session-worker.mjs') || !existsSync('dist/pty')) await import('../build.mjs')
   await mkdir(host, { recursive: true })
-  for (const file of ['package.json', 'package.nls.json', 'package.nls.zh-cn.json', 'resources', 'dist']) {
-    await cp(file, host + '/' + file, {
-      recursive: true,
-      filter: (source) =>
-        !/^((git-editor|view|explorer)\.(js|css)|extension\.js|resources-monitor-source\.tar\.gz)$/.test(
-          basename(source),
-        ),
-    })
-  }
+  await cp('dist', host + '/dist', {
+    recursive: true,
+    filter: (source) =>
+      !/^((git-editor|view|explorer)\.(js|css)|extension\.js|resources-monitor-source\.tar\.gz)$/.test(
+        basename(source),
+      ),
+  })
 }
 
 async function run() {
@@ -128,9 +132,13 @@ async function run() {
     return
   }
 
+  stopWatching = watchAssets(server.watcher, reloadNeeded)
+  syncAssets()
+  let compiled = false
   await watch(
     {
       ...extensionOptions(host + '/dist/extension.js'),
+      entryPoints: ['scripts/dev/extension.ts'],
       sourcemap: 'linked',
       define: { DEV_ORIGIN: JSON.stringify(origin) },
       plugins: [
@@ -146,7 +154,10 @@ async function run() {
         },
       ],
     },
-    () => console.log('Host compiled. Use Developer: Reload Window for extension changes.'),
+    () => {
+      if (compiled) reloadNeeded()
+      compiled = true
+    },
   )
   console.log('Resources Development Host  ' + origin + '  ' + resolve(host))
   if (!launch) return
