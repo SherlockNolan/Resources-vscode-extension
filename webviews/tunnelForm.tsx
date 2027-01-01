@@ -3,7 +3,7 @@ import { tr } from '../src/i18n'
 import { localAddress, validPort, type Server, type Tunnel } from '../src/tunnels/types'
 import { icon, send, useMessages } from './common'
 
-export type Editor = { host: string; original?: Tunnel }
+export type Editor = { host: string; original?: Tunnel; inGroup?: boolean }
 
 let seq = 0
 export function TunnelForm({
@@ -15,7 +15,7 @@ export function TunnelForm({
   editor: Editor
   servers: Server[]
   close: () => void
-  saved: (host: string) => void
+  saved: (host: string, id: string) => void
 }) {
   const old = editor.original
   const [host, pick] = useState(editor.host)
@@ -43,7 +43,7 @@ export function TunnelForm({
   }, [preferred, valid, old?.id])
   useMessages((m) => {
     if (m.type === 'preview' && request.current === m.request) suggest(m.port)
-    if (m.type === 'saved' && m.request === pending) saved(host)
+    if (m.type === 'saved' && m.request === pending) saved(host, m.id)
     if (m.type === 'error' && (m.request === pending || m.request === request.current)) {
       fail(m.message)
       setPending(0)
@@ -71,19 +71,21 @@ export function TunnelForm({
       }}
     >
       <div className="tn-fields">
-        <label className="tn-server">
-          {tr('Server')}
-          <select value={host} disabled={!!old || !!pending} onChange={(e) => pick(e.target.value)}>
-            {servers
-              .filter((s) => s.configured || s.host === host)
-              .map((s) => (
-                <option key={s.host} value={s.host}>
-                  {s.host}
-                  {s.online ? '' : ' · ' + tr('Offline')}
-                </option>
-              ))}
-          </select>
-        </label>
+        {!editor.inGroup && (
+          <label className="tn-server">
+            {tr('Server')}
+            <select value={host} disabled={!!old || !!pending} onChange={(e) => pick(e.target.value)}>
+              {servers
+                .filter((s) => s.configured || s.host === host)
+                .map((s) => (
+                  <option key={s.host} value={s.host}>
+                    {s.host}
+                    {s.online ? '' : ' · ' + tr('Offline')}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
         <label>
           {tr('Remote Port')}
           <input
@@ -138,28 +140,29 @@ export function TunnelForm({
         >
           {icon('settings-gear')}
         </button>
-        <span className="grow" />
-        <button type="button" disabled={!!pending} onClick={close}>
-          {tr('Cancel')}
-        </button>
-        {needConnection ? (
-          <button
-            className="primary"
-            type="button"
-            disabled={!server?.configured || server.connecting}
-            onClick={() => send('connect', { host })}
-          >
-            {server?.connecting ? tr('Connecting') : tr('Connect')}
+        <div className="tn-submit">
+          <button type="button" disabled={!!pending} onClick={close}>
+            {tr('Cancel')}
           </button>
-        ) : (
-          <button className="primary" type="submit" disabled={!valid || !!pending || (!!local && conflict)}>
-            {old
-              ? restart && server?.online
-                ? tr('Save and Restart')
-                : tr('Save Rule')
-              : tr('Forward Port')}
-          </button>
-        )}
+          {needConnection ? (
+            <button
+              className="primary"
+              type="button"
+              disabled={!server?.configured || server.connecting}
+              onClick={() => send('connect', { host })}
+            >
+              {server?.connecting ? tr('Connecting') : tr('Connect')}
+            </button>
+          ) : (
+            <button className="primary" type="submit" disabled={!valid || !!pending || (!!local && conflict)}>
+              {old
+                ? restart && server?.online
+                  ? tr('Save and Restart')
+                  : tr('Save Rule')
+                : tr('Forward Port')}
+            </button>
+          )}
+        </div>
       </div>
       {(suggestion || error || needConnection) && (
         <div className="tn-hint" aria-live="polite">

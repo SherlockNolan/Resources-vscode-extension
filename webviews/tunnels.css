@@ -44,9 +44,11 @@
   padding-right: 8px;
 }
 .tn-scroll {
+  container-type: inline-size;
   overflow: auto;
   flex: 1;
   min-height: 0;
+  scroll-padding-top: 28px;
 }
 .tn-empty {
   padding: 20px;
@@ -73,6 +75,10 @@
   background: var(--vscode-editorWidget-background, var(--surface));
   position: sticky;
   left: 0;
+}
+.tn-group .tn-form {
+  width: 100cqw;
+  padding-inline-start: var(--tn-port-inset);
 }
 .tn-fields {
   display: flex;
@@ -106,6 +112,11 @@
 }
 .tn-fields button {
   height: 27px;
+}
+.tn-submit {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 .tn-hint {
   display: flex;

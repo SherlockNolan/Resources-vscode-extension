@@ -86,6 +86,7 @@ function TunnelRow({
     <div
       className="tn-grid tn-row"
       tabIndex={0}
+      data-tunnel={r.id}
       data-phase={r.phase}
       onContextMenu={(e) => menu(atPointer(e))}
       onKeyDown={(e) => {
@@ -178,10 +179,22 @@ export function TunnelsPage() {
   const [inspect, detail] = useState<string>()
   const searchBox = useRef<HTMLInputElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
+  const savedTunnel = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (editor || inspect || error) scroll.current?.scrollTo(0, 0)
+    if (editor?.original || inspect || error) scroll.current?.scrollTo(0, 0)
   }, [editor, inspect, error])
+  useEffect(() => {
+    if (editor || !savedTunnel.current) return
+    const row = scroll.current?.querySelector<HTMLElement>(
+      `.tn-row[data-tunnel="${CSS.escape(savedTunnel.current)}"]`,
+    )
+    if (!row) return
+    savedTunnel.current = undefined
+    row.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    row.focus({ preventScroll: true })
+  }, [editor, tunnels])
   function focus(host: string) {
+    savedTunnel.current = undefined
     scroll.current?.scrollTo(0, 0)
     select(host)
     search('')
@@ -198,9 +211,11 @@ export function TunnelsPage() {
       if (m.focus) {
         const host = m.focus.host
         focus(host)
-        if (m.focus.add)
-          edit({ host: host || data.servers.find((s) => s.online)?.host || data.servers[0]?.host || '' })
-      } else if (filter && !data.servers.some((s) => s.host === filter)) select('')
+        if (m.focus.add) add(host, data.servers)
+      } else {
+        if (filter && !data.servers.some((s) => s.host === filter)) select('')
+        if (editor?.inGroup && !data.servers.some((s) => s.host === editor.host)) edit(undefined)
+      }
     }
     if (m.type === 'error' && !m.request) fail(m.message)
   })
@@ -220,11 +235,21 @@ export function TunnelsPage() {
   }, [])
   const connected = servers.filter((s) => s.online)
   const addLabel = tr('Add Port')
-  const add = (host = filter || connected[0]?.host || servers.find((s) => s.configured)?.host || '') => {
+  function add(host?: string, candidates = servers) {
+    const preferred = host ?? filter
+    const target =
+      candidates.find((s) => s.host === preferred) ||
+      candidates.find((s) => s.online) ||
+      candidates.find((s) => s.configured)
+    if (!target) return
+    const inGroup = !!host && target.host === host
+    savedTunnel.current = undefined
     fail('')
     detail(undefined)
-    edit({ host })
+    if (inGroup) fold((list) => list.filter((x) => x !== target.host))
+    edit({ host: target.host, inGroup })
   }
+  const inlineHost = editor?.inGroup ? editor.host : undefined
   const keyword = query.trim().toLowerCase()
   const groups = servers
     .filter((s) => !filter || s.host === filter)
@@ -243,7 +268,9 @@ export function TunnelsPage() {
             ),
       }
     })
-    .filter(({ server, rows }) => rows.length || (!keyword && (server.online || filter)))
+    .filter(
+      ({ server, rows }) => server.host === inlineHost || rows.length || (!keyword && (server.online || filter)),
+    )
     .sort((a, b) => Number(b.server.online) - Number(a.server.online))
   const current = tunnels.find((r) => r.id === inspect)
   const names = (s: Server) => s.host + (s.online ? '' : ' · ' + tr(s.connecting ? 'Connecting' : 'Offline'))
@@ -251,6 +278,33 @@ export function TunnelsPage() {
   const all = groups.flatMap((g) => g.rows)
   const onlineCount = all.filter((r) => r.phase === 'Running').length
   if (!ready) return null
+  const form = editor && (
+    <TunnelForm
+      key={editor.original?.id || editor.host}
+      editor={editor}
+      servers={servers}
+      close={() => {
+        edit(undefined)
+        if (inlineHost)
+          requestAnimationFrame(() =>
+            scroll.current
+              ?.querySelector<HTMLButtonElement>(
+                `.tn-group[data-host="${CSS.escape(inlineHost)}"] .tn-add-row button`,
+              )
+              ?.focus({ preventScroll: true }),
+          )
+      }}
+      saved={(host, id) => {
+        if (!editor.original) savedTunnel.current = id
+        select(filter ? host : '')
+        search('')
+        fold((list) => list.filter((x) => x !== host))
+        edit(undefined)
+        fail('')
+        detail(undefined)
+      }}
+    />
+  )
   return (
     <main
       className="tn"
@@ -295,18 +349,7 @@ export function TunnelsPage() {
         />
       </header>
       <div ref={scroll} className="tn-scroll">
-        {editor && (
-          <TunnelForm
-            key={editor.original?.id || editor.host}
-            editor={editor}
-            servers={servers}
-            close={() => edit(undefined)}
-            saved={(host) => {
-              focus(filter ? host : '')
-              fold((list) => list.filter((x) => x !== host))
-            }}
-          />
-        )}
+        {editor?.original && form}
         {(error || current?.error) && (
           <div className="row tn-notice" role="alert">
             {icon('warning')}
@@ -321,7 +364,7 @@ export function TunnelsPage() {
             />
           </div>
         )}
-        {!groups.length ? (
+        {!groups.length && !editor && (
           <section className="resourcesEmptyState tn-empty">
             {keyword ? (
               <>
@@ -335,24 +378,23 @@ export function TunnelsPage() {
                 {tr('Open SSH Configuration')}
               </button>
             ) : (
-              !editor && (
-                <>
-                  {icon('radio-tower')}
-                  <span>{tr('Select a server to connect and forward a port.')}</span>
-                  <button type="button" className="primary" onClick={() => add()}>
-                    {addLabel}
-                  </button>
-                </>
-              )
+              <>
+                {icon('radio-tower')}
+                <span>{tr('Select a server to connect and forward a port.')}</span>
+                <button type="button" className="primary" onClick={() => add()}>
+                  {addLabel}
+                </button>
+              </>
             )}
           </section>
-        ) : (
+        )}
+        {groups.length > 0 && (
           <div className="tn-table">
             <Columns widths={widths} change={resize} />
             {groups.map(({ server: s, rows }) => {
               const hidden = closed.includes(s.host)
               return (
-                <section key={s.host} className="tn-group">
+                <section key={s.host} className="tn-group" data-host={s.host}>
                   <div className="row tn-heading">
                     <button
                       className="tn-fold"
@@ -401,18 +443,21 @@ export function TunnelsPage() {
                         edit={() => edit({ host: s.host, original: r })}
                       />
                     ))}
-                  {!hidden && s.online && (
+                  {inlineHost === s.host ? (
+                    <div hidden={hidden}>{form}</div>
+                  ) : !hidden && s.online ? (
                     <div className="tn-add-row">
                       <button type="button" className="primary" onClick={() => add(s.host)}>
                         {addLabel}
                       </button>
                     </div>
-                  )}
+                  ) : null}
                 </section>
               )
             })}
           </div>
         )}
+        {editor && !editor.original && !inlineHost && form}
       </div>
     </main>
   )
