@@ -48,7 +48,7 @@
   "hidden.title": "Toggle Hidden Files",
   "tunnels.title": "SSH Tunnels",
   "forward.title": "Manage SSH Tunnels",
-  "addForward.title": "Forward a Port",
+  "addForward.title": "Add Port",
   "services.title": "Manage Services",
   "cron.title": "Edit Scheduled Tasks",
   "batch.title": "Run Batch Command",

@@ -219,6 +219,7 @@ export function TunnelsPage() {
     return () => window.removeEventListener('keydown', keys)
   }, [])
   const connected = servers.filter((s) => s.online)
+  const addLabel = tr('Add Port')
   const add = (host = filter || connected[0]?.host || servers.find((s) => s.configured)?.host || '') => {
     fail('')
     detail(undefined)
@@ -280,8 +281,7 @@ export function TunnelsPage() {
         <span className="tn-total">{tr('{0} running', onlineCount)}</span>
         <Button
           name="add"
-          title={tr('Forward a Port')}
-          label={tr('Forward a Port')}
+          title={addLabel}
           active={!!editor && !editor.original}
           disabled={!servers.some((s) => s.configured)}
           click={() => add()}
@@ -339,8 +339,8 @@ export function TunnelsPage() {
                 <>
                   {icon('radio-tower')}
                   <span>{tr('Select a server to connect and forward a port.')}</span>
-                  <button className="primary" onClick={() => add()}>
-                    {tr('Forward a Port')}
+                  <button type="button" className="primary" onClick={() => add()}>
+                    {addLabel}
                   </button>
                 </>
               )
@@ -375,7 +375,7 @@ export function TunnelsPage() {
                           )}
                     </span>
                     {s.online ? (
-                      <Button name="add" title={tr('Forward a Port')} click={() => add(s.host)} />
+                      hidden && <Button name="add" title={addLabel} click={() => add(s.host)} />
                     ) : (
                       s.configured && (
                         <Button
@@ -401,11 +401,12 @@ export function TunnelsPage() {
                         edit={() => edit({ host: s.host, original: r })}
                       />
                     ))}
-                  {!hidden && !rows.length && s.online && (
-                    <button className="tn-link tn-first" onClick={() => add(s.host)}>
-                      {icon('add')}
-                      {tr('Forward a Port')}
-                    </button>
+                  {!hidden && s.online && (
+                    <div className="tn-add-row">
+                      <button type="button" className="primary" onClick={() => add(s.host)}>
+                        {addLabel}
+                      </button>
+                    </div>
                   )}
                 </section>
               )

@@ -37,6 +37,7 @@ async function test() {
           'menu-background': ['#252525', '#fafafa'],
           'textLink-foreground': ['#4daafc', '#006ab1'],
           'button-background': ['#0078d4', '#0078d4'],
+          'button-hoverBackground': ['#026ec1', '#026ec1'],
           'button-foreground': ['#fff', '#fff'],
           'list-activeSelectionBackground': ['#094771', '#0078d4'],
           'charts-green': ['#71c891', '#27833d'],
@@ -70,17 +71,78 @@ async function test() {
       })
       const forward = page.locator('.tn-empty .primary')
       await forward.waitFor()
-      assert.equal(await forward.innerText(), label('Forward a Port', '转发端口'))
+      const addLabel = label('Add Port', '添加端口')
+      assert.equal(await forward.innerText(), addLabel)
       assert.equal(await forward.locator('.codicon').count(), 0)
       assert.ok((await forward.boundingBox()).height <= 27)
       await snap('empty')
       await forward.click()
       await page.locator('.tn-form').waitFor()
       await get('Cancel', '取消').click()
+      const loneServer = servers[0]
+      await send({ type: 'tunnels', data: { servers: [loneServer], tunnels: [], scope: 'all' } })
+      const emptyGroup = page.locator('.tn-group').filter({ hasText: loneServer.host })
+      const addPort = (group) =>
+        group.locator('.tn-add-row').getByRole('button', { name: addLabel, exact: true })
+      const emptyAdd = addPort(emptyGroup)
+      const fold = emptyGroup.locator('.tn-fold')
+      const buttonColors = () =>
+        emptyAdd.evaluate((el) => {
+          const style = getComputedStyle(el)
+          return [style.backgroundColor, style.color, style.borderTopColor]
+        })
+      await emptyAdd.waitFor()
+      assert.equal(await emptyAdd.locator('.codicon').count(), 0)
+      assert.equal(await emptyGroup.locator('.tn-heading .codicon-add').count(), 0)
+      assert.deepEqual((await buttonColors()).slice(0, 2), ['rgb(0, 120, 212)', 'rgb(255, 255, 255)'])
+      await emptyAdd.hover()
+      assert.equal((await buttonColors())[0], 'rgb(2, 110, 193)')
+      await fold.click()
+      await emptyAdd.waitFor({ state: 'hidden' })
+      await fold.click()
+      await emptyAdd.waitFor()
+      await page.setViewportSize({ width: 340, height: 265 })
+      const inset = await page.locator('.tn-columns > div').first().evaluate((el) =>
+        el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft),
+      )
+      const bounds = await emptyAdd.boundingBox()
+      assert.ok(bounds && Math.abs(bounds.x - inset) < 1 && bounds.x + bounds.width <= 340)
+      await snap('add-port')
+      const theme = await page.evaluate(() => {
+        const original = document.body.style.cssText
+        document.body.classList.add('vscode-high-contrast')
+        document.body.style.setProperty('--vscode-button-background', '#000')
+        document.body.style.setProperty('--vscode-contrastBorder', '#fff')
+        document.body.style.setProperty('--vscode-focusBorder', '#ff0')
+        return original
+      })
+      await fold.focus()
+      await page.keyboard.press('Tab')
+      assert.ok(await emptyAdd.evaluate((el) => el.matches(':focus-visible')))
+      assert.deepEqual(await buttonColors(), ['rgb(0, 0, 0)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'])
+      assert.equal(await emptyAdd.evaluate((el) => getComputedStyle(el).outlineColor), 'rgb(255, 255, 0)')
+      await snap('add-port-high-contrast')
+      await page.keyboard.press('Enter')
+      await page.locator('.tn-form').waitFor()
+      assert.equal(await page.locator('.tn-server select').inputValue(), loneServer.host)
+      assert.ok(await page.locator('.tn-form input:focus').count())
+      assert.equal(await last('save'), undefined)
+      await get('Cancel', '取消').click()
+      await page.evaluate((style) => {
+        document.body.classList.remove('vscode-high-contrast')
+        document.body.style.cssText = style
+      }, theme)
+      await page.setViewportSize({ width: 992, height: 376 })
       await snapshot()
       const rows = page.locator('.tn-row')
       await rows.last().waitFor()
       assert.equal(await rows.count(), 5)
+      const populated = page.locator('.tn-group').filter({ has: page.getByText(servers[1].host, { exact: true }) })
+      assert.equal(await populated.locator('.tn-row + .tn-add-row').count(), 1)
+      await addPort(populated).click()
+      await page.locator('.tn-form').waitFor()
+      assert.equal(await page.locator('.tn-server select').inputValue(), servers[1].host)
+      await get('Cancel', '取消').click()
       assert.equal(await last('connect'), undefined)
       assert.equal(await last('start'), undefined)
       await snap('list')

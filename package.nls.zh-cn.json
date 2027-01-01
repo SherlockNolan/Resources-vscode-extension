@@ -48,7 +48,7 @@
   "hidden.title": "显示或隐藏隐藏文件",
   "tunnels.title": "SSH 隧道",
   "forward.title": "管理 SSH 隧道",
-  "addForward.title": "转发端口",
+  "addForward.title": "添加端口",
   "services.title": "管理服务",
   "cron.title": "编辑定时任务",
   "batch.title": "批量执行命令",

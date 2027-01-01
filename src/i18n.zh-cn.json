@@ -211,7 +211,7 @@
   "SSH Tunnels": "SSH 隧道",
   "{0} Tunnels": "{0} 条隧道",
   "1 Tunnel": "1 条隧道",
-  "Forward a Port": "转发端口",
+  "Add Port": "添加端口",
   "Forward Port": "开始转发",
   "Remote Port": "远程端口",
   "Local Port": "本地端口",
