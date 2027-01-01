@@ -13,7 +13,7 @@ import { sshExe, message } from '../core/ssh'
 import { Storage, paths, basename, child } from '../files/storage'
 import type { TabLabels } from '../core/tabLabels'
 import type { ResourceCatalog } from '../core/resources'
-import type { Profiles } from '../files/profiles'
+import { relocated, type Profiles } from '../files/profiles'
 import { uri, RemoteFiles } from '../files/provider'
 import type { Operations } from '../operations'
 import type { Location } from '../types'
@@ -792,6 +792,42 @@ export class Git {
     } catch (e) {
       if (this.repos.get(r.key) === r) this.close(r.loc)
       throw e
+    }
+  }
+  async relocate(from: Location, to: Location) {
+    await this.userUpdates
+    const recent = this.recent
+    const next = recent.map((node) => (node.loc ? { ...node, loc: relocated(node.loc, from, to) } : node))
+    if (next.some((entry, i) => entry.loc !== recent[i].loc)) {
+      await this.ctx.globalState.update('git.recent', next)
+      this.resources.changed('git')
+    }
+    for (const repo of [...this.repos.values()]) {
+      const loc = relocated(repo.loc, from, to)
+      if (loc === repo.loc) continue
+      const tabs = [...this.tabs].filter((t) => t.repo === repo)
+      const tracked = this.profileRepos.has(repo)
+      const draft = this.scm.input(repo)?.value ?? repo.state.draft
+      for (const tab of tabs) {
+        tab.scan?.abort()
+        tab.ready = false
+        tab.repo = undefined
+        tab.loc = loc
+        if (tab.resource) safely(this.editors.remember(tab.resource, loc, tab.pinned))
+        this.tabLabels.update(tab.p, loc)
+      }
+      this.close(repo.loc)
+      try {
+        const moved = await this.load(loc)
+        if (tracked) this.profileRepos.add(moved)
+        const input = this.scm.input(moved)
+        if (input && draft) input.value = draft
+      } catch (error) {
+        report(error)
+      }
+      for (const tab of tabs)
+        if (this.tabs.has(tab) && tab.loc === loc)
+          await tab.p.webview.postMessage({ type: 'repositoryChanged', loc })
     }
   }
   close(loc: Location) {

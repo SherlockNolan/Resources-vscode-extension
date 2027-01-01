@@ -28,6 +28,8 @@
   "newFile.title": "新建文件...",
   "newFolder.title": "新建文件夹...",
   "rename.title": "重命名",
+  "renameDisplayName.title": "修改显示名称",
+  "resetDisplayName.title": "恢复默认显示名称",
   "delete.title": "删除",
   "upload.title": "上传",
   "download.title": "下载到本机",

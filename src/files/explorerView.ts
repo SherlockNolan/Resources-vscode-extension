@@ -5,7 +5,9 @@ import { render } from '../webview'
 import type { Git } from '../git'
 import type { FileActions } from './actions'
 import type { Item, Tree } from './tree'
-import { windowsNames, type NameAction } from './inlineName'
+import { basename, contains, parent } from './storage'
+import { locationId } from './profiles'
+import { displayName, windowsNames, type NameAction } from './inlineName'
 import { currentIconTheme, loadIconTheme } from './iconTheme'
 import { uri } from './provider'
 
@@ -21,6 +23,7 @@ interface Edit {
   token: number
   action: NameAction
   target: Branch
+  alias?: boolean
   busy?: boolean
 }
 const fileKinds = ['file', 'folder']
@@ -264,6 +267,9 @@ export class ExplorerView implements v.WebviewViewProvider, v.Disposable {
             id: node.id,
             kind: item.kind,
             context: row.contextValue,
+            resourcesCanRename: item.kind === 'project' ? this.canRenameProject(item) : undefined,
+            resourcesHasAlias:
+              item.kind === 'project' && !!this.tree.savedProject(item)?.aliases?.[locationId(item.loc!)],
             label: row.label,
             description: row.description,
             tip: row.tooltip,
@@ -324,6 +330,16 @@ export class ExplorerView implements v.WebviewViewProvider, v.Disposable {
     const item = this.rows.get(id)?.item
     if (item && this.visible) return [item, this.selected.includes(id) ? this.selection : [item]]
   }
+  private canRenameProject(item: Item) {
+    const loc = item.loc
+    return (
+      !!loc &&
+      !!this.tree.savedProject(item) &&
+      this.tree.online(loc) &&
+      !contains(loc, parent(loc)) &&
+      !(loc.host && /^\/[a-z]:\/?$/i.test(loc.path))
+    )
+  }
   private editDescriptor() {
     if (!this.editing) return
     const { action, target, token } = this.editing
@@ -333,12 +349,13 @@ export class ExplorerView implements v.WebviewViewProvider, v.Disposable {
       action,
       token,
       id: target.id,
-      name: action === 'rename' ? item.label : '',
-      directory: action === 'newFolder' || (action === 'rename' && item.kind === 'folder'),
+      alias: this.editing.alias,
+      name: action === 'rename' ? (this.editing.alias ? item.label : basename(loc)) : '',
+      directory: action === 'newFolder' || (action === 'rename' && item.kind !== 'file'),
       windows: windowsNames(loc),
     }
   }
-  begin(action: NameAction, selected?: Item) {
+  begin(action: NameAction, selected?: Item, alias = false) {
     if (!this.visible || this.editing?.busy) return
     this.revealRequest++
     const item =
@@ -348,14 +365,18 @@ export class ExplorerView implements v.WebviewViewProvider, v.Disposable {
     const target = action !== 'rename' && item?.kind === 'file' ? item.parent : item
     if (
       !target?.loc ||
-      !(action === 'rename' ? fileKinds : folders).includes(target.kind) ||
-      !this.tree.online(target.loc)
+      (alias
+        ? !this.tree.savedProject(target)
+        : action === 'rename' && target.kind === 'project'
+          ? !this.canRenameProject(target)
+          : !(action === 'rename' ? fileKinds : folders).includes(target.kind) ||
+            !this.tree.online(target.loc))
     )
       return
     const node = this.find(target)
     if (!node) return
     if (action !== 'rename') void this.expand(node, true)?.catch(report)
-    this.editing = { token: ++this.sequence, action, target: node }
+    this.editing = { token: ++this.sequence, action, alias, target: node }
     this.view?.show(false)
     this.schedule()
   }
@@ -368,18 +389,36 @@ export class ExplorerView implements v.WebviewViewProvider, v.Disposable {
       this.schedule()
       return
     }
-    if (!this.rows.has(edit.target.id) || !item.loc || !this.tree.online(item.loc)) {
+    if (
+      !this.rows.has(edit.target.id) ||
+      !item.loc ||
+      (!edit.alias && !this.tree.online(item.loc)) ||
+      (item.kind === 'project' && edit.action === 'rename' && !this.tree.savedProject(item))
+    ) {
       this.editing = undefined
       this.schedule()
       return
     }
     edit.busy = true
     try {
+      if (edit.alias) {
+        await this.tree.profiles.setAlias(item.profile!, item.loc, displayName(name))
+        this.editing = undefined
+        this.tree.refresh()
+        this.schedule()
+        return
+      }
       const dest = await this.actions.applyName(edit.action, item.loc, name)
       if (this.editing !== edit) return
       this.editing = undefined
       this.schedule()
       const request = this.revealRequest
+      if (item.kind === 'project' && edit.action === 'rename') {
+        const project = this.tree.projectItem(dest)
+        if (project && this.visible)
+          await this.reveal(project, { expand: edit.target.expanded, select: true, focus: false })
+        return
+      }
       const file =
         edit.action === 'rename'
           ? item.kind === 'file'

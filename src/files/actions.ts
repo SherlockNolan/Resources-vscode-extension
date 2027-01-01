@@ -22,6 +22,7 @@ export class FileActions {
     private browse: (folder: Location, search?: boolean) => void,
     private refresh: () => void,
     private clipboard = new FileClipboard(),
+    private onRename?: (from: Location, to: Location) => Promise<void>,
   ) {}
   async run(action: Action, folder: Location, items: Location[]): Promise<unknown> {
     const selected = items[0],
@@ -172,6 +173,8 @@ export class FileActions {
       const edits = new v.WorkspaceEdit()
       edits.renameFile(uri(source), uri(dest), { overwrite: false })
       if (!(await v.workspace.applyEdit(edits))) throw new Error(tr('Could not rename the item'))
+      // The disk operation has committed. A view refresh failure must not retry it.
+      await this.onRename?.(source, dest).catch(report)
       this.refresh()
     } else {
       if (directory) await this.fs.mkdir(dest)

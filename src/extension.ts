@@ -30,7 +30,7 @@ import {
   directoryPageSize,
   type DirectoryLease,
 } from './files/directories'
-import { locationId } from './files/profiles'
+import { locationId, relocated } from './files/profiles'
 import { Operations } from './operations'
 import type {
   Action,
@@ -180,7 +180,28 @@ export async function activate(ctx: v.ExtensionContext) {
   ctx.subscriptions.push(runtime)
   const clipboard = new FileClipboard(storage, ctx.globalStorageUri.fsPath, report)
   ctx.subscriptions.push(clipboard)
-  const actions = new FileActions(storage, provider, transfers, tree, ops, browse, refresh, clipboard)
+  const actions = new FileActions(
+    storage,
+    provider,
+    transfers,
+    tree,
+    ops,
+    browse,
+    refresh,
+    clipboard,
+    async (from, to) => {
+      for (const tab of tabs) {
+        const folder = relocated(tab.folder, from, to)
+        if (folder === tab.folder) continue
+        tab.folder = folder
+        tabLabels.update(tab.panel, folder)
+        tab.address.clear()
+        releaseDirectory(tab)
+      }
+      await tree.profiles.relocate(from, to)
+      await git.relocate(from, to)
+    },
+  )
   const status = v.window.createStatusBarItem(v.StatusBarAlignment.Right, 40)
   status.command = id + 'monitor'
   ctx.subscriptions.push(

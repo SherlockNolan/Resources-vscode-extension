@@ -107,7 +107,9 @@ export function registerProfileManager(
       name: profiles.title(p),
       linked: [...resources.links(p)],
       collapsed: profiles.collapsedSections(p.id),
-      roots: profiles.ordered(p).map(entry),
+      roots: profiles
+        .ordered(p)
+        .map((loc) => ({ ...entry(loc), name: p.aliases?.[locationId(loc)] ?? basename(loc) })),
       repositories: profiles.repositories(p.id).map(entry),
     })),
   })

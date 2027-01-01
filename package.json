@@ -243,6 +243,18 @@
         "icon": "$(edit)"
       },
       {
+        "command": "resources.renameDisplayName",
+        "title": "%renameDisplayName.title%",
+        "category": "Resources",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "resources.resetDisplayName",
+        "title": "%resetDisplayName.title%",
+        "category": "Resources",
+        "icon": "$(edit)"
+      },
+      {
         "command": "resources.delete",
         "title": "%delete.title%",
         "category": "Resources",
@@ -1173,6 +1185,14 @@
           "when": "false"
         },
         {
+          "command": "resources.renameDisplayName",
+          "when": "false"
+        },
+        {
+          "command": "resources.resetDisplayName",
+          "when": "false"
+        },
+        {
           "command": "resources.properties",
           "when": "false"
         },
@@ -1820,6 +1840,21 @@
           "command": "resources.rename",
           "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^(folder|file)(Remote)?$/",
           "group": "8_workspace@3"
+        },
+        {
+          "command": "resources.rename",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && resourcesCanRename",
+          "group": "8_workspace@3"
+        },
+        {
+          "command": "resources.renameDisplayName",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^project(Remote|Offline)?$/",
+          "group": "8_workspace@31"
+        },
+        {
+          "command": "resources.resetDisplayName",
+          "when": "webviewId =~ /^resources\\.(workspace|explorerWorkspace|files|explorerFiles)$/ && webviewSection =~ /^project(Remote|Offline)?$/ && resourcesHasAlias",
+          "group": "8_workspace@32"
         },
         {
           "command": "resources.delete",

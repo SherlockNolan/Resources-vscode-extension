@@ -16,6 +16,12 @@ export function invalidChild(name: string, windows: boolean) {
   )
 }
 
+export function displayName(input: string) {
+  const name = input.trim()
+  if (!name || /[\0\r\n]/.test(name)) throw Error(tr('Enter a name'))
+  return name
+}
+
 export type NameAction = 'newFile' | 'newFolder' | 'rename'
 
 // Split before joining so neither an absolute path nor a parent segment can change

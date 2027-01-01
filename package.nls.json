@@ -28,6 +28,8 @@
   "newFile.title": "New File...",
   "newFolder.title": "New Folder...",
   "rename.title": "Rename",
+  "renameDisplayName.title": "Rename Display Name",
+  "resetDisplayName.title": "Reset Display Name",
   "delete.title": "Delete",
   "upload.title": "Upload",
   "download.title": "Download to Local",
