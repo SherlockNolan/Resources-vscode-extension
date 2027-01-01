@@ -56,6 +56,7 @@ const diffOptions = ['--no-color', '--no-ext-diff', '--no-textconv', '--src-pref
 export class Repository {
   readonly group: string
   state: State
+  private worktreeListUsesNul?: boolean
   constructor(
     readonly loc: Location,
     readonly dir: Location,
@@ -104,14 +105,25 @@ export class Repository {
   run(argv: string[], opt: Options = {}) {
     return this.runner.text(this.loc, argv, { group: this.group, stall: this.stall(), ...opt })
   }
-  worktrees(list: string) {
-    return parseWorktrees(list).map((tree) => ({
+  async listWorktrees(options: Options) {
+    if (this.worktreeListUsesNul === undefined) {
+      const version = /^git version (\d+)\.(\d+)/.exec(await this.run(['version'], { ...options, quiet: true }))
+      // Git 2.36 added NUL delimiters to the worktree list.
+      this.worktreeListUsesNul =
+        !version || Number(version[1]) > 2 || (version[1] === '2' && Number(version[2]) >= 36)
+    }
+    const nulTerminated = this.worktreeListUsesNul
+    const args = ['worktree', 'list', '--porcelain']
+    if (nulTerminated) args.push('-z')
+    const list = await this.run(args, options)
+    return parseWorktrees(list, nulTerminated).map((tree) => ({
       ...tree,
       current: repoKey(resolvePath(this.loc, tree.name)) === this.key,
     }))
   }
   async refresh(full = true) {
-    const read = (argv: string[]) => this.run(argv, { background: true, label: tr('Refresh Repository') })
+    const options = { background: true, label: tr('Refresh Repository') }
+    const read = (argv: string[]) => this.run(argv, options)
     const next = parseStatus(await read(['status', '--porcelain=v2', '--branch', '-z', '-uall']))
     if (full || next.head !== this.state.head || next.branch !== this.state.branch) {
       const [heads, remotes, worktrees, stashes, config] = await Promise.all([
@@ -123,7 +135,7 @@ export class Repository {
           'refs/tags',
         ]),
         read(['remote']),
-        read(['worktree', 'list', '--porcelain', '-z']),
+        this.listWorktrees(options),
         read(['stash', 'list', '--format=%H%x00%gd%x00%s']),
         this.run(['config', '--get-regexp', '^user[.](name|email)$'], { background: true, ok: [1] }),
       ])
@@ -140,7 +152,7 @@ export class Repository {
         const [hash, name, note] = s.split('\0')
         refs.push({ type: 'stash', name, oid: hash, note })
       }
-      refs.push(...this.worktrees(worktrees))
+      refs.push(...worktrees)
       const identity = Object.fromEntries(
         lines(config).map((x) => [x.split(' ')[0], x.slice(x.indexOf(' ') + 1)]),
       )
