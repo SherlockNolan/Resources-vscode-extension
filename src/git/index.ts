@@ -235,6 +235,10 @@ export class Git {
       'options',
       'close',
       'diff',
+      'openFile',
+      'commitPush',
+      'commitSync',
+      'amend',
       'refresh',
       'commit',
       'fetch',
@@ -245,6 +249,9 @@ export class Git {
       'publishBranch',
       ...Object.keys(repositoryMenus),
       'full',
+      'stageAll',
+      'unstageAll',
+      'discardAll',
       'stage',
       'unstage',
       'discard',
@@ -513,6 +520,7 @@ export class Git {
     for (const loc of this.profiles.repositories(profile.id)) {
       if (this.valid(loc)) scan.found.set(repoKey(loc), loc)
     }
+    const saved = new Set(scan.found.keys())
     for (const root of profile.discover === false ? [] : profile.roots) {
       if (!current()) return
       if (!this.valid(root) || !this.online(root.host)) continue
@@ -531,8 +539,15 @@ export class Git {
       if (!current()) return
       if (!this.online(loc.host)) continue
       try {
+        const restore = saved.has(key) && !this.repos.has(key)
         const r = await this.load(loc, scan.version)
         if (!current()) return
+        // Only restore saved repositories inside an existing VS Code workspace.
+        // Never register an arbitrary scan result or reopen a provider on every rescan.
+        if (restore && !loc.host && v.workspace.getWorkspaceFolder(uri(loc))) {
+          await this.scm.preferNative(r)
+          if (!current()) return
+        }
         for (const tab of this.tabs)
           if (tab.ready && tab.waitingForProfile && repoKey(tab.loc) === key) await this.attach(tab)
       } catch (error) {
@@ -702,13 +717,28 @@ export class Git {
       this.close(r.loc)
       return this.profiles.trackRepository(r.loc, false)
     }
-    if (cmd === 'diff') return this.scm.diff(r, args[1])
+    if (cmd === 'diff') return this.scm.diff(r, x?.change ?? args[1])
+    if (cmd === 'openFile') {
+      for (const row of args) {
+        if (
+          row?.repo !== r ||
+          !row.change ||
+          row.change.kind === 'D' ||
+          row.contextValue === 'nestedRepository'
+        )
+          continue
+        await v.commands.executeCommand('vscode.open', uri(r.file(row.change.file)), { preview: false })
+      }
+      return
+    }
     if (cmd === 'refresh') return this.refresh(r, { source: 'user' })
     const files = args
       .flatMap((item) => item?.resourceStates || [item])
       .filter((row) => row.repo === r && row.contextValue !== 'nestedRepository')
       .map((row) => row.change)
-    const run = () => this.action(r, { id: cmd, files, fromSCM: true })
+    if (cmd === 'stageAll' || cmd === 'unstageAll' || cmd === 'discardAll') cmd = cmd.slice(0, -3)
+    const after = cmd === 'commitPush' ? 'push' : cmd === 'commitSync' ? 'sync' : undefined
+    const run = () => this.action(r, { id: after ? 'commit' : cmd, after, files, fromSCM: true })
     const tab = [...this.tabs].find((t) => t.repo === r && t.p.active)
     const dialog = tab && this.dialogs.get(tab.p)
     return dialog ? gitDialogs.run(dialog.present, run) : run()

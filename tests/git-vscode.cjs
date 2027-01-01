@@ -47,6 +47,7 @@ function checkRemoteSCM(scm, Repository) {
     b.state.files = [{ area: 'changes', kind: '?', file: 'same.txt' }]
     scm.sync(a)
     scm.sync(b)
+    assert.equal(scm.controllers.get(a.key).scm.label, scm.controllers.get(b.key).scm.label)
     assert.deepEqual(checkRepositoryActions(scm, a, ['switch', 'sync']), ['$(git-branch) main', '$(sync)'])
     assert.equal(checkRepositoryActions(scm, b, ['switch', 'publishBranch'])[1], '$(cloud-upload)')
     a.state.ahead = '+3 -2'
@@ -155,7 +156,34 @@ exports.run = async () => {
     const ctrl = app.scm.controllers.get(r.key)
     assert.ok(ctrl)
     const zh = /^zh(?:$|-(?:cn|sg|hans)(?:-|$))/i.test(v.env.language)
-    assert.equal(ctrl.scm.inputBox.placeholder, zh ? '提交消息 (Ctrl+Enter)' : 'Commit message (Ctrl+Enter)')
+    assert.equal(
+      ctrl.scm.inputBox.placeholder,
+      zh ? '消息（按 {0} 提交到“main”）' : 'Message ({0} to commit on "main")',
+    )
+    const setting = (key, value) =>
+      v.workspace.getConfiguration('git', v.Uri.file(root)).update(key, value, v.ConfigurationTarget.Global)
+    const group = (id) => ctrl.groups.find((g) => g.id === id)
+    assert.equal(group('changes').resourceStates[0].resourceUri.scheme, 'file')
+    await setting('showCommitInput', false)
+    await setting('alwaysShowStagedChangesResourceGroup', true)
+    await setting('openDiffOnClick', false)
+    await wait(
+      () =>
+        !ctrl.scm.inputBox.visible &&
+        !group('index').hideWhenEmpty &&
+        group('changes').resourceStates[0].command.command === 'vscode.open',
+      'SCM preferences',
+    )
+    await setting('showCommitInput', undefined)
+    await setting('alwaysShowStagedChangesResourceGroup', undefined)
+    await setting('openDiffOnClick', undefined)
+    await wait(
+      () =>
+        ctrl.scm.inputBox.visible &&
+        group('index').hideWhenEmpty &&
+        group('changes').resourceStates[0].command.command === 'resources.git.diff',
+      'restore SCM preferences',
+    )
     assert.equal(r.state.account, zh ? '账号' : 'Account')
     const expired = zh ? /授权已失效/ : /Authorization expired/
     const row = ctrl.groups.find((g) => g.id === 'changes').resourceStates[0]
@@ -208,6 +236,10 @@ exports.run = async () => {
     await preferences.update('commitDetailsPosition', undefined, v.ConfigurationTarget.Global)
     await report('Commit snapshots read the historical blob and the details position can be switched')
     assert.deepEqual(await preview(rootCommit.files[0], rootCommit.hash, rootCommit.base), ['', 'first'])
+    await command('stageAll', group('changes'))
+    assert.equal(r.state.files[0].area, 'index')
+    await command('unstageAll', group('index'))
+    assert.equal(r.state.files[0].area, 'changes')
     await command('stage', row)
     assert.equal(r.state.files[0].area, 'index')
     assert.equal(decoration().color.id, 'gitDecoration.stageModifiedResourceForeground')
@@ -231,7 +263,7 @@ exports.run = async () => {
     await app.refresh(r)
     assert.deepEqual(await preview(r.state.files[0]), ['second', 'third'])
     // The separate Source Control tree keeps its normal VS Code command.
-    await app.scm.diff(r, r.state.files[0])
+    await command('diff', group('changes').resourceStates[0])
     await wait(() => diffs().length === 1, 'SCM diff')
     assert.equal(diffs()[0].input.modified.scheme, 'file')
     const indexDoc = await v.workspace.openTextDocument(diffs()[0].input.original)
@@ -381,7 +413,23 @@ exports.run = async () => {
       await app.refresh(r)
       assert.ok(r.state.files.every((f) => f.area === 'changes'))
       app.draft(r, 'smart commit and push')
-      await app.action(r, { id: 'commit', after: 'push' })
+      await setting('untrackedChanges', 'separate')
+      await wait(() => group('untracked').resourceStates.length === 1, 'separate untracked')
+      assert.equal(group('changes').resourceStates.length, 1)
+      assert.equal(group('untracked').resourceStates[0].change.file, 'excluded-from-smart.txt')
+      assert.equal(ctrl.scm.count, 2)
+      await setting('countBadge', 'tracked')
+      await wait(() => ctrl.scm.count === 1, 'count tracked entries')
+      await setting('countBadge', 'off')
+      await wait(() => ctrl.scm.count === 0, 'hide badge')
+      await setting('countBadge', undefined)
+      await setting('untrackedChanges', 'hidden')
+      await wait(() => !group('untracked').resourceStates.length, 'hide untracked')
+      assert.equal(group('changes').resourceStates.length, 1)
+      assert.equal(ctrl.scm.count, 1)
+      await setting('untrackedChanges', undefined)
+      await wait(() => group('changes').resourceStates.length === 2, 'restore mixed changes')
+      await command('commitPush', ctrl.scm)
       assert.equal(git('log', '-1', '--format=%s'), 'smart commit and push')
       assert.equal(git('--git-dir=' + bare, 'rev-parse', 'main'), git('rev-parse', 'HEAD'))
       assert.equal(git('status', '--porcelain'), '?? excluded-from-smart.txt')
@@ -505,15 +553,21 @@ exports.run = async () => {
       await v.commands.executeCommand('workbench.view.scm')
       const selectRow = async (repo) => {
         const provider = app.scm.controllers.get(repo.key).scm
-        // VS Code can restore either of the two providers first after reopening a repository.
-        for (const position of ['First', 'Last']) {
-          if (provider.selected) return
-          await v.commands.executeCommand('workbench.scm.repositories.focus')
-          await v.commands.executeCommand('list.focus' + position)
+        if (provider.selected) return
+        // Native Git may also list linked checkouts. Walk the actual rows instead
+        // of assuming the two Resources providers occupy both ends of the tree.
+        await pause(150)
+        await v.commands.executeCommand('workbench.action.focusSideBar')
+        await v.commands.executeCommand('workbench.scm.repositories.focus')
+        await pause(200)
+        for (let i = 0; i < app.scm.controllers.size + native.repositories.length; i++) {
+          await v.commands.executeCommand(i === 0 ? 'list.focusFirst' : 'list.focusDown')
+          await pause(90)
           await v.commands.executeCommand('list.select')
-          await pause(300)
+          await pause(350)
+          if (provider.selected) return
         }
-        assert.ok(provider.selected, 'native SCM selection ' + provider.label)
+        assert.ok(provider.selected, 'native SCM selection ' + provider.rootUri.fsPath)
       }
       await selectRow(first)
       original.p.reveal()

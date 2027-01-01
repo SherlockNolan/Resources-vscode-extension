@@ -491,6 +491,48 @@
         "category": "Resources Git"
       },
       {
+        "command": "resources.git.openFile",
+        "title": "%git.openFile.title%",
+        "icon": "$(go-to-file)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "resources.git.amend",
+        "title": "%git.amend.title%",
+        "icon": "$(check)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "resources.git.commitPush",
+        "title": "%git.commitPush.title%",
+        "icon": "$(arrow-up)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "resources.git.commitSync",
+        "title": "%git.commitSync.title%",
+        "icon": "$(sync)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "resources.git.stageAll",
+        "title": "%git.stageAll.title%",
+        "icon": "$(add)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "resources.git.unstageAll",
+        "title": "%git.unstageAll.title%",
+        "icon": "$(remove)",
+        "category": "Resources Git"
+      },
+      {
+        "command": "resources.git.discardAll",
+        "title": "%git.discardAll.title%",
+        "icon": "$(discard)",
+        "category": "Resources Git"
+      },
+      {
         "command": "resources.git.refresh",
         "title": "%git.refresh.title%",
         "icon": "$(refresh)",
@@ -1183,6 +1225,34 @@
           "when": "false"
         },
         {
+          "command": "resources.git.openFile",
+          "when": "false"
+        },
+        {
+          "command": "resources.git.amend",
+          "when": "false"
+        },
+        {
+          "command": "resources.git.commitPush",
+          "when": "false"
+        },
+        {
+          "command": "resources.git.commitSync",
+          "when": "false"
+        },
+        {
+          "command": "resources.git.stageAll",
+          "when": "false"
+        },
+        {
+          "command": "resources.git.unstageAll",
+          "when": "false"
+        },
+        {
+          "command": "resources.git.discardAll",
+          "when": "false"
+        },
+        {
           "command": "resources.git.refresh",
           "when": "false"
         },
@@ -1330,6 +1400,21 @@
           "group": "2_commit@1"
         },
         {
+          "command": "resources.git.amend",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_commit@2"
+        },
+        {
+          "command": "resources.git.commitPush",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_commit@3"
+        },
+        {
+          "command": "resources.git.commitSync",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_commit@4"
+        },
+        {
           "command": "resources.git.branches",
           "when": "scmProvider == resourcesGit",
           "group": "2_main@1"
@@ -1424,6 +1509,21 @@
           "group": "navigation@1"
         },
         {
+          "command": "resources.git.amend",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_commit@2"
+        },
+        {
+          "command": "resources.git.commitPush",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_commit@3"
+        },
+        {
+          "command": "resources.git.commitSync",
+          "when": "scmProvider == resourcesGit",
+          "group": "2_commit@4"
+        },
+        {
           "command": "resources.git.refresh",
           "when": "scmProvider == resourcesGit",
           "group": "navigation@2"
@@ -1466,46 +1566,86 @@
       ],
       "scm/resourceGroup/context": [
         {
-          "command": "resources.git.stage",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
-          "group": "inline@1"
-        },
-        {
-          "command": "resources.git.discard",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == changes",
+          "command": "resources.git.discardAll",
+          "when": "scmProvider == resourcesGit && scmResourceGroup =~ /^(changes|untracked)$/",
           "group": "inline@2"
         },
         {
-          "command": "resources.git.unstage",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == index",
-          "group": "inline@1"
+          "command": "resources.git.stageAll",
+          "when": "scmProvider == resourcesGit && scmResourceGroup =~ /^(changes|untracked|conflicts)$/",
+          "group": "inline@3"
         },
         {
-          "command": "resources.git.stage",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == conflicts",
-          "group": "inline@1"
+          "command": "resources.git.unstageAll",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == index",
+          "group": "inline@3"
+        },
+        {
+          "command": "resources.git.discardAll",
+          "when": "scmProvider == resourcesGit && scmResourceGroup =~ /^(changes|untracked)$/",
+          "group": "2_changes@2"
+        },
+        {
+          "command": "resources.git.stageAll",
+          "when": "scmProvider == resourcesGit && scmResourceGroup =~ /^(changes|untracked|conflicts)$/",
+          "group": "2_changes@3"
+        },
+        {
+          "command": "resources.git.unstageAll",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == index",
+          "group": "2_changes@3"
         }
       ],
       "scm/resourceState/context": [
         {
-          "command": "resources.git.stage",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == changes && scmResourceState != nestedRepository",
+          "command": "resources.git.openFile",
+          "when": "scmProvider == resourcesGit && scmResourceState != nestedRepository && scmResourceState != deleted && config.git.showInlineOpenFileAction && config.git.openDiffOnClick",
+          "group": "inline@1"
+        },
+        {
+          "command": "resources.git.diff",
+          "when": "scmProvider == resourcesGit && scmResourceState != nestedRepository && scmResourceState != deleted && config.git.showInlineOpenFileAction && !config.git.openDiffOnClick",
           "group": "inline@1"
         },
         {
           "command": "resources.git.discard",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == changes && scmResourceState != nestedRepository",
+          "when": "scmProvider == resourcesGit && scmResourceGroup =~ /^(changes|untracked)$/ && scmResourceState != nestedRepository",
           "group": "inline@2"
         },
         {
+          "command": "resources.git.stage",
+          "when": "scmProvider == resourcesGit && scmResourceGroup =~ /^(changes|untracked|conflicts)$/ && scmResourceState != nestedRepository",
+          "group": "inline@3"
+        },
+        {
           "command": "resources.git.unstage",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == index",
-          "group": "inline@1"
+          "when": "scmProvider == resourcesGit && scmResourceGroup == index && scmResourceState != nestedRepository",
+          "group": "inline@3"
+        },
+        {
+          "command": "resources.git.openFile",
+          "when": "scmProvider == resourcesGit && scmResourceState != nestedRepository && scmResourceState != deleted",
+          "group": "1_open@1"
+        },
+        {
+          "command": "resources.git.diff",
+          "when": "scmProvider == resourcesGit && scmResourceState != nestedRepository",
+          "group": "1_open@2"
+        },
+        {
+          "command": "resources.git.discard",
+          "when": "scmProvider == resourcesGit && scmResourceGroup =~ /^(changes|untracked)$/ && scmResourceState != nestedRepository",
+          "group": "2_changes@2"
         },
         {
           "command": "resources.git.stage",
-          "when": "scmProvider == resourcesGit && scmResourceGroup == conflicts",
-          "group": "inline@1"
+          "when": "scmProvider == resourcesGit && scmResourceGroup =~ /^(changes|untracked|conflicts)$/ && scmResourceState != nestedRepository",
+          "group": "2_changes@3"
+        },
+        {
+          "command": "resources.git.unstage",
+          "when": "scmProvider == resourcesGit && scmResourceGroup == index && scmResourceState != nestedRepository",
+          "group": "2_changes@3"
         }
       ],
       "editor/title/context": [

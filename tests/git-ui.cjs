@@ -857,7 +857,7 @@ async function checkInspector(page, ui, snap) {
   await changed.locator('.monaco-diff-editor').waitFor()
   const checkFileHeader = async () => {
     const cap = changed.locator('.gfileCap')
-    const list = changed.locator('.gfileCap + .gscroll')
+    const list = changed.locator('.gfileViewport > .gscroll')
     assert.equal(await list.count(), 1)
     const top = (await list.boundingBox()).y
     const actions = await changed.locator('.gfileActions').boundingBox()
@@ -869,6 +869,40 @@ async function checkInspector(page, ui, snap) {
     return top
   }
   const firstTop = await checkFileHeader()
+  // Force a classic gutter even for a short diff. Sample the actual pixels on both sides.
+  const gutter = await page.addStyleTag({
+    content: `
+    .gfileViewport .gscroll { overflow-y: scroll }
+    .gfileViewport .gscroll::-webkit-scrollbar-thumb { background: transparent !important }
+    .gfileViewport { --gitactive: #295c92; --hover: #334455 }
+  `,
+  })
+  const viewport = changed.locator('.gfileViewport')
+  const selectedFile = viewport.locator('.growLine.gsel').first()
+  const hoveredFile = viewport.locator('.growLine:not(.gsel)').first()
+  await hoveredFile.hover()
+  const edge = await viewport.boundingBox()
+  const image = await viewport.screenshot()
+  for (const [line, expected] of [
+    [selectedFile, [41, 92, 146]],
+    [hoveredFile, [51, 68, 85]],
+  ]) {
+    const box = await line.boundingBox()
+    assert.ok(edge.width - box.width >= 5)
+    const pixel = await page.evaluate(
+      async ([png, y]) => {
+        const img = new Image()
+        img.src = 'data:image/png;base64,' + png
+        await img.decode()
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.drawImage(img, img.width - 2, y, 1, 1, 0, 0, 1, 1)
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+      },
+      [image.toString('base64'), Math.round(box.y - edge.y + box.height / 2)],
+    )
+    assert.deepEqual(pixel, expected, 'Change highlight reaches the sash')
+  }
+  await gutter.evaluate((el) => el.remove())
   assert.equal(await parent.inputValue(), sha(2))
   assert.equal(await parent.locator('option').count(), 2)
   assert.equal(await changed.locator('.gmergeParent code').innerText(), sha(2).slice(0, 8))
@@ -971,7 +1005,7 @@ async function checkInspector(page, ui, snap) {
   await row(1).click()
   await parent.waitFor()
   assert.equal(await parent.inputValue(), sha(2))
-  assert.ok(await page.locator('[data-split="changedRight"] .gfileCap + .gscroll').isVisible())
+  assert.ok(await page.locator('[data-split="changedRight"] .gfileViewport > .gscroll').isVisible())
   assert.ok(
     await parent.evaluate((el) => {
       const box = el.getBoundingClientRect()

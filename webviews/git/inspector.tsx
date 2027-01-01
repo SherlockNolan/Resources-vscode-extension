@@ -246,18 +246,20 @@ export function Inspector({
               <span className="grow">{tr('Changed Files')}</span>
               {files && <Totals files={files} />}
             </div>
-            <div className="gscroll">
-              <FileList
-                items={files ?? []}
-                select={(f) => {
-                  choose(f.file)
-                  select(undefined)
-                }}
-                chosen={file}
-              />
-              {files?.length === 0 && (
-                <div className="gnoChanges">{(custom && range?.error) || tr('No changes')}</div>
-              )}
+            <div className="gfileViewport">
+              <div className="gscroll">
+                <FileList
+                  items={files ?? []}
+                  select={(f) => {
+                    choose(f.file)
+                    select(undefined)
+                  }}
+                  chosen={file}
+                />
+                {files?.length === 0 && (
+                  <div className="gnoChanges">{(custom && range?.error) || tr('No changes')}</div>
+                )}
+              </div>
             </div>
           </div>
           <div className="gcol">

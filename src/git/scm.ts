@@ -80,6 +80,17 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
       this.badgeChanges,
       v.window.registerFileDecorationProvider(this),
       v.workspace.registerTextDocumentContentProvider('resources-git', this),
+      v.workspace.onDidChangeConfiguration((e) => {
+        const settings = [
+          'showCommitInput',
+          'alwaysShowStagedChangesResourceGroup',
+          'untrackedChanges',
+          'openDiffOnClick',
+          'decorations.enabled',
+          'countBadge',
+        ]
+        if (settings.some((key) => e.affectsConfiguration('git.' + key))) this.refresh()
+      }),
     )
     this.linked = this.link()
   }
@@ -94,9 +105,6 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
         api.onDidOpenRepository(() => this.refresh()),
         api.onDidCloseRepository(() => this.refresh()),
         v.workspace.onDidChangeWorkspaceFolders(() => this.refresh()),
-        v.workspace.onDidChangeConfiguration((e) => {
-          if (e.affectsConfiguration('git.decorations.enabled')) this.refresh()
-        }),
       )
       this.refresh()
     } catch {}
@@ -114,7 +122,7 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
       : undefined
   }
   async preferNative(r: Repository) {
-    // Only offer explicitly opened local repositories to Git, never background scans or SSH roots.
+    // Only offer explicitly opened or saved local repositories, never discovered or SSH roots.
     if (r.loc.host || v.env.remoteName || !v.workspace.workspaceFolders) return
     await this.linked
     if (!this.native || this.localGit(r)) return
@@ -202,12 +210,9 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
     }
     let record = this.controllers.get(r.key)
     if (!record) {
-      const scm = v.scm.createSourceControl(
-        'resourcesGit',
-        basename(r.loc) + ' · ' + (r.loc.host || tr('Local')),
-        uri(r.loc),
-      )
-      scm.inputBox.placeholder = tr('Commit message (Ctrl+Enter)')
+      // VS Code keys Quick Diff commands by provider id but deduplicates them by
+      // provider label. The root URI supplies the individual repository name.
+      const scm = v.scm.createSourceControl('resourcesGit', 'Resources Git', uri(r.loc))
       scm.inputBox.value = r.state.draft
       scm.acceptInputCommand = { command: prefix + 'commit', title: tr('Commit'), arguments: [scm] }
       scm.quickDiffProvider = {
@@ -220,6 +225,7 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
         ['conflicts', tr('Merge Changes')],
         ['index', tr('Staged Changes')],
         ['changes', tr('Changes')],
+        ['untracked', tr('Untracked Changes')],
       ].map(([id, label]) => {
         const g = scm.createResourceGroup(id, label)
         g.hideWhenEmpty = id !== 'changes'
@@ -240,14 +246,32 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
       this.controllers.set(r.key, record)
     }
     const { scm, groups } = record
-    scm.count = new Set(r.state.files.map((f) => f.file)).size
+    const config = v.workspace.getConfiguration('git', uri(r.loc))
+    const { branch } = r.state
+    // The workbench expands {0} using the active SCM accept-input keybinding.
+    scm.inputBox.placeholder =
+      branch && branch !== '(detached)'
+        ? tr('Message ({0} to commit on "{1}")', '{0}', branch)
+        : tr('Message ({0} to commit)')
+    scm.inputBox.visible = config.get('showCommitInput', true)
+    const untracked = config.get<string>('untrackedChanges', 'mixed')
+    const badgeMode = config.get<string>('countBadge', 'all')
+    const includeUntracked = badgeMode === 'all' && untracked !== 'hidden'
+    // Like the built-in Git provider, count staged and working tree entries separately.
+    scm.count =
+      badgeMode === 'off' ? 0 : r.state.files.filter((f) => includeUntracked || f.kind !== '?').length
+    const openDiff = config.get('openDiffOnClick', true)
     scm.statusBarCommands = repositoryCommands(r, scm)
-    const decorate =
-      !this.localGit(r) || !v.workspace.getConfiguration('git').get('decorations.enabled', true)
+    const decorate = !this.localGit(r) && config.get('decorations.enabled', true)
     const next: Badges = new Map()
     for (const group of groups) {
+      if (group.id === 'index')
+        group.hideWhenEmpty = !config.get('alwaysShowStagedChangesResourceGroup', false)
       group.resourceStates = r.state.files
-        .filter((f) => f.area === group.id)
+        .filter((f) => {
+          if (f.kind !== '?' || untracked === 'mixed') return f.area === group.id
+          return untracked === 'separate' && group.id === 'untracked'
+        })
         .map((f): Row => {
           // Even with -uall, Git reports an untracked nested checkout as "dir/".
           // It is a repository shortcut, not a file for diff or discard.
@@ -272,10 +296,13 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
           if (decorate && value) next.set(resourceUri.toString(), { uri: resourceUri, value })
           return {
             resourceUri,
-            contextValue: f.area,
+            contextValue: f.kind === 'D' ? 'deleted' : f.area,
             repo: r,
             change: f,
-            command: { command: prefix + 'diff', title: tr('Open Changes'), arguments: [r.key, f] },
+            command:
+              openDiff || f.kind === 'D'
+                ? { command: prefix + 'diff', title: tr('Open Changes'), arguments: [r.key, f] }
+                : { command: 'vscode.open', title: tr('Open File'), arguments: [resourceUri] },
             decorations: {
               strikeThrough: f.kind === 'D',
               tooltip: value?.tooltip ?? f.kind,

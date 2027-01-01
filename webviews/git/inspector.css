@@ -93,8 +93,37 @@
   padding-block: 3px;
   min-height: max(36px, calc(1lh + 15px));
 }
+.gfileViewport {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+/* Continue the row beneath the scrollbar without shrinking its hit target.
+   The viewport clips the fill as its anchor scrolls past either end. */
+@supports (anchor-scope: --change-row) {
+  .gfileViewport .growLine:is(.gsel, :hover) {
+    anchor-name: --change-row;
+    anchor-scope: --change-row;
+  }
+  .gfileViewport .growLine:is(.gsel, :hover)::after {
+    content: '';
+    position: absolute;
+    position-anchor: --change-row;
+    top: anchor(top);
+    height: anchor-size(height);
+    left: anchor(right);
+    right: 0;
+    background-color: inherit;
+    pointer-events: none;
+    z-index: -1;
+  }
+}
 @media (hover: hover) and (forced-colors: none) {
-  .gfileCap + .gscroll::-webkit-scrollbar {
+  .gfileViewport > .gscroll::-webkit-scrollbar {
     width: 6px;
   }
 }

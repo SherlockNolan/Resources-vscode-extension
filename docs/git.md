@@ -28,6 +28,10 @@ Press `Ctrl+Shift+G` to return to Source Control. Select **Switch Workspace Prof
 
 Repositories you open while a profile is active are saved with it. After restarting VS Code, select a profile to restore its repositories, or open a single repository from a restored Git tab. **Repositories** shows active source control providers, including a Resources entry when VS Code hides its own Git provider in a window without a folder. **Resources Repositories** keeps recent and starred entries across profiles.
 
+When restoring a profile, Resources offers saved local repositories inside the current VS Code workspace to the built-in Git extension. Automatically discovered folders stay separate. Adding a folder to a Resources profile leaves the VS Code workspace unchanged, so Source Control may show full paths for files outside the workspace.
+
+For repositories managed by Resources, the Changes view follows `git.showCommitInput`, `git.alwaysShowStagedChangesResourceGroup`, `git.untrackedChanges`, `git.openDiffOnClick`, `git.showInlineOpenFileAction`, `git.countBadge` and `git.decorations.enabled`. Use the check mark in the Changes header or the shortcut shown in the input box to commit. The **…** menu also offers **Commit (Amend)**, **Commit & Push** and **Commit & Sync**.
+
 To switch repositories in the current tab, click the repository name to the left of the branch selector. Search by name, host, or path, or choose **Open Repository…** to browse for another checkout. The list includes local repositories and connected servers. Switching leaves other tabs and checked-out branches unchanged.
 
 Drag a divider to resize a pane. Drag it to either edge to collapse that side. Pull the thin strip inward or double-click it to restore the previous size. Double-click an open divider to reset the split. With the divider focused, use the arrow keys to resize, Home or End to collapse a side, and Enter to restore it.
