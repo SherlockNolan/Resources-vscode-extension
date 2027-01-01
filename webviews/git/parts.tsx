@@ -7,10 +7,21 @@ const layout: Record<string, number> = { ...saved.layout }
 window.addEventListener('message', (e) => {
   if (e.data?.type === 'layout') Object.assign(layout, e.data.layout, saved.layout)
 })
+type Position = { hash: string; tab: string; file?: string; scroll?: number }
 let current = saved.loc
+let position: Position | undefined = saved.position
 export function remember(loc: any) {
+  if (current?.path !== loc?.path || current?.host !== loc?.host) position = undefined
   current = loc
-  persist({ loc, layout })
+  persist({ loc, layout, position })
+}
+export function rememberPosition(update: Position) {
+  if (!current) return
+  position = { ...(position?.hash === update.hash ? position : {}), ...update }
+  remember(current)
+}
+export function savedPosition(loc: { host: string; path: string }): Position | undefined {
+  if (saved.loc?.host === loc.host && saved.loc?.path === loc.path) return saved.position
 }
 // Measure on demand because pane widths and graph columns can change while the row is mounted.
 export function clippedTitle(el: HTMLElement, text: string, detail?: string) {

@@ -117,6 +117,9 @@ exports.run = async () => {
     await wait(() => [...app.tabs].some((t) => t.ready && t.repo), 'git webview startup')
     const firstEditor = [...app.tabs].find((t) => t.p.active)
     assert.ok(firstEditor.resource && !firstEditor.pinned)
+    assert.equal(firstEditor.resource.path, '/Git/' + path.basename(root))
+    assert.ok(firstEditor.resource.query)
+    assert.equal(app.editors.openCustomDocument(firstEditor.resource).loc.path, firstEditor.loc.path)
     await wait(
       () => v.window.tabGroups.activeTabGroup.activeTab.label === path.basename(root),
       'native Git tab title',

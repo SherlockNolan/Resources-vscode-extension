@@ -1,4 +1,5 @@
 import * as v from 'vscode'
+import { restorePanel } from '../core/tabRestore'
 import { report } from '../core/connections'
 import { tr } from '../i18n'
 import type { ResourceCatalog } from '../core/resources'
@@ -459,10 +460,10 @@ export function registerProfileManager(
     }),
     v.window.registerWebviewPanelSerializer('resources.profileManager', {
       async deserializeWebviewPanel(panel) {
-        if (current) {
-          panel.dispose()
-          current.reveal()
-        } else bind(panel)
+        restorePanel(panel, () => {
+          if (current) panel.dispose()
+          else bind(panel)
+        })
       },
     }),
     { dispose: () => current?.dispose() },

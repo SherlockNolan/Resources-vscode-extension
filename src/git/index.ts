@@ -1,3 +1,4 @@
+import { restorePanel, tabSettings } from '../core/tabRestore'
 import { GitEditors } from './preview'
 import { tr } from '../i18n'
 import { navigationLayout } from './navigation'
@@ -185,8 +186,19 @@ export class Git {
       (loc) => workspace?.host === loc.host || sessions.targets.has(loc.host),
     )
     this.editors = new GitEditors<InitialView>(ctx, (panel, { loc, uri, pinned }, initial) => {
-      if (!this.valid(loc)) throw Error(tr('Select a valid directory'))
-      this.bindTab(panel, loc, initial, initial === undefined && !loc.host, uri, pinned)
+      if (!loc || !this.valid(loc)) {
+        panel.title = 'Git'
+        this.bind(panel, 'git', async (m) => {
+          if (m.type === 'ready') await panel.webview.postMessage({ type: 'unavailable' })
+          if (m.type === 'closeTab') panel.dispose()
+          if (m.type === 'openRepository') {
+            await this.open(await this.target())
+            panel.dispose()
+          }
+        })
+        return
+      }
+      this.bindTab(panel, loc, initial, initial === undefined, uri, pinned)
     })
     this.scm = new SCM(
       ctx,
@@ -323,12 +335,12 @@ export class Git {
       v.window.registerWebviewPanelSerializer('resources.git', {
         deserializeWebviewPanel: async (p, state: any) => {
           const loc = state?.loc
-          if (loc && this.valid(loc)) this.bindTab(p, loc, '', !loc.host)
+          if (loc && this.valid(loc)) restorePanel(p, () => this.bindTab(p, loc, '', true))
           else p.dispose()
         },
       }),
       v.window.registerWebviewPanelSerializer('resources.gitAccounts', {
-        deserializeWebviewPanel: async (p) => this.accountPanel(p),
+        deserializeWebviewPanel: async (p) => restorePanel(p, () => this.accountPanel(p)),
       }),
       sessions.onChange((host) => this.changed(host)),
       v.workspace.onDidGrantWorkspaceTrust(() => {
@@ -1242,7 +1254,14 @@ export class Git {
     await web.postMessage({ type: 'location', loc: tab.loc })
     if (!this.online(tab.loc.host)) return web.postMessage({ type: 'offline', loc: tab.loc })
     const loc = tab.loc
-    const r = await this.load(loc)
+    let r: Repository
+    try {
+      r = await this.load(loc)
+    } catch (error) {
+      if (this.tabs.has(tab) && tab.loc === loc && !(error instanceof v.CancellationError))
+        await web.postMessage({ type: 'unavailable', loc, message: clean(message(error)) })
+      return
+    }
     if (!this.tabs.has(tab) || tab.loc !== loc) return
     tab.waitingForProfile = false
     tab.repo = r
@@ -1269,7 +1288,7 @@ export class Git {
       loc,
       resource,
       pinned,
-      waitingForProfile: restored && !v.workspace.getWorkspaceFolder(uri(loc)),
+      waitingForProfile: restored && !loc.host && !v.workspace.getWorkspaceFolder(uri(loc)),
     }
     const pushes = new Map<number, AbortController>()
     this.tabs.add(tab)
@@ -1286,6 +1305,9 @@ export class Git {
         tab.followWhenReady?.()
         tab.followWhenReady = undefined
         await web.postMessage({ type: 'pinState', pinned: tab.pinned })
+        if (restored && tabSettings().get('restoreNavigationState', true))
+          await web.postMessage({ type: 'restoreNavigation', loc: tab.loc })
+        restored = false
         if (tab.waitingForProfile && !this.repos.has(repoKey(tab.loc))) {
           await web.postMessage({ type: 'chooseProfile', loc: tab.loc })
           return
@@ -1298,6 +1320,8 @@ export class Git {
         return
       }
       if (!tab.ready) return
+      if (m.type === 'closeTab') return p.dispose()
+      if (!tab.repo && m.type === 'retryRepository') return this.attach(tab)
       if (tab.waitingForProfile && m.type === 'chooseProfile')
         return v.commands.executeCommand('resources.profiles')
       if (tab.waitingForProfile && m.type === 'openRepository') return this.open(tab.loc)

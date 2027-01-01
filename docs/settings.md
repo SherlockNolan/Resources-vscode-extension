@@ -8,6 +8,17 @@ When you upgrade, Resources moves previously configured settings to the `resourc
 
 Resources follows VS Code's display language. Run **Configure Display Language** to switch. The extension includes English and Simplified Chinese. Other display languages use English. File names, commit messages, and command output keep their original text.
 
+## Tab restoration
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| `resources.tabs.restoreOnStartup` | `true` | Keep the Files, Git, Monitor, Resources Manager and Git Accounts tabs that VS Code restores in this window. Turning this off leaves regular editors alone. |
+| `resources.tabs.restorePreviewTabs` | `false` | Include temporary Git previews when restoring tabs. Double-click a preview to keep it independently of this option. |
+| `resources.tabs.lazyLoadBackgroundTabs` | `true` | Wait for a restored page to become visible before loading its content. VS Code can defer background editors even when this is off. |
+| `resources.tabs.restoreNavigationState` | `true` | Return to the previous Git commit, detail tab, file and scroll position when the commit is in the initial history page. |
+
+These options apply to the tabs VS Code reopens. Profile connections, repository discovery and monitoring still follow their own settings.
+
 ## Connection and monitoring
 
 | Setting | Default | Behavior |
