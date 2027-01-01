@@ -16,6 +16,10 @@ body {
 .modern .monaco-list-row {
   border-radius: var(--vscode-cornerRadius-small, 4px);
 }
+/* Like the workbench, focus belongs to the active row, not the entire viewport. */
+#root .monaco-list:focus {
+  outline: none;
+}
 .monaco-list .monaco-tl-contents {
   align-items: center;
   display: flex;

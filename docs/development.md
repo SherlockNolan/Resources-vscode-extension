@@ -35,7 +35,7 @@ Run these commands from a checkout with dependencies installed. Both servers lis
 **Debugging.** Select **Resources (HMR)** in Run and Debug and press `F5` to start the development server and attach the debugger with source maps. Use **Developer: Toggle Developer Tools** in the new window for Webview inspection. Stop the background task **Resources: Start HMR** with **Tasks: Terminate Task** when finished. The original **Resources** configuration still loads the normal build.
 
 - Edit `webviews/` to see CSS and compatible React component updates immediately. A change to component exports or hooks can reset the view. The standalone Monaco bundle triggers a full reload.
-- Saving extension TypeScript recompiles the host. After **Host compiled**, run **Developer: Reload Window** in the development window. Restart the development command after manifest or resource changes. Run `pnpm run build` first after changing native or session helpers.
+- Saving extension TypeScript recompiles the host. Changes to the extension manifest, menu translations and icons sync into the development host automatically. Click **Reload Window** in the development window when prompted to apply host or contribution changes. Each **Resources (HMR)** launch checks the copied files again, even when the background server is already running. Run `pnpm run build` first after changing native or session helpers.
 - The host uses `.test-output/dev-host` and builds supporting assets on first launch if missing. The browser preview only needs JavaScript dependencies. Stop either terminal command with Ctrl+C. The release build loads its own local assets without the preview server.
 
 ## Windows collector builds
