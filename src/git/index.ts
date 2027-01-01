@@ -532,7 +532,6 @@ export class Git {
     for (const loc of this.profiles.repositories(profile.id)) {
       if (this.valid(loc)) scan.found.set(repoKey(loc), loc)
     }
-    const saved = new Set(scan.found.keys())
     for (const root of profile.discover === false ? [] : profile.roots) {
       if (!current()) return
       if (!this.valid(root) || !this.online(root.host)) continue
@@ -551,15 +550,8 @@ export class Git {
       if (!current()) return
       if (!this.online(loc.host)) continue
       try {
-        const restore = saved.has(key) && !this.repos.has(key)
-        const r = await this.load(loc, scan.version)
+        await this.load(loc, scan.version)
         if (!current()) return
-        // Only restore saved repositories inside an existing VS Code workspace.
-        // Never register an arbitrary scan result or reopen a provider on every rescan.
-        if (restore && !loc.host && v.workspace.getWorkspaceFolder(uri(loc))) {
-          await this.scm.preferNative(r)
-          if (!current()) return
-        }
         for (const tab of this.tabs)
           if (tab.ready && tab.waitingForProfile && repoKey(tab.loc) === key) await this.attach(tab)
       } catch (error) {
@@ -788,13 +780,21 @@ export class Git {
     const r = await Repository.open(this.runner, loc, () => option(loc, 'stallSeconds', 30), {
       background: profileVersion !== undefined,
     })
-    if (this.disposed || (profileVersion !== undefined && profileVersion !== this.profileVersion))
+    // A saved checkout may have disappeared, leaving a different repo above it.
+    if (
+      this.disposed ||
+      (profileVersion !== undefined && (profileVersion !== this.profileVersion || r.key !== repoKey(loc)))
+    )
       throw new v.CancellationError()
     const existing = this.repos.get(r.key)
     if (existing) return existing
     this.repos.set(r.key, r)
     if (profileVersion !== undefined) this.profileRepos.add(r)
     try {
+      // Try once per newly loaded checkout, before refresh can register our SCM.
+      // Rescans and status updates must not reopen a provider the user closed.
+      await this.scm.preferNative(r)
+      if (this.repos.get(r.key) !== r) throw new v.CancellationError()
       await this.refresh(r)
       if (this.repos.get(r.key) !== r) throw new v.CancellationError()
       await this.remember(r.loc, profileVersion === undefined ? 'open' : 'scan')
@@ -1125,7 +1125,6 @@ export class Git {
   }
   private async keepOpen(r: Repository) {
     this.profileRepos.delete(r)
-    await this.scm.preferNative(r)
     await this.profiles.trackRepository(r.loc, true)
   }
   private async togglePin(tab: Tab) {

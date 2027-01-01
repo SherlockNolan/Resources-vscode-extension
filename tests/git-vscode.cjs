@@ -3,6 +3,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const assert = require('node:assert/strict')
+const { withSidebar } = require('./git-sidebar.cjs')
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 async function wait(check, label) {
   for (let n = 0; n < 200; n++) {
@@ -557,20 +558,14 @@ exports.run = async () => {
       const selectRow = async (repo) => {
         const provider = app.scm.controllers.get(repo.key).scm
         if (provider.selected) return
-        // Native Git may also list linked checkouts. Walk the actual rows instead
-        // of assuming the two Resources providers occupy both ends of the tree.
-        await pause(150)
-        await v.commands.executeCommand('workbench.action.focusSideBar')
+        // Selecting a row can move focus into a Git preview. Target the row
+        // directly so the next selection never depends on keyboard focus.
         await v.commands.executeCommand('workbench.scm.repositories.focus')
-        await pause(200)
-        for (let i = 0; i < app.scm.controllers.size + native.repositories.length; i++) {
-          await v.commands.executeCommand(i === 0 ? 'list.focusFirst' : 'list.focusDown')
-          await pause(90)
-          await v.commands.executeCommand('list.select')
-          await pause(350)
-          if (provider.selected) return
-        }
-        assert.ok(provider.selected, 'native SCM selection ' + provider.rootUri.fsPath)
+        await withSidebar(async (sidebar) => {
+          const rows = sidebar.locator('.monaco-list-row[aria-label="Resources Git"] .scm-provider')
+          await rows.getByText(path.basename(repo.loc.path), { exact: true }).click({ timeout: 5000 })
+        })
+        await wait(() => provider.selected, 'native SCM selection ' + provider.rootUri.fsPath)
       }
       await selectRow(first)
       original.p.reveal()

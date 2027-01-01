@@ -28,7 +28,9 @@ Press `Ctrl+Shift+G` to return to Source Control. Select **Switch Workspace Prof
 
 Repositories you open while a profile is active are saved with it. After restarting VS Code, select a profile to restore its repositories, or open a single repository from a restored Git tab. **Repositories** shows active source control providers, including a Resources entry when VS Code hides its own Git provider in a window without a folder. **Resources Repositories** keeps recent and starred entries across profiles.
 
-When restoring a profile, Resources offers saved local repositories inside the current VS Code workspace to the built-in Git extension. Automatically discovered folders stay separate. Adding a folder to a Resources profile leaves the VS Code workspace unchanged, so Source Control may show full paths for files outside the workspace.
+When Resources loads a repository, it first asks VS Code's built-in Git to open it. This includes saved repositories and working trees discovered in the selected profile, even outside the workspace folders. In a Remote-SSH, WSL or Dev Container window, the matching Remote Helper makes this request for repositories on the current host. Other connections stay with Resources. Adding a folder to a profile leaves the VS Code workspace unchanged.
+
+When Git takes over, it controls the action below the message box. Depending on the branch and your settings, it can show **Commit**, **Publish Branch** or **Sync Changes**. A window with no folder or workspace open uses Resources, as does a repository that Git cannot open. If Git opens that repository later, Resources transfers the draft to an empty native input and removes its own entry.
 
 For repositories managed by Resources, the Changes view follows `git.showCommitInput`, `git.alwaysShowStagedChangesResourceGroup`, `git.untrackedChanges`, `git.openDiffOnClick`, `git.showInlineOpenFileAction`, `git.countBadge` and `git.decorations.enabled`. Use the check mark in the Changes header or the shortcut shown in the input box to commit. The **…** menu also offers **Commit (Amend)**, **Commit & Push** and **Commit & Sync**.
 

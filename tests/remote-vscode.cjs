@@ -93,6 +93,8 @@ exports.run = async () => {
       windowsHide: true,
     })
     const second = v.Uri.file(secondPath)
+    assert.ok(peer.info.canOpenRepository)
+    assert.ok(!peer.native({ host: loc.host, path: second.path }))
     const scm = v.scm.createSourceControl('git', 'Second native repository', second)
     try {
       // Native SCM passes a SourceControl in the workspace extension host.
@@ -106,10 +108,48 @@ exports.run = async () => {
       )
       assert.ok([...git.tabs].some((tab) => tab.repo === r))
       assert.equal(sessions.all.size, 1)
+      const current = [...git.repos.values()].find((x) => x.loc.path === second.path)
+      assert.ok(peer.native(current.loc))
+      assert.equal(git.scm.controllers.size, 0)
+      const native = (await v.extensions.getExtension('vscode.git').activate()).getAPI(1)
+      const opened = native.repositories.find((x) => x.rootUri.path === second.path)
+      assert.ok(opened)
+      git.scm.input(current).value = 'second draft'
+      await wait(() => opened.inputBox.value === 'second draft', 'new native repo draft')
+      assert.equal(repo.inputBox.value, 'edited')
     } finally {
       scm.dispose()
     }
     await report('Remote SCM opens the exact selected repository through the workspace helper.')
+    const fallback = { host: loc.host, path: loc.path + '/fallback' }
+    execFileSync('git', ['init', '-q', path.join(repo.rootUri.fsPath, 'fallback')], { windowsHide: true })
+    const request = peer.request.bind(peer)
+    const requested = []
+    peer.request = async (req, ...args) => {
+      if (req.type !== 'openRepository') return request(req, ...args)
+      requested.push(req.path)
+      throw Error('Git unavailable')
+    }
+    try {
+      const other = await git.load(fallback)
+      const controller = git.scm.controllers.get(other.key)
+      assert.ok(controller)
+      assert.equal(controller.scm.rootUri.scheme, 'vscode-remote')
+      controller.scm.inputBox.value = 'fallback draft'
+      await git.refresh(other)
+      await git.scm.preferNative({ loc: { ...fallback, host: 'unrelated-host' } })
+      assert.deepEqual(requested, [fallback.path])
+      assert.equal(git.scm.input(other).value, 'fallback draft')
+      // Helpers released before active opening still advertise existing repositories.
+      delete peer.info.canOpenRepository
+      await git.scm.preferNative(other)
+      assert.deepEqual(requested, [fallback.path])
+      assert.equal(git.scm.input(r).value, 'edited')
+    } finally {
+      peer.info.canOpenRepository = true
+      peer.request = request
+    }
+    await report('Unavailable Git falls back once. Other hosts never use this workspace helper.')
     const file = { ...loc, path: loc.path + '/data.bin' }
     const bytes = Buffer.alloc(150000, 0xff)
     bytes[10] = 0

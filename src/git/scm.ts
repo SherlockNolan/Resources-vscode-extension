@@ -50,6 +50,7 @@ function repositoryCommands({ state }: Repository, scm: v.SourceControl): v.Comm
 
 export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvider {
   private controllers = new Map<string, Controller>()
+  private opening = new Set<Repository>()
   private readonly badges: Record<string, v.FileDecoration> = {
     M: badge('M', tr('Modified'), 'modified'),
     indexM: badge('M', tr('Index Modified'), 'stageModified'),
@@ -95,6 +96,8 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
     this.linked = this.link()
   }
   private async link() {
+    // In a remote window the workspace helper owns the Git API.
+    if (v.env.remoteName) return
     const ext = v.extensions.getExtension('vscode.git')
     if (!ext) return
     try {
@@ -122,16 +125,26 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
       : undefined
   }
   async preferNative(r: Repository) {
-    // Only offer explicitly opened or saved local repositories, never discovered or SSH roots.
-    if (r.loc.host || v.env.remoteName || !v.workspace.workspaceFolders) return
-    await this.linked
-    if (!this.native || this.localGit(r)) return
-    const root = uri(r.loc)
-    if (!v.workspace.getConfiguration('git', root).get('enabled', true)) return
+    // Git hides its provider in a folderless window. An empty .code-workspace
+    // has an empty array instead and can display the native action button.
+    if (!v.workspace.workspaceFolders || this.opening.has(r)) return
+    this.opening.add(r)
     try {
+      if (r.loc.host) {
+        const peer = workspace
+        if (peer?.host === r.loc.host && peer.info?.canOpenRepository && !peer.native(r.loc))
+          await peer.request({ type: 'openRepository', path: r.loc.path })
+        return
+      }
+      await this.linked
+      if (!this.native || this.localGit(r)) return
+      const root = uri(r.loc)
+      if (!v.workspace.getConfiguration('git', root).get('enabled', true)) return
       await this.native.openRepository(root)
     } catch {
-      // If Git declines the root, our existing controller stays active.
+      // The next sync will supply a Resources controller if Git declined the root.
+    } finally {
+      this.opening.delete(r)
     }
   }
   private nativeInput(r: Repository) {
@@ -194,6 +207,9 @@ export class SCM implements v.TextDocumentContentProvider, v.FileDecorationProvi
     this.controllers.clear()
   }
   sync(r: Repository) {
+    // Git activation and repository events can call sync while openRepository
+    // is still pending. Avoid creating a temporary second provider.
+    if (this.opening.has(r)) return
     // Opening the working file can hand SCM to VS Code's Git extension.
     // Our open diff documents still need live HEAD and index snapshots.
     for (const { uri: u } of v.workspace.textDocuments) {

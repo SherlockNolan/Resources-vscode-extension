@@ -1,6 +1,6 @@
 param(
     [string]$ExtensionPath,
-    [ValidateSet('files','git','remote')][string]$Suite = 'git',
+    [ValidateSet('files','git','git-native','remote')][string]$Suite = 'git',
     [ValidateRange(1, 1800)][int]$TimeoutSeconds = 100,
     [string]$HelperPath
 )
@@ -34,9 +34,19 @@ $arguments = @(
     "--extensionDevelopmentPath=$ExtensionPath"
     "--extensionTestsPath=$base/tests/$Suite-vscode.cjs"
 )
+if ($Suite -in 'git', 'git-native') {
+    $arguments += @('--locale=en', '--remote-debugging-port=0')
+}
+if ($Suite -in 'git-native', 'remote') {
+    New-Item -ItemType Directory -Force -Path $run | Out-Null
+    $workspace = Join-Path $run 'Resources.code-workspace'
+    Copy-Item -LiteralPath (Join-Path $base '.vscode/Resources.code-workspace') -Destination $workspace
+    $arguments += $workspace
+}
 $quoted = $arguments | ForEach-Object { '"{0}"' -f $_ }
 # Electron drops empty GIT_CONFIG_VALUE_n entries. Keep inherited command overrides out of test repositories.
-$process = Start-Process -FilePath $code -WindowStyle Hidden -ArgumentList $quoted -Environment @{ GIT_CONFIG_COUNT = '0' } -PassThru
+$testEnv = @{ GIT_CONFIG_COUNT = '0'; RESOURCES_TEST_PROFILE = $run }
+$process = Start-Process -FilePath $code -WindowStyle Hidden -ArgumentList $quoted -Environment $testEnv -PassThru
 if (!$process.WaitForExit($TimeoutSeconds * 1000)) { throw "VS Code test timeout at $run" }
 Get-Content -LiteralPath (Join-Path $target "$Suite-host-results.json")
 if ($process.ExitCode -ne 0) { throw "VS Code test failure, logs in $run" }

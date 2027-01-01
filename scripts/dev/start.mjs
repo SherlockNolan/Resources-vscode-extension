@@ -161,7 +161,12 @@ async function run() {
   )
   console.log('Resources Development Host  ' + origin + '  ' + resolve(host))
   if (!launch) return
-  const args = ['--new-window', '--wait', '--extensionDevelopmentPath=' + host]
+  const args = [
+    '--new-window',
+    '--wait',
+    '--extensionDevelopmentPath=' + host,
+    '.vscode/Resources.code-workspace',
+  ]
   const cli =
     process.platform === 'win32'
       ? spawn('cmd.exe', ['/d', '/c', 'code.cmd', ...args], { stdio: 'inherit' })

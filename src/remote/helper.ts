@@ -22,6 +22,7 @@ const disk = (p: string) => v.Uri.from({ scheme: 'file', path: p }).fsPath
 const uriPath = (p: string) => v.Uri.file(p).path
 type NativeGit = {
   repositories: (NativeSelection & { inputBox: { value: string }; status(): Promise<void> })[]
+  openRepository(root: v.Uri): Promise<NativeSelection | null>
   onDidOpenRepository: v.Event<NativeSelection>
   onDidCloseRepository: v.Event<NativeSelection>
 }
@@ -35,6 +36,7 @@ export class WorkspaceService {
   )
   private api?: NativeGit
   private last = ''
+  private repoUpdate?: Promise<unknown>
   private timer?: NodeJS.Timeout
   private disposed = false
   constructor(private send: (event: RemoteEvent) => Thenable<unknown>) {
@@ -65,14 +67,7 @@ export class WorkspaceService {
       const api: NativeGit = (await git.activate()).getAPI(1)
       if (this.disposed) return
       this.api = api
-      const update = () => {
-        const repos = this.repositories()
-        const key = JSON.stringify(repos)
-        if (this.last !== key) {
-          this.last = key
-          this.publish({ type: 'repos', repos })
-        }
-      }
+      const update = () => this.updateRepositories()
       ctx.subscriptions.push(
         watchGitSelection(api, (uri) => this.publish({ type: 'selectedRepository', path: uri.path })),
         api.onDidOpenRepository(update),
@@ -91,6 +86,18 @@ export class WorkspaceService {
       autoFetch: !!v.workspace.getConfiguration('git', r.rootUri).get('autofetch', false),
     }))
   }
+  private updateRepositories() {
+    if (this.disposed) return
+    const repos = this.repositories()
+    const key = JSON.stringify(repos)
+    if (this.last !== key) {
+      this.last = key
+      this.repoUpdate = Promise.resolve(this.send({ type: 'repos', repos })).catch(() => {
+        if (this.last === key) this.last = ''
+      })
+    }
+    return this.repoUpdate
+  }
   async handle(id: string, req: RemoteRequest): Promise<any> {
     if (this.disposed) throw Error('Workspace closed')
     switch (req.type) {
@@ -100,6 +107,7 @@ export class WorkspaceService {
           platform: process.platform,
           home: uriPath(homedir()),
           repos: this.repositories(),
+          canOpenRepository: !!this.api?.openRepository,
           endpoint: createHash('sha256')
             .update(
               JSON.stringify([
@@ -113,6 +121,16 @@ export class WorkspaceService {
         }
       case 'agent':
         return agentFingerprints()
+      case 'openRepository': {
+        if (!this.api) return
+        const root = v.Uri.from({ scheme: 'file', path: req.path })
+        if (!v.workspace.getConfiguration('git', root).get('enabled', true)) return
+        await this.api.openRepository(root)
+        // Deliver the actual roots before the UI chooses a provider. Git can
+        // decline the request or return an enclosing repository instead.
+        await this.updateRepositories()
+        return
+      }
       case 'draft':
       case 'status': {
         const repo = this.api?.repositories.find((r) => r.rootUri.path === req.path)
