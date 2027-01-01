@@ -475,6 +475,39 @@ test('hover follows both parents of a merge and leaves unrelated tips alone', ()
   assert.equal(historyFocus(rows.slice(1), ref), undefined)
 })
 
+test('Git before 2.36 can refresh and inspect linked worktrees', async (t) => {
+  const { repo, runner, git } = await fixture(t)
+  git('commit', '--allow-empty', '-qm', 'base')
+  const dir = path.join(await folder(t), '中文 worktree')
+  git('worktree', 'add', '-qb', 'side', '--', dir, 'HEAD')
+  git('worktree', 'lock', '--reason', 'keep this checkout', dir)
+
+  const run = runner.text.bind(runner)
+  let versionChecks = 0
+  runner.text = async (loc, args, options) => {
+    if (args[0] === 'version' || args[0] === '--version') {
+      versionChecks++
+      return 'git version 2.35.3.windows.1\n'
+    }
+    if (args[0] !== 'worktree' || args[1] !== 'list') return run(loc, args, options)
+    if (args.includes('-z')) throw Error("error: unknown switch `z'")
+    return (await run(loc, args, options)).replace(/\r?\n/g, '\r\n')
+  }
+
+  await repo.refresh()
+  const refs = repo.state.refs.filter((ref) => ref.type === 'worktree')
+  assert.equal(refs.length, 2)
+  assert.equal(refs[0].current, true)
+  const linked = refs[1]
+  assert.equal(linked.name, dir.replaceAll('\\', '/'))
+  assert.equal(linked.note, 'side')
+  const { trees } = await worktreeOverview(repo, 'main')
+  assert.equal(trees[1].dirty, 0)
+  assert.equal((await inspectWorktree(repo, linked.name, linked.oid)).tree.locked, true)
+  await assert.rejects(inspectWorktree(repo, linked.name, linked.oid, true), /locked worktree/)
+  assert.equal(versionChecks, 1)
+})
+
 test('worktree merge and cleanup revalidate before writing and keep the merged branch', async (t) => {
   const { repo, git, write, file } = await fixture(t)
   await write('base\n')

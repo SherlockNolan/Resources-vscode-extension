@@ -12,11 +12,6 @@ const read = {
 }
 const changed = () => Error(tr('Worktree changed. Refresh and try again.'))
 
-async function registered(r: Repository) {
-  const list = await r.run(['worktree', 'list', '--porcelain', '-z'], read)
-  return r.worktrees(list)
-}
-
 // A removed checkout may now be inside an unrelated repo. Never follow it
 // silently or register a preview with SCM, auto-fetch or the repository list.
 async function checkout(r: Repository, tree: Worktree) {
@@ -48,7 +43,7 @@ async function status(other: Repository, tree: Worktree, includeIgnored = false)
 }
 
 export async function inspectWorktree(r: Repository, path: string, expected?: string, removing = false) {
-  const tree = (await registered(r)).find((t) => t.name === path)
+  const tree = (await r.listWorktrees(read)).find((t) => t.name === path)
   if (!tree || tree.missing || (expected !== undefined && expected !== tree.oid)) throw changed()
   if (removing && (tree.primary || tree.current || tree.locked))
     throw Error(tr('Cannot remove the primary, current or locked worktree.'))
@@ -142,7 +137,7 @@ export async function worktreeOverview(
     [preferred, 'main', 'master', r.state.branch]
       .map((name) => branches.find((x) => x.name === name))
       .find(Boolean) ?? branches[0]
-  const trees: Worktree[] = await registered(r)
+  const trees = await r.listWorktrees(read)
   const unmerged = base
     ? (
         await r.run(

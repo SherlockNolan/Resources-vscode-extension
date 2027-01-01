@@ -48,11 +48,14 @@ export interface Worktree extends Ref {
   deleted?: number
 }
 export type WorktreeOverview = { base: string; trees: Worktree[]; unmerged: string[] }
-export function parseWorktrees(text: string): Worktree[] {
+export function parseWorktrees(text: string, nulTerminated = true): Worktree[] {
   const trees: Worktree[] = []
-  for (const [i, record] of text.split('\0\0').entries()) {
-    const [root, ...fields] = record.split('\0')
+  const records = nulTerminated ? text.split('\0\0') : text.split(/\r?\n\r?\n/)
+  for (const [i, record] of records.entries()) {
+    const [root, ...fields] = nulTerminated ? record.split('\0') : record.split(/\r?\n/)
     if (!root.startsWith('worktree ') || fields.includes('bare')) continue
+    // Older Git prints paths with embedded newlines verbatim. Skip truncated paths.
+    if (!nulTerminated && !/^HEAD (?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(fields[0] ?? '')) continue
     const field = (key: string) => fields.find((s) => s === key || s.startsWith(key + ' '))
     const head = field('HEAD')?.slice(5) || ''
     const detached = fields.includes('detached')
