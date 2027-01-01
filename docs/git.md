@@ -32,6 +32,10 @@ When restoring a profile, Resources offers saved local repositories inside the c
 
 For repositories managed by Resources, the Changes view follows `git.showCommitInput`, `git.alwaysShowStagedChangesResourceGroup`, `git.untrackedChanges`, `git.openDiffOnClick`, `git.showInlineOpenFileAction`, `git.countBadge` and `git.decorations.enabled`. Use the check mark in the Changes header or the shortcut shown in the input box to commit. The **…** menu also offers **Commit (Amend)**, **Commit & Push** and **Commit & Sync**.
 
+When VS Code reopens a window, Resources keeps pinned tabs and tabs you kept open by double-clicking. Temporary Git previews close by default. Enable [Restore Preview Tabs](settings.md#tab-restoration) to keep them. Pinning locks the repository. Keeping a tab open still lets it follow repository selections.
+
+While a background Git tab loads, VS Code shows the repository name from when the tab first opened. Older tabs show **Git**. Selecting the tab restores the last repository, including any switch you made in that tab. An offline server waits for you to connect. If the checkout is unavailable, use **Retry**, choose a different repository, or close the tab.
+
 To switch repositories in the current tab, click the repository name to the left of the branch selector. Search by name, host, or path, or choose **Open Repository…** to browse for another checkout. The list includes local repositories and connected servers. Switching leaves other tabs and checked-out branches unchanged.
 
 Drag a divider to resize a pane. Drag it to either edge to collapse that side. Pull the thin strip inward or double-click it to restore the previous size. Double-click an open divider to reset the split. With the divider focused, use the arrow keys to resize, Home or End to collapse a side, and Enter to restore it.

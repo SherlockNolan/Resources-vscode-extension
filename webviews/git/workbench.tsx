@@ -11,7 +11,7 @@ import {
   type DetailsPosition,
   type WorktreeOverview,
 } from '../../src/git/model'
-import { remember, Split, ErrorBar } from './parts'
+import { remember, rememberPosition, savedPosition, Split, ErrorBar } from './parts'
 import { act, request, Workspace } from './diff'
 import { navigationLayout, type HistoryColumns, type NavigationLayout } from '../../src/git/navigation'
 import {
@@ -255,6 +255,8 @@ function CommitGraph({
   )
 }
 function History({
+  resume,
+  resumed,
   labels,
   settings,
   showColumns,
@@ -273,6 +275,8 @@ function History({
   expanded,
   maximize,
 }: {
+  resume?: ReturnType<typeof savedPosition>
+  resumed: () => void
   overview?: WorktreeOverview
   selection: string
   settings: HistoryColumns
@@ -291,6 +295,7 @@ function History({
   compare: string
   setCompare: (s: string) => void
 }) {
+  const initial = useRef(resume)
   const [commits, setRows] = useState<Commit[]>([]),
     [more, next] = useState(true),
     [pos, scroll] = useState(0)
@@ -381,10 +386,27 @@ function History({
       if (m.type === 'history') {
         setRows((old) => (append.current ? [...old, ...m.rows] : m.rows))
         next(m.rows.length === 160)
-        if (!append.current) select(m.rows[0]?.oid || '')
+        if (!append.current) {
+          const previous = initial.current
+          initial.current = undefined
+          const match = previous && m.rows.some((row: Commit) => row.oid === previous.hash)
+          select(match ? previous.hash : m.rows[0]?.oid || '')
+          if (match && list.current && previous.scroll) {
+            const el = list.current
+            requestAnimationFrame(() => {
+              if (list.current === el) el.scrollTop = previous.scroll || 0
+            })
+          }
+        }
       }
     }
   }, false)
+  useEffect(() => {
+    if (resume && selection) resumed()
+    if (!selection || selection.startsWith('worktree:')) return
+    const timer = setTimeout(() => rememberPosition({ hash: selection, tab, scroll: pos }), 180)
+    return () => clearTimeout(timer)
+  }, [selection, tab, pos])
   function pick(commit: Commit, e?: React.MouseEvent) {
     if (e?.ctrlKey || e?.shiftKey) {
       setCompare(commit.oid)
@@ -518,6 +540,7 @@ function History({
           <Inspector
             key={selection}
             mode={mode}
+            initialFile={resume?.hash === selection ? resume.file : undefined}
             hash={selection}
             repo={state.path.split(/[\\/]/).pop() || state.path}
             refs={labels.byHash.get(selection) || []}
@@ -603,6 +626,8 @@ export function Workbench() {
 }
 function RepositoryView() {
   const [pinned, setPinned] = useState(false)
+  const [resume, setResume] = useState<ReturnType<typeof savedPosition>>()
+  const [unavailable, missing] = useState<{ path?: string; message?: string }>()
   const [state, set] = useState<State>(),
     [waitingForProfile, waitForProfile] = useState(''),
     [offline, off] = useState(''),
@@ -657,6 +682,12 @@ function RepositoryView() {
   useMessages((m) => {
     if (m.type === 'error') error(m.message)
     if (m.type === 'pinState') setPinned(m.pinned)
+    if (m.type === 'restoreNavigation') {
+      const previous = savedPosition(m.loc)
+      setResume(previous)
+      if (previous?.tab === 'Commit' || previous?.tab === 'File Tree') setTab(previous.tab)
+    }
+    if (m.type === 'unavailable') missing({ path: m.loc?.path, message: m.message })
     if (m.type === 'location') remember(m.loc)
     if (m.type === 'chooseProfile') {
       remember(m.loc)
@@ -666,6 +697,7 @@ function RepositoryView() {
     if (m.type === 'draft') set((s) => (s ? { ...s, draft: m.draft } : s))
     if (m.type === 'state') {
       waitForProfile('')
+      missing(undefined)
       off('')
       set(m.state)
       filter((previous) => refreshScope(previous, m.state))
@@ -685,17 +717,30 @@ function RepositoryView() {
     if (m.type === 'rebased') rebase(undefined)
   })
   const errorBar = <ErrorBar error={err} clear={() => error('')} />
-  if (offline || !state)
+  if (unavailable || offline || !state)
     return (
       <div className="git resourcesEmptyState">
         {errorBar}
-        {waitingForProfile ? (
+        {unavailable ? (
+          <>
+            <span>{unavailable.path || tr('This Git tab is no longer available.')}</span>
+            {unavailable.message && <span>{unavailable.message}</span>}
+            {unavailable.path && <button onClick={() => send('retryRepository')}>{tr('Retry')}</button>}
+            <button
+              className="primary"
+              onClick={() => send(unavailable.path ? 'switchRepository' : 'openRepository')}
+            >
+              {tr('Open Repository')}
+            </button>
+          </>
+        ) : waitingForProfile ? (
           <>
             <span>{waitingForProfile}</span>
             <button className="primary" onClick={() => send('chooseProfile')}>
               {tr('Switch Workspace Profile…')}
             </button>
             <button onClick={() => send('openRepository')}>{tr('Open Repository')}</button>
+            <button onClick={() => send('switchRepository')}>{tr('Switch Repository')}</button>
           </>
         ) : offline ? (
           <>
@@ -707,6 +752,9 @@ function RepositoryView() {
           </>
         ) : (
           !err && tr('Opening repository…')
+        )}
+        {(unavailable || offline || waitingForProfile) && (
+          <button onClick={() => send('closeTab')}>{tr('Close')}</button>
         )}
       </div>
     )
@@ -883,6 +931,8 @@ function RepositoryView() {
               </div>
             )}
             <History
+              resume={resume}
+              resumed={() => setResume(undefined)}
               labels={labels}
               hoverRef={hoverRef}
               settings={nav.columns}

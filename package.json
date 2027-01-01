@@ -39,6 +39,17 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "resourceLabelFormatters": [
+      {
+        "scheme": "resources-git-tab",
+        "formatting": { "label": "Git", "separator": "/" }
+      },
+      {
+        "scheme": "resources-git-tab",
+        "authority": "editor",
+        "formatting": { "label": "${path}", "separator": "/" }
+      }
+    ],
     "customEditors": [
       {
         "viewType": "resources.gitPreview",
@@ -2308,6 +2319,30 @@
           "default": true,
           "scope": "application",
           "description": "%remote.autoMonitor.description%"
+        },
+        "resources.tabs.restoreOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "%tabs.restoreOnStartup.description%"
+        },
+        "resources.tabs.restorePreviewTabs": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "%tabs.restorePreviewTabs.description%"
+        },
+        "resources.tabs.lazyLoadBackgroundTabs": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "%tabs.lazyLoadBackgroundTabs.description%"
+        },
+        "resources.tabs.restoreNavigationState": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "%tabs.restoreNavigationState.description%"
         },
         "resources.tabs.remoteLabel": {
           "type": "string",

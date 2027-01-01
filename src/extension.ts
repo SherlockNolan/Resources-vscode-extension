@@ -7,6 +7,7 @@ import { chooseEnvironment } from './core/environments'
 import { migrateSettings } from './core/settings'
 import { ProfileRuntime } from './core/profileRuntime'
 import { resourceScopes, type ResourceModule } from './types'
+import { restorePanel } from './core/tabRestore'
 import { TabLabels } from './core/tabLabels'
 import { Connections, report, safely, settings } from './core/connections'
 import { configPath, message, Session } from './core/ssh'
@@ -895,10 +896,11 @@ export async function activate(ctx: v.ExtensionContext) {
     ),
     v.window.registerWebviewPanelSerializer(id + 'browser', {
       deserializeWebviewPanel: async (p, state) =>
-        bindTab(p, (state as { folder?: Location })?.folder || localHome, false, true),
+        restorePanel(p, () => bindTab(p, (state as { folder?: Location })?.folder || localHome, false, true)),
     }),
     v.window.registerWebviewPanelSerializer(id + 'metrics', {
-      deserializeWebviewPanel: async (p, state) => bindBoard(p, (state as { host?: string })?.host),
+      deserializeWebviewPanel: async (p, state) =>
+        restorePanel(p, () => bindBoard(p, (state as { host?: string })?.host)),
     }),
     v.window.onDidChangeWindowState(() => cadence()),
     v.workspace.onDidChangeConfiguration((e) => {

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { tr } from '../../src/i18n'
 import type { CommitDetail, FileChange, Ref } from '../../src/git/model'
 import { Button, icon, send, useMessages } from '../common'
-import { Split, clippedTitle } from './parts'
+import { Split, clippedTitle, rememberPosition } from './parts'
 import { Diff, FileList, request } from './diff'
 import { Snapshot } from './snapshot'
 import { MoreMenu } from '../menu'
@@ -22,6 +22,7 @@ function Totals({ files }: { files: FileChange[] }) {
 }
 
 type Props = {
+  initialFile?: string
   hash: string
   repo: string
   refs: Ref[]
@@ -37,6 +38,7 @@ type Props = {
 }
 
 export function Inspector({
+  initialFile,
   hash,
   repo,
   refs,
@@ -54,8 +56,8 @@ export function Inspector({
   const [failed, fail] = useState('')
   const [parent, setParent] = useState('')
   const [range, update] = useState<{ base: string; files: FileChange[]; error?: string }>()
-  const [picked, choose] = useState<string>()
-  const [treePath, select] = useState<string>()
+  const [picked, choose] = useState<string | undefined>(initialFile)
+  const [treePath, select] = useState<string | undefined>(tab === 'File Tree' ? initialFile : undefined)
   const info = useRef(0),
     comparison = useRef(0)
   const base = compare || parent || detail?.base || ''
@@ -93,6 +95,9 @@ export function Inspector({
   const files = same ? [] : custom ? (range?.base === base ? range.files : undefined) : detail?.files
   const file = picked === '' ? undefined : files?.find((f) => f.file === picked) || files?.[0]
   const path = treePath ?? detail?.files.find((f) => f.kind !== 'D')?.file ?? ''
+  useEffect(() => {
+    if (detail && !compare) rememberPosition({ hash, tab, file: tab === 'File Tree' ? path : file?.file })
+  }, [detail, compare, hash, tab, path, file?.file])
   const viewChanges = (file: string) => {
     choose(file)
     select(undefined)

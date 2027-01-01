@@ -1677,7 +1677,10 @@ async function main() {
           ({ rows, detail, state }) => {
             window.calls = []
             window.acquireVsCodeApi = () => ({
-              getState: () => ({}),
+              getState: () => ({
+                loc: { host: state.host, path: state.path },
+                position: { hash: rows[2].oid, file: 'data.py', tab: 'Changes', scroll: 46 },
+              }),
               setState: (x) => {
                 window.saved = x
               },
@@ -2074,6 +2077,23 @@ async function main() {
           )
           assert.equal(await terminal.count(), 0)
           assert.ok(await page.evaluate(() => !window.calls.some((m) => m.type === 'connect')))
+          await send({ type: 'unavailable', loc, message: 'Missing checkout' })
+          await page.getByText('Missing checkout').waitFor()
+          await page.getByRole('button', { name: ui('Close', '关闭'), exact: true }).click()
+          assert.equal(await page.evaluate(() => window.calls.at(-1).type), 'closeTab')
+          await send({ type: 'repositoryChanged', loc })
+          await page.waitForFunction(() => window.calls.filter((m) => m.type === 'ready').length === 3)
+          await send({ type: 'restoreNavigation', loc })
+          await send({ type: 'state', state })
+          await page.waitForFunction(
+            (hash) =>
+              window.calls.some((m) => m.type === 'diff' && m.hash === hash && m.change.file === 'data.py') &&
+              window.saved.position?.hash === hash &&
+              window.saved.position.file === 'data.py',
+            rows[2].oid,
+          )
+          await page.locator('.gdetailTabs button').first().click()
+          await page.waitForFunction(() => window.saved.position?.tab === 'Commit')
         } else if (kind === 'gitActivity') {
           const clear = page.getByRole('button', {
             name: ui('Clear completed activities in this view', '清除当前筛选下已结束的活动'),
