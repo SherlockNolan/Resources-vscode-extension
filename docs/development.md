@@ -43,6 +43,8 @@ Both launch configurations, `pnpm dev` and `start.bat` open `.vscode/Resources.c
 
 ## Live development
 
+In Orca, use the [Resources Quick Commands](orca.md) to build, type-check or launch either preview from the selected worktree. The guide also covers saving and verifying the four project commands through Orca's local runtime.
+
 Run these commands from a checkout with dependencies installed. Both servers listen on `127.0.0.1` and print the selected port. Pass `--no-open` to start the server without opening a window.
 
 | Command | Where to use it |

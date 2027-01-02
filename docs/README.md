@@ -43,4 +43,4 @@ You train a model on one Linux server and analyze its metrics on another. Your l
 
 To explore the interface without connecting a server, run **Resources: Quick Start**. Its examples are self-contained.
 
-[Build and test Resources](development.md)
+[Build and test Resources](development.md) · [Orca Quick Commands](orca.md)
