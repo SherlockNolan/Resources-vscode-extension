@@ -18,7 +18,7 @@ exports.run = async () => {
     return fs.writeFile(results, JSON.stringify(messages, null, 2))
   }
   try {
-    const { app, repo, uri, helperInstalls, prompts } = await v.extensions
+    const { app, repo, uri, helperInstalls, prompts, finishInstall, nativeOpens } = await v.extensions
       .getExtension('SherlockNolan.resources')
       .activate()
     const { sessions, git, storage, provider, tree } = app
@@ -42,10 +42,22 @@ exports.run = async () => {
     assert.equal(git.online(loc.host), false)
     await report('Current folder auto-detected. Files works before helper install and no other host opens.')
     const session = sessions.get(loc.host)
+    if (peer.mode === 'auto') {
+      if (peer.kind === 'ssh-remote') await wait(() => helperInstalls.length === 1, 'automatic SSH install')
+      else assert.equal(helperInstalls.length, 0)
+      await v.commands.executeCommand('resources.git.full', { rootUri: uri })
+      await wait(() => helperInstalls.length === 1 && nativeOpens.length === 1, 'Git fallback during install')
+      assert.equal(nativeOpens[0], uri.path.replace(/^\/([a-z]:\/)/i, '$1'))
+      assert.equal((await storage.read({ host: loc.host, path: loc.path + '/sample.txt' })).toString(), 'hello\n')
+      await git.scan(loc)
+      assert.ok(git.recent.some((item) => item.loc?.host === loc.host && item.loc.path === loc.path))
+      assert.ok(peer.installing)
+      await report('Auto opens native Git, scans repositories and reads files during installation.')
+    }
     await v.commands.executeCommand('resources.monitor', loc.host)
     await wait(() => [...app.boards].some((board) => board.host === loc.host && board.ready), 'Monitor ready')
     assert.equal(session.monitoring, false)
-    assert.equal(helperInstalls.length, 0)
+    assert.equal(helperInstalls.length, peer.mode === 'auto' ? 1 : 0)
     if (peer.mode === 'never') {
       assert.equal(await peer.connect(), false)
       await assert.rejects(peer.exec('whoami', []), /disabled/)
@@ -54,10 +66,14 @@ exports.run = async () => {
       await report('Never keeps VS Code Files access without a helper handshake or monitor.')
       return
     }
+    finishInstall()
+    if (peer.mode === 'always') await v.commands.executeCommand('resources.installHelper')
+    await wait(() => peer.info && session.monitoring, 'automatic helper handshake and sampling')
+    if (peer.mode === 'auto') await wait(() => [...git.tabs].some((tab) => tab.repo), 'pending Git tab attached')
     await v.commands.executeCommand('resources.installHelper')
     assert.equal(helperInstalls.length, 1)
     assert.match(helperInstalls[0].path, /\/dist\/resources-remote\.vsix$/)
-    await wait(() => peer.info && session.monitoring, 'automatic helper handshake and sampling')
+    assert.ok((await fs.stat(helperInstalls[0].fsPath)).size > 0)
     await report(
       'Monitor opens before helper setup. The install command uses the bundled VSIX and starts sampling.',
     )
@@ -80,9 +96,9 @@ exports.run = async () => {
     repo.inputBox.value = 'edited'
     await wait(() => git.scm.input(r)?.value === 'edited', 'draft from native SCM')
     await v.commands.executeCommand('resources.git.full', { rootUri: uri })
-    await wait(() => [...git.tabs].some((tab) => tab.ready && tab.repo === r), 'full Git')
+    await wait(() => [...git.tabs].some((tab) => tab.p.active && tab.ready && tab.repo === r), 'full Git')
     await report('Real Git history, native SCM entry and two-way drafts share one repository.')
-    const remoteTab = [...git.tabs].find((tab) => tab.repo === r)
+    const remoteTab = [...git.tabs].find((tab) => tab.p.active && tab.repo === r)
     await git.togglePin(remoteTab)
     await wait(
       () => remoteTab.pinned && !v.window.tabGroups.activeTabGroup.activeTab.isPreview,

@@ -26,11 +26,13 @@ The links below the examples open real VS Code views or your SSH configuration. 
 
 Search VS Code Settings for `@id:resources.remote.helperMode`. The same preference applies to SSH, WSL and containers. It leaves your profile's connection and monitoring choices unchanged.
 
-- **Auto** is the default. In a trusted VS Code remote window, Resources reuses the bundled Remote Helper when installed. Basic file browsing works while you decide whether to install it.
+- **Auto** is the default. Resources reuses a compatible Remote Helper or installs it in the background when you open a trusted Remote-SSH folder. In trusted WSL and Dev Container windows, installation starts when you request a feature that needs it, such as Resources Git or Monitor.
 - **Always** requires a working helper. On a direct connection, check that the remote user can run `node` in a non-interactive shell. In a remote window, install the matching Remote Helper before using Resources for that folder.
 - **Never** skips helpers and installation prompts. Direct connections use the original command and file transports. In a remote VS Code window you retain basic file access through VS Code. Resources Git and Monitor for that window require the helper.
 
-For direct connections in trusted workspaces, Auto and Always try to start a temporary helper using Node.js 18 or later on the target. It runs in memory as the connected user, shares one channel for file operations, commands and ordinary Git tasks, and exits with the connection. It installs no files or services. If the helper is unavailable at startup, Auto falls back to the original transports. An SSH authentication failure ends the attempt. Resources does not replay interrupted writes.
+When you select an SSH server from Monitor in Auto mode, Resources reuses an existing session or connects directly over SSH. You can use the same connection for Files and Git. Git runs on the server and Resources provides source control in the local window.
+
+For other direct connections in trusted workspaces, Auto and Always try to start a temporary helper using Node.js 18 or later on the target. It runs in memory as the connected user, shares one channel for file operations, commands and ordinary Git tasks, and exits with the connection. It installs no files or services. If the helper is unavailable at startup, Auto falls back to the original transports. An SSH authentication failure ends the attempt. Resources does not replay interrupted writes.
 
 Reconnect a direct environment or reload the remote VS Code window to apply a change. Active tasks keep their current transport.
 
@@ -54,9 +56,9 @@ Select an SSH alias in Resources Locations. Windows OpenSSH needs non-interactiv
 
 Open a folder with VS Code Remote-SSH, WSL or Dev Containers. The current host appears in Resources with a **VS Code** label. With the default Auto mode, the folder is available in Files immediately. Other SSH hosts stay disconnected until you choose them or open a profile that includes them.
 
-In a trusted window, choose **Install Remote Helper** when prompted or run **Resources: Install Remote Helper in Current Remote Window**. The UI ships with the matching helper VSIX. Install it on each host where you want Monitor and full-page Git. Reload that window if prompted. The helper runs commands as the current remote user over the VS Code connection. It does not need a separate SSH login.
+The extension includes the matching helper VSIX. The helper runs commands as the current remote user over the VS Code connection. If setup fails or takes longer than 30 seconds, a notification explains the error or the stage that timed out. Choose **Retry** or **Reload Window** as offered. You can also run **Resources: Install Remote Helper in Current Remote Window**. VS Code may finish an installation after the timeout. Resources reconnects when the helper becomes available.
 
-In Auto mode, dismiss the prompt to keep only Files. Without the helper you can browse folders and open files with VS Code. Streaming transfers, remote search and process commands require the helper. In a Remote-SSH window, port forwarding rules you start in Resources still use their own OpenSSH processes.
+While Auto is setting up the helper or if setup fails, you can browse and open files through VS Code. Explicit searches can match filenames and read text files up to 8 MiB each over the connection. Background indexing waits for the helper. Opening a repository also opens VS Code's built-in Git when enabled. The Resources Git tab reconnects automatically. Monitor for the current window, streaming transfers and remote process commands need the helper. In a Remote-SSH window, port forwarding rules you start in Resources still use their own OpenSSH processes.
 
 ## Requirements
 

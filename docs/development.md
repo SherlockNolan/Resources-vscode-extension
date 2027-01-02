@@ -16,6 +16,8 @@ pnpm run check
 pnpm run build
 ```
 
+The build includes `dist/resources-remote.vsix` so you can test automatic Remote Helper installation from the development host. Rebuild and restart `pnpm dev` after changing the helper to refresh the bundled VSIX.
+
 Open the checkout in VS Code. Press `F5` with the **Resources** launch configuration to start an Extension Development Host. Open **Explorer → Resources Locations → Local** to try the file browser without a server. After changing source files, rebuild and reload the development window.
 
 On Windows, `start.bat` installs missing dependencies, builds the extension, and launches a development window using the `code` CLI. Use `start.bat check` for type checking, a build, and the automated tests.

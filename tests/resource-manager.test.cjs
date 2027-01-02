@@ -32,6 +32,7 @@ buildSync({
 })
 let config
 const vscode = {
+  ProgressLocation: { Notification: 1 },
   ConfigurationTarget: { Global: 1, Workspace: 2 },
   commands: {},
   workspace: {
@@ -527,6 +528,37 @@ test('pending sessions cannot start stale collectors and a failed connection lea
   assert.ok(!events.includes('monitor A'))
   assert.ok(all.get('D').monitoring)
 })
+test('Auto starts an SSH monitor without a Node bootstrap and reuses existing Files sessions', async (t) => {
+  config = {}
+  vscode.window.withProgress = (_, run) => run({}, { onCancellationRequested() {} })
+  t.after(() => {
+    delete vscode.window.withProgress
+  })
+  t.mock.method(Session.prototype, 'connect', async function () {
+    this.state = 'Connected'
+  })
+  const connections = Object.assign(Object.create(Connections.prototype), {
+    stopped() {},
+    aliases: ['monitor', 'files', 'required'],
+    targets: new Map(),
+    all: new Map(),
+    standalone: new Map(),
+    config: '',
+    events: { fire() {} },
+  })
+  t.after(() => {
+    for (const session of connections.all.values()) session.dispose()
+  })
+  const monitor = await connections.chooseMonitor('monitor')
+  assert.equal(monitor.transport.createHelper, undefined)
+  assert.equal(await connections.connect('monitor'), monitor)
+  const files = await connections.connect('files')
+  assert.equal(typeof files.transport.createHelper, 'function')
+  assert.equal(await connections.chooseMonitor('files'), files)
+  config['remote.helperMode'] = 'always'
+  assert.equal(typeof (await connections.chooseMonitor('required')).transport.createHelper, 'function')
+})
+
 test('one SSH transport survives repeated collector stops and is not closed with the monitor', () => {
   const disposals = []
   const session = Object.create(Session.prototype)

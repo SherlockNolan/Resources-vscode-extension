@@ -287,8 +287,7 @@ export class Git {
           if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
           if (typeof path !== 'string' || !this.valid({ host: peer.host, path }))
             throw Error(tr('Select a valid directory'))
-          if (!(await peer.connect()))
-            throw Error(peer.unavailable)
+          if (!peer.fallback && !(await peer.connect())) throw Error(peer.unavailable)
           await this.open({ host: peer.host, path })
         } catch (e) {
           report(e)
@@ -416,6 +415,12 @@ export class Git {
     sub.push({ dispose: () => clearInterval(timer) })
     if (workspace)
       sub.push(
+        workspace.onDidChangeHelper(() => {
+          if (!workspace?.fallback) return
+          for (const tab of this.tabs)
+            if (tab.ready && !tab.repo && tab.loc.host === workspace.host)
+              void tab.p.webview.postMessage({ type: 'unavailable', loc: tab.loc, message: workspace.unavailable })
+        }),
         workspace.onEvent((e) => {
           if (e.type === 'repos') safely(this.syncWorkspace())
           if (e.type === 'selectedRepository' && workspace?.info?.repos.some((r) => r.path === e.path))
@@ -562,7 +567,9 @@ export class Git {
     }
   }
   async scan(loc: Location, depth = 0, seen = new Set<string>(), profile?: ProfileScan) {
-    if (this.disposed || seen.has(repoKey(loc)) || !this.online(loc.host)) return
+    if (this.disposed || seen.has(repoKey(loc))) return
+    // Repository discovery only needs directory access, even while Git is offline.
+    if (!this.online(loc.host) && !(workspace?.fallback && loc.host === workspace.host)) return
     if (profile && (profile.version !== this.profileVersion || !option(loc, 'autoRepositoryDetection', true)))
       return
     seen.add(repoKey(loc))
@@ -663,7 +670,10 @@ export class Git {
     if (cmd === 'activities') return v.commands.executeCommand(prefix + 'activity.focus')
     if (cmd === 'settings')
       return v.commands.executeCommand('workbench.action.openSettings', 'resources.git')
-    if (cmd === 'connect') return this.sessions.connect(x.host)
+    if (cmd === 'connect') {
+      if (workspace?.fallback && x.host === workspace.host) return workspace.ensureHelper(true)
+      return this.sessions.connect(x.host)
+    }
     if (cmd === 'full') {
       // Native SCM can own a repository that Resources has never opened.
       const root = x instanceof v.Uri ? x : x?.rootUri
@@ -674,9 +684,14 @@ export class Git {
       return this.followRepository(x.loc, ++this.selection, true)
     if (cmd === 'open')
       return this.open(x instanceof v.Uri ? this.provider.locate(x) : x?.loc || (await this.target(x?.host)))
-    if (cmd === 'scan') return this.scan(await this.target(x?.host))
+    if (cmd === 'scan') {
+      const loc = await this.target(x?.host)
+      if (workspace?.fallback && loc.host === workspace.host) void workspace.ensureHelper(true)
+      return this.scan(loc)
+    }
     if (cmd === 'init' || cmd === 'clone') {
       const base = await this.target()
+      if (workspace?.fallback && base.host === workspace.host && !(await workspace.ensureHelper(true))) return
       if (cmd === 'init') {
         await this.runner.run(base, ['init'], { write: true })
         return this.open(base)
@@ -1182,6 +1197,16 @@ export class Git {
   async open(loc: Location, initial: InitialView = '') {
     this.selection++
     if (!this.valid(loc)) throw Error(tr('Select a valid directory'))
+    if (workspace?.fallback && workspace.host === loc.host) {
+      void workspace.ensureHelper(true)
+      // The built-in Git command accepts a path on its own extension host.
+      // Keep the Resources tab so it can attach when the helper becomes ready.
+      if (v.workspace.getConfiguration('git', uri(loc)).get('enabled', true)) {
+        const path = loc.path.replace(/^\/([a-z]:\/)/i, '$1')
+        safely(Promise.resolve(v.commands.executeCommand('git.openRepository', path)))
+        safely(Promise.resolve(v.commands.executeCommand('workbench.view.scm')))
+      }
+    }
     const r = this.online(loc.host) ? await this.load(loc) : undefined
     if (r) await this.keepOpen(r)
     const tab = [...this.tabs].find((x) => repoKey(x.loc) === (r?.key || repoKey(loc)))
@@ -1233,6 +1258,7 @@ export class Git {
   private async switchRepository(tab: Tab, loc: Location, current = () => true, explicit = true) {
     const previous = tab.loc
     if (!this.tabs.has(tab) || repoKey(previous) === repoKey(loc)) return
+    if (workspace?.fallback && workspace.host === loc.host && !(await workspace.ensureHelper(true))) return
     // Resolve the new root before disturbing the current view or its draft.
     const r = await this.load(loc)
     if (!current() || !this.tabs.has(tab) || !tab.ready || tab.loc !== previous || r.key === repoKey(previous))
@@ -1251,6 +1277,10 @@ export class Git {
   private async attach(tab: Tab) {
     const web = tab.p.webview
     await web.postMessage({ type: 'location', loc: tab.loc })
+    if (workspace?.fallback && workspace.host === tab.loc.host) {
+      void workspace.ensureHelper()
+      return web.postMessage({ type: 'unavailable', loc: tab.loc, message: workspace.unavailable })
+    }
     if (!this.online(tab.loc.host)) return web.postMessage({ type: 'offline', loc: tab.loc })
     const loc = tab.loc
     let r: Repository
@@ -1320,7 +1350,10 @@ export class Git {
       }
       if (!tab.ready) return
       if (m.type === 'closeTab') return p.dispose()
-      if (!tab.repo && m.type === 'retryRepository') return this.attach(tab)
+      if (!tab.repo && m.type === 'retryRepository') {
+        if (workspace?.fallback && workspace.host === tab.loc.host) return workspace.ensureHelper(true)
+        return this.attach(tab)
+      }
       if (tab.waitingForProfile && m.type === 'chooseProfile')
         return v.commands.executeCommand('resources.profiles')
       if (tab.waitingForProfile && m.type === 'openRepository') return this.open(tab.loc)

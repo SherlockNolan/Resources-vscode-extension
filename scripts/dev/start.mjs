@@ -54,7 +54,8 @@ async function watch(options, onBuild) {
 
 async function stageExtension() {
   // Build once on a fresh checkout. Development scripts never replace the packaged entry point.
-  if (!existsSync('dist/session-worker.mjs') || !existsSync('dist/pty')) await import('../build.mjs')
+  if (!existsSync('dist/session-worker.mjs') || !existsSync('dist/pty') || !existsSync('dist/resources-remote.vsix'))
+    await import('../build.mjs')
   await mkdir(host, { recursive: true })
   await cp('dist', host + '/dist', {
     recursive: true,

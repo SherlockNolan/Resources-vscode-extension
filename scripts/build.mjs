@@ -1,4 +1,5 @@
 import { buildSessionHelper } from './build-session-helper.mjs'
+import { createVSIX } from '@vscode/vsce'
 import { build } from 'esbuild'
 import { editorOptions, extensionOptions } from './bundles.mjs'
 import { build as vite } from 'vite'
@@ -79,3 +80,15 @@ for (const file of [
   'process-snapshot.sh',
 ])
   await copyFile('dist/' + file, 'remote-helper/dist/' + file)
+
+// Development hosts need the same installable helper as the packaged extension.
+await cp('licenses', 'remote-helper/dist/licenses', { recursive: true })
+for (const file of ['LICENSE', 'COMMERCIAL-LICENSE.md', 'THIRD-PARTY-NOTICES.md'])
+  await copyFile(file, 'remote-helper/dist/' + file)
+await createVSIX({
+  cwd: resolve('remote-helper'),
+  packagePath: resolve('dist/resources-remote.vsix'),
+  dependencies: false,
+  githubBranch: 'main',
+  skipLicense: true,
+})

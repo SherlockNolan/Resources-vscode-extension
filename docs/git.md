@@ -22,13 +22,15 @@ Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Ini
 
 Double-click the Git tab to keep it open in VS Code. The **Pin Repository** button beside the repository name controls which repository the page shows. Pinning keeps the tab open and adds a small pin to its Git icon. Choose **Follow Repository Selection** to unlock it. The page stays exactly where it is until you select a repository.
 
-When you select a repository in **Source Control → Repositories**, an active Git page follows in place unless its repository is pinned. If another editor or a pinned repository is active, the selection opens in the editor group's preview slot. Disable `resources.git.autoOpenPreview` to prevent these automatic previews. VS Code's **Enable Preview** setting also applies. In a remote window, install the matching Resources Remote Helper for selection updates.
+When you select a repository in **Source Control → Repositories**, an active Git page follows in place unless its repository is pinned. If another editor or a pinned repository is active, the selection opens in the editor group's preview slot. Disable `resources.git.autoOpenPreview` to prevent these automatic previews. VS Code's **Enable Preview** setting also applies. In a remote window, selection updates start once the Remote Helper is ready.
 
 Press `Ctrl+Shift+G` to return to Source Control. Select **Switch Workspace Profile…** in **Resources Repositories** to open a saved combination of folders and repositories. Resources scans each folder and one level below it by default. Adding a folder also triggers discovery. Only servers you have connected to are scanned.
 
 Repositories you open while a profile is active are saved with it. After restarting VS Code, select a profile to restore its repositories, or open a single repository from a restored Git tab. **Repositories** shows active source control providers, including a Resources entry when VS Code hides its own Git provider in a window without a folder. **Resources Repositories** keeps recent and starred entries across profiles.
 
 When Resources loads a repository, it first asks VS Code's built-in Git to open it. This includes saved repositories and working trees discovered in the selected profile, even outside the workspace folders. In a Remote-SSH, WSL or Dev Container window, the matching Remote Helper makes this request for repositories on the current host. Other connections stay with Resources. Adding a folder to a profile leaves the VS Code workspace unchanged.
+
+In [Auto mode](getting-started.md#choose-a-helper-mode), you can scan folders and open a repository in VS Code's built-in Git while the Remote Helper installs. Leave the Resources Git tab open to see the history when the helper connects. If setup fails, the notification explains how to retry or reload.
 
 When Git takes over, it controls the action below the message box. Depending on the branch and your settings, it can show **Commit**, **Publish Branch** or **Sync Changes**. A window with no folder or workspace open uses Resources, as does a repository that Git cannot open. If Git opens that repository later, Resources transfers the draft to an empty native input and removes its own entry.
 

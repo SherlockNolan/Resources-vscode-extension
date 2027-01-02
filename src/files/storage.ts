@@ -239,6 +239,12 @@ export class Storage {
     if ((info.mode & 0o170000) !== 0o100000) throw new Error(tr('Only regular files can be read'))
     if (!tail && info.size > limit)
       throw new Error(tr('The file is too large. Preview its end or download it'))
+    const workspace = loc.host ? this.get(loc.host).workspace : undefined
+    if (workspace?.fallback && info.size <= limit) {
+      const data = await workspace.readFile(loc.path)
+      if (data.length > limit) throw Error(tr('The file changed'))
+      return data
+    }
     const pieces = []
     for await (const chunk of this.chunks(
       loc,

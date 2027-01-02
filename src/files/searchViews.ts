@@ -153,7 +153,9 @@ export function registerSearch(
     indexFingerprint = '',
     timer: NodeJS.Timeout | undefined
   const changed = (force = false) => {
-    const all = roots(undefined, true)
+    const all = roots(undefined, true).filter(
+      (root) => root.host !== sessions.workspace?.host || sessions.workspace.info,
+    )
     const stamp = JSON.stringify([
       tree.profiles.active.id,
       catalog.scope('search'),
@@ -161,9 +163,10 @@ export function registerSearch(
         .map((r) => [r.id, r.online])
         .sort(),
     ])
-    if (!force && stamp === fingerprint) return
-    fingerprint = stamp
-    for (const f of views) f()
+    if (force || stamp !== fingerprint) {
+      fingerprint = stamp
+      for (const f of views) f()
+    }
     const backgroundStamp = JSON.stringify([tree.profiles.active.id, all.map((x) => [x.id, x.online])])
     if (!force && backgroundStamp === indexFingerprint) return
     indexFingerprint = backgroundStamp

@@ -18,7 +18,7 @@ The example shows [GPU selection](#select-gpus-for-a-job). Press `Esc` to return
 
 ## Switch machines or pause sampling
 
-In a trusted Remote-SSH folder, choose **Install Remote Helper** in Monitor if the [helper](getting-started.md#work-in-an-existing-remote-ssh-window) is unavailable. If VS Code needs to reload to activate it, choose **Reload Window** in the panel.
+In Auto mode, selecting a server from Monitor reuses an existing session or connects directly over SSH. In a trusted Remote-SSH folder, Resources installs the [Remote Helper](getting-started.md#work-in-an-existing-remote-ssh-window) in the background. If setup fails or takes longer than 30 seconds, follow the notification to retry or reload the window.
 
 The helper starts monitoring the current host by default. Disable `resources.remote.autoMonitor` to start manually. Stopping collection on a host marked **VS Code** keeps the window and its SSH connection open.
 

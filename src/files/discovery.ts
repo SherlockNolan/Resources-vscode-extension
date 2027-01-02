@@ -78,6 +78,25 @@ function criteria(q: Query) {
   }
 }
 
+async function matchByReading(fs: Storage, files: Entry[], q: Query, signal: AbortSignal, limit: number) {
+  const matcher = localMatcher(compileSearch(q.text, q), q.regex)
+  const out: Entry[] = []
+  for (const file of files) {
+    signal.throwIfAborted()
+    if (out.length >= limit) break
+    const data = await fs.read(file, 8388608)
+    if (data.includes(0)) continue
+    const lines = data.toString().split(/\r?\n/)
+    for (let i = 0; i < lines.length && out.length < limit; i += 256) {
+      matcher.names(lines.slice(i, i + 256)).forEach((ok, j) => {
+        if (ok && out.length < limit)
+          out.push({ ...file, line: i + j + 1, excerpt: lines[i + j].slice(0, 512) })
+      })
+    }
+  }
+  return out
+}
+
 // rg and grep receive separate argv values. Only match lines cross the SSH channel.
 async function matches(
   fs: Storage,
@@ -90,6 +109,7 @@ async function matches(
   if (!files.length) return []
   const host = files[0].host,
     session = host ? fs.get(host) : undefined
+  if (session?.workspace?.fallback) return matchByReading(fs, files, q, signal, limit)
   const names = files.map((e) => e.path)
   const flags = [
     ...(!q.caseSensitive ? ['-i'] : []),
@@ -146,21 +166,7 @@ async function matches(
       } catch (e: any) {
         if (e.code === 1) return []
         if (e.code !== 'ENOENT') throw e
-        const m = localMatcher(compileSearch(q.text, q), q.regex),
-          out: Entry[] = []
-        for (const file of files) {
-          signal.throwIfAborted()
-          const data = await fs.read(file, 8388608)
-          if (data.includes(0)) continue
-          const lines = data.toString().split(/\r?\n/)
-          for (let i = 0; i < lines.length && out.length < limit; i += 256) {
-            m.names(lines.slice(i, i + 256)).forEach((ok, j) => {
-              if (ok && out.length < limit)
-                out.push({ ...file, line: i + j + 1, excerpt: lines[i + j].slice(0, 512) })
-            })
-          }
-        }
-        return out
+        return matchByReading(fs, files, q, signal, limit)
       }
     }
   }
@@ -216,13 +222,17 @@ export class Discovery {
     limit = 2500,
   ) {
     const generation = this.cache.generation
-    const id = await this.key(root, q, signal)
+    // Until the remote account can be verified, scan only explicit requests
+    // through VS Code Files and keep them out of the account-specific cache.
+    const fallback = root.host && this.fs.get(root.host).workspace?.fallback
+    if (fallback && mode === 'index') return 0
+    const id = fallback ? undefined : await this.key(root, q, signal)
     const filter = criteria(q),
       p = paths(root)
     if (q.content && !q.text) throw Error(tr('Enter text to search for'))
     const hit = new Set<string>()
     const background = mode === 'index'
-    const cached = await this.cache.read(id, root, persist)
+    const cached = id ? await this.cache.read(id, root, persist) : undefined
     const data: IndexData = {
       root: { host: root.host, path: root.path },
       time: Date.now(),
@@ -255,7 +265,7 @@ export class Discovery {
     }
     const consume = async (list: string[], save: boolean, optimistic = false) => {
       signal.throwIfAborted()
-      if (save && !data.partial) {
+      if (id && save && !data.partial) {
         for (const x of list) {
           cost += estimate(x)
           if (cost > cap) {
@@ -313,7 +323,7 @@ export class Discovery {
           file = real
         }
         if (
-          batch.length >= 50 ||
+          batch.length >= (fallback && q.content ? 1 : 50) ||
           len + loc.path.length > (root.host && this.fs.get(root.host).windows ? 1500 : 3600)
         )
           await flush()
@@ -458,7 +468,7 @@ export class Discovery {
       }
       await Promise.all([worker(), worker(), worker()])
       await Promise.all(deferred)
-      if (!full && !signal.aborted && !sink.excluded) {
+      if (id && !full && !signal.aborted && !sink.excluded) {
         data.files = [...new Set(data.files)]
         await this.cache.put(id, data, cost, persist, generation).catch((e) => sink.partial(String(e)))
         if (data.partial) sink.partial(tr('Index capacity reached. Search continued without caching.'))
@@ -540,7 +550,7 @@ export class Discovery {
       } catch (e: any) {
         if (e.code !== 'ENOENT') throw e
       }
-    } else if (!s.windows) {
+    } else if (!s.windows && !s.workspace?.fallback) {
       const script = String.raw`
        cd "$1" || exit 1
        start=$2; count=$3; flat=$4; shift 4

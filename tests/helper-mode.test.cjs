@@ -28,6 +28,107 @@ test('the application setting defaults to Auto and explains each policy in both 
   }
 })
 
+function remoteWindow(t, install) {
+  const source = require('esbuild').buildSync({
+    entryPoints: ['src/remote/client.ts'],
+    external: ['vscode'],
+    bundle: true,
+    platform: 'node',
+    write: false,
+  }).outputFiles[0].text
+  const warnings = []
+  const vscode = {
+    EventEmitter: class {
+      fire() {}
+      dispose() {}
+    },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: () => 'auto' }) },
+    window: {
+      async showWarningMessage(text) {
+        warnings.push(text)
+      },
+    },
+    commands: {
+      registerCommand: () => ({ dispose() {} }),
+      async executeCommand(command) {
+        if (command === 'workbench.extensions.installExtension') return install()
+        assert.equal(command, '_resources.remote.request')
+        if (!vscode.ready) throw Error('command unavailable')
+        return { value: { protocol: 1, repos: [] } }
+      },
+    },
+  }
+  const mod = { exports: {} }
+  new Function('require', 'module', 'exports', source)(
+    (id) => (id === 'vscode' ? vscode : require(id)),
+    mod,
+    mod.exports,
+  )
+  const peer = new mod.exports.WorkspaceClient('lab', { authority: 'ssh-remote+lab' }, {})
+  t.after(() => peer.dispose())
+  return { peer, warnings, vscode }
+}
+
+test('Auto reuses an available helper and does not install again', async (t) => {
+  const install = t.mock.fn()
+  const { peer, warnings, vscode } = remoteWindow(t, install)
+  vscode.ready = true
+  assert.ok(await peer.ensureHelper())
+  assert.equal(peer.fallback, false)
+  assert.equal(install.mock.callCount(), 0)
+  assert.deepEqual(warnings, [])
+})
+
+test('Auto reports a stalled install once, shares the VSIX command and accepts late activation', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const pending = Promise.withResolvers()
+  const install = t.mock.fn(() => pending.promise)
+  const { peer, warnings, vscode } = remoteWindow(t, install)
+  const setup = peer.ensureHelper()
+  assert.equal(peer.ensureHelper(true), setup)
+  await new Promise(setImmediate)
+  assert.equal(install.mock.callCount(), 1)
+  t.mock.timers.tick(30000)
+  assert.equal(await setup, false)
+  assert.match(warnings[0], /lab.*30 seconds.*installation/)
+  assert.equal(peer.installing, false)
+  assert.ok(peer.fallback)
+  const retry = peer.ensureHelper(true)
+  await new Promise(setImmediate)
+  assert.equal(install.mock.callCount(), 1)
+  vscode.ready = true
+  // VS Code can signal an extension change before the install command settles.
+  assert.ok(await peer.connect())
+  assert.ok(await retry)
+  pending.resolve()
+  assert.ok(await peer.ensureHelper())
+  assert.equal(peer.installError, undefined)
+  assert.equal(warnings.length, 1)
+})
+
+test('Auto respects trust, surfaces installation failures and allows explicit retry', async (t) => {
+  const install = t.mock.fn(async () => {
+    throw Error('Disk full')
+  })
+  const { peer, warnings, vscode } = remoteWindow(t, install)
+  vscode.workspace.isTrusted = false
+  assert.equal(await peer.ensureHelper(true), false)
+  assert.equal(install.mock.callCount(), 0)
+  vscode.workspace.isTrusted = true
+  assert.equal(await peer.ensureHelper(), false)
+  assert.match(warnings[0], /lab.*Disk full/)
+  await peer.ensureHelper()
+  assert.equal(install.mock.callCount(), 1)
+  install.mock.mockImplementation(async () => {})
+  assert.equal(await peer.ensureHelper(true), false)
+  assert.ok(peer.needsReload)
+  assert.match(warnings[1], /command unavailable.*Reload/)
+  vscode.ready = true
+  assert.ok(await peer.ensureHelper(true))
+  assert.equal(peer.needsReload, false)
+  assert.equal(install.mock.callCount(), 2)
+})
+
 function simulated(t, mode, code) {
   const attempts = []
   const runtime = {
