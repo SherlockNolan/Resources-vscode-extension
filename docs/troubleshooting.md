@@ -19,7 +19,22 @@ The first command prints the effective configuration. Check the hostname, user, 
 | SSH works in a terminal but the batch check fails | Connect interactively once to verify the host key. Use `ssh-add -l` to check the identities in the agent available to VS Code. Check any jump host as well. |
 | A terminal accepts a password, but Files still fails | Set up [non-interactive login](getting-started.md#connect-a-linux-server). An interactive terminal has its own authentication session. |
 | A restored tab says the host is offline | Select the host to connect again. Restoring tabs and profiles leaves machines offline. |
-| The server is Windows | Start monitoring from **Monitor** or use an interactive SSH terminal. Remote file browsing and Git require Linux. |
+| The server is Windows | Start monitoring from **Monitor** and review the collector prompt. See [Windows SSH](getting-started.md#windows-ssh) for SFTP and Git requirements. |
+
+## Remote Helper setup
+
+Check the host label first. [Auto](getting-started.md#how-auto-works) installs the Remote Helper in trusted remote windows. Selecting an SSH alias in Monitor from a local window can start sampling without installing it.
+
+If setup fails or takes longer than **30 seconds**, the notification names the host and shows the error or the stage that timed out.
+
+| What you see | What to do |
+| --- | --- |
+| The handshake or VS Code extension installation timed out | Check that the remote window is still connected and choose **Retry**. VS Code may finish the original installation later. Resources reconnects automatically. |
+| VS Code reports an installation error | Address the reported cause on the named host, then choose **Retry**. If you dismissed the notification, run **Resources: Install Remote Helper in Current Remote Window**. |
+| The helper installed but did not activate | Choose **Reload Window** if offered. If activation timed out, choose **Retry** to check again. |
+| Files works but the current VS Code host has no samples | Check Workspace Trust, [Remote Helper Mode](getting-started.md#choose-a-helper-mode) and `resources.remote.autoMonitor`. If automatic sampling is off, select the host in Monitor. |
+
+While waiting, you can still [browse and search files or use built-in Git](getting-started.md#work-in-an-existing-remote-ssh-window) in Auto mode.
 
 ## Files and transfers
 

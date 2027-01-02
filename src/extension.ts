@@ -89,9 +89,7 @@ export async function activate(ctx: v.ExtensionContext) {
     boards = new Set<Board>()
   let visibleMonitor: Board | undefined
   const native = detectWorkspace(ctx)
-  let helperInstall: Promise<void> | undefined
-  let helperNeedsReload = false
-  let helperInstallError: string | undefined
+  let monitorRequested = false
   const sessions = new Connections((host) => transfers.disconnect(host), native, ctx.globalState)
   const storage = new Storage((host) => sessions.get(host))
   const directories = new DirectoryListings(storage, () =>
@@ -637,7 +635,13 @@ export async function activate(ctx: v.ExtensionContext) {
     return monitorSetting(fg ? 'interval' : 'backgroundInterval')
   }
   function startMonitor(session: Session, source: NonNullable<Session['monitorSource']> = 'manual') {
-    if (needsHelper(session.host)) return
+    if (needsHelper(session.host)) {
+      if (native?.fallback && source === 'manual') {
+        monitorRequested = true
+        void native.ensureHelper(true)
+      }
+      return
+    }
     session.setHistoryMinutes(monitorSetting('monitor.historyMinutes'))
     session.startMonitor(interval(session), source)
   }
@@ -673,18 +677,18 @@ export async function activate(ctx: v.ExtensionContext) {
       warnings: s?.warnings,
       refreshSeconds: monitorSetting('interval'),
       historyMinutes,
-      helper: needsHelper(board.host)
+      helper: native && needsHelper(board.host)
         ? {
-            state: native?.mode === 'never'
+            state: native.mode === 'never'
               ? 'disabled'
               : !v.workspace.isTrusted
                 ? 'untrusted'
-                : helperInstall
+                : native.installing
                   ? 'installing'
-                  : helperNeedsReload
+                  : native.needsReload
                     ? 'reload'
                     : 'required',
-            error: helperInstallError,
+            error: native.installError,
           }
         : undefined,
     }
@@ -790,13 +794,14 @@ export async function activate(ctx: v.ExtensionContext) {
           if (m.type === 'helperSettings')
             return v.commands.executeCommand('workbench.action.openSettings', '@id:resources.remote.helperMode')
           if (m.type === 'installHelper' || m.type === 'reloadWindow') {
-            if (!board.ready || m.host !== board.host || !needsHelper(board.host) || !v.workspace.isTrusted)
+            if (!native || !board.ready || m.host !== board.host || !needsHelper(board.host) || !v.workspace.isTrusted)
               return
             if (m.type === 'reloadWindow') {
-              if (helperNeedsReload && !helperInstall)
+              if (native.needsReload && !native.installing)
                 await v.commands.executeCommand('workbench.action.reloadWindow')
-            } else if (!helperNeedsReload) {
-              await install(true)
+            } else if (!native.needsReload) {
+              monitorRequested = true
+              await native.ensureHelper(true)
             }
             return
           }
@@ -822,6 +827,7 @@ export async function activate(ctx: v.ExtensionContext) {
           if (m.type === 'full') return showMonitor(board.host)
           if (m.type === 'stopMonitor' || m.type === 'disconnect') {
             if (typeof m.host !== 'string') return
+            if (m.host === native?.host) monitorRequested = false
             if (m.type === 'stopMonitor' || !m.host || m.host === native?.host) sessions.closeMonitor(m.host)
             else sessions.close(m.host)
             return
@@ -1148,79 +1154,44 @@ export async function activate(ctx: v.ExtensionContext) {
       const multiple = ['cut', 'copy', 'delete', 'download'].includes(action)
       await actions.run(action, folder, multiple || !item?.loc ? items : [loc])
     })
-  const attach = async () => {
-    if (!native || native.mode === 'never') return
-    const available = await native.connect()
-    const s = sessions.attach()
-    if (s && available) {
-      if (settings().get('remote.autoMonitor', true) && !s.monitoring) startMonitor(s, 'native')
-      await git.syncWorkspace()
-    }
-    refresh()
-    return available
-  }
-  async function install(inMonitor = false) {
+  register('installHelper', async () => {
     if (!native) throw Error(tr('Open a Remote-SSH, WSL or Dev Container folder first.'))
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
     if (native.mode === 'never') throw Error(native.unavailable)
-    const updateBoards = () => {
-      for (const board of boards) if (board.host === native.host) send(board)
-    }
-    if (!helperInstall) {
-      helperInstallError = undefined
-      helperNeedsReload = false
-      helperInstall = Promise.resolve()
-        .then(async () => {
-          const vsix = v.Uri.joinPath(ctx.extensionUri, 'dist', 'resources-remote.vsix')
-          await v.commands.executeCommand('workbench.extensions.installExtension', vsix)
-          helperNeedsReload = !(await attach())
-        })
-        .catch((error) => {
-          if (!(error instanceof v.CancellationError)) helperInstallError = message(error)
-          throw error
-        })
-        .finally(() => {
-          helperInstall = undefined
-          updateBoards()
-        })
-      updateBoards()
-    }
-    try {
-      await helperInstall
-    } catch (error) {
-      if (!inMonitor || native.info) throw error
-      return
-    }
-    if (helperNeedsReload && !inMonitor)
-      void v.window.showInformationMessage(
-        tr('Reload this remote window to activate Resources Remote Helper.'),
-      )
-  }
-  register('installHelper', () => install())
-  const offer = async () => {
-    if (!native || native.mode === 'never' || !v.workspace.isTrusted || (await attach())) return
-    const button = tr('Install Remote Helper')
-    const answer = await v.window.showInformationMessage(
-      native.mode === 'always'
-        ? native.unavailable
-        : tr('Files is using VS Code. Install Resources Remote Helper on {0} for Monitor and Git?', native.host),
-      button,
-    )
-    if (answer === button) await install()
-  }
+    await native.ensureHelper(true)
+  })
   if (native) {
+    const initialize = async () => {
+      if (native.mode === 'never' || !v.workspace.isTrusted) return
+      if (native.mode === 'auto' && native.kind === 'ssh-remote') return native.ensureHelper()
+      if ((await native.connect()) || native.mode !== 'always') return
+      const button = tr('Install Remote Helper')
+      if ((await v.window.showInformationMessage(native.unavailable, button)) === button)
+        await native.ensureHelper(true)
+    }
     sessions.attach()
     ctx.subscriptions.push(
-      v.workspace.onDidGrantWorkspaceTrust(() => safely(offer())),
+      native.onDidChangeHelper(() => {
+        if (!native.info) {
+          for (const board of boards) if (board.host === native.host) send(board)
+          return
+        }
+        const session = sessions.attach()
+        if (session && !session.monitoring && (monitorRequested || settings().get('remote.autoMonitor', true)))
+          startMonitor(session, monitorRequested ? 'manual' : 'native')
+        safely(git.syncWorkspace())
+        refresh()
+      }),
+      v.workspace.onDidGrantWorkspaceTrust(() => safely(initialize())),
       v.workspace.onDidChangeWorkspaceFolders(() => {
         refresh()
         safely(git.syncWorkspace())
       }),
       v.extensions.onDidChange(() => {
-        if (!native.info && v.workspace.isTrusted) safely(attach())
+        if (!native.info && v.workspace.isTrusted) safely(native.connect())
       }),
     )
-    safely(offer())
+    safely(initialize())
   }
   registerProfileManager(ctx, panel, render, sidebar, tree.profiles, storage, resources, browse, () =>
     git.recent.flatMap((x) => (x.loc ? [x.loc] : [])),

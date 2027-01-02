@@ -16,8 +16,8 @@ Suppose Jupyter listens on `127.0.0.1:8888` on each of two servers. You can open
 
 Read each row from **Remote Port** to **Forwarded Address**. The server heading identifies the machine running the application. The forwarded address is the one to use on your computer.
 
-1. Run **Resources: Manage SSH Tunnels** or open the **SSH Tunnels** panel. Choose **Forward a Port**.
-2. Select `lab-gpu`. If it is offline, choose **Connect**. Windows SSH also supports connecting through Files. For WSL or a running container, first [select the environment](getting-started.md#wsl-and-containers).
+1. Run **Resources: Manage SSH Tunnels** or open the **SSH Tunnels** panel. Choose **Add Port** beneath a server's port list, or use the add icon in the toolbar.
+2. Use the form at the bottom of the server's list. If you opened the form from the toolbar, select `lab-gpu`. If it is offline, choose **Connect**. Windows SSH also supports connecting through Files. For WSL or a running container, first [select the environment](getting-started.md#wsl-and-containers).
 3. Set **Remote Port** to `8888`. Leave **Local Port** on **Auto** and optionally name the rule `Jupyter`. For a destination reachable from the SSH host at a different address, use **Advanced → Remote Host**.
 4. Choose **Forward Port**. Read **Forwarded Address** in the panel. Click the address to open it over HTTP or choose **Copy Address** for another client.
 5. Repeat for `lab-cpu` with the same remote port. Select **All Servers** and filter by `Jupyter` to see both paths together.

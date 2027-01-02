@@ -14,6 +14,7 @@ export type WorkspaceInfo = {
   platform: string
   endpoint: string
   repos: NativeRepo[]
+  canOpenRepository?: boolean
 }
 export type RemoteEvent =
   | { type: 'selectedRepository'; path: string }
@@ -29,6 +30,7 @@ export type RemoteRequest =
   | { type: 'cancel'; target: string }
   | { type: 'draft'; path: string; value: string }
   | { type: 'status'; path: string }
+  | { type: 'openRepository'; path: string }
   | { type: 'exec'; command: string; args: string[]; options: object }
   | { type: 'fs'; method: string; args: any[] }
   | {

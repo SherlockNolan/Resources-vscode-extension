@@ -54,7 +54,8 @@ async function watch(options, onBuild) {
 
 async function stageExtension() {
   // Build once on a fresh checkout. Development scripts never replace the packaged entry point.
-  if (!existsSync('dist/session-worker.mjs') || !existsSync('dist/pty')) await import('../build.mjs')
+  if (!existsSync('dist/session-worker.mjs') || !existsSync('dist/pty') || !existsSync('dist/resources-remote.vsix'))
+    await import('../build.mjs')
   await mkdir(host, { recursive: true })
   await cp('dist', host + '/dist', {
     recursive: true,
@@ -159,12 +160,28 @@ async function run() {
       compiled = true
     },
   )
-  console.log('Resources Development Host  ' + origin + '  ' + resolve(host))
+  const developmentPath = resolve(host)
+  const workspacePath = resolve('.vscode/Resources.code-workspace')
+  console.log('Resources Development Host  ' + origin + '  ' + developmentPath)
   if (!launch) return
-  const args = ['--new-window', '--wait', '--extensionDevelopmentPath=' + host]
+  // The running VS Code process cannot resolve this path against our shell's cwd.
+  const args = ['--new-window', '--extensionDevelopmentPath=' + developmentPath, workspacePath]
   const cli =
     process.platform === 'win32'
-      ? spawn('cmd.exe', ['/d', '/c', 'code.cmd', ...args], { stdio: 'inherit' })
+      ? spawn(
+          'cmd.exe',
+          [
+            '/d',
+            '/v:off',
+            '/c',
+            'code.cmd --new-window "--extensionDevelopmentPath=%RESOURCES_DEV_PATH%" "%RESOURCES_DEV_WORKSPACE%"',
+          ],
+          {
+            stdio: 'inherit',
+            windowsVerbatimArguments: true,
+            env: { ...process.env, RESOURCES_DEV_PATH: developmentPath, RESOURCES_DEV_WORKSPACE: workspacePath },
+          },
+        )
       : spawn('code', args, { stdio: 'inherit' })
   cli.on('error', (error) => {
     console.error(error)
@@ -172,7 +189,10 @@ async function run() {
     void stop()
   })
   cli.on('exit', (code) => {
-    process.exitCode = code ?? 0
+    // VS Code may exit its CLI after handing the launch to a running window.
+    // Keep the dev server tied to this terminal so the webviews stay available.
+    if (code === 0 || stopping) return
+    process.exitCode = code ?? 1
     void stop()
   })
 }

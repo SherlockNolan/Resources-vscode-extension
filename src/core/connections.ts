@@ -220,6 +220,9 @@ export class Connections {
     }
     const mode = helperMode()
     if (mode === 'always' && !v.workspace.isTrusted) throw Error(tr('Helper Mode requires a trusted workspace.'))
+    // A new SSH monitor needs only the collector's shell transport. Reuse any
+    // existing Files session above, including its helper if one is running.
+    const plainMonitor = monitorFallback && !target && mode === 'auto'
     const session = new Session(
       host,
       this.config,
@@ -227,7 +230,7 @@ export class Connections {
       () => this.approve(host),
       undefined,
       target && runtimeFor(target, parent),
-      v.workspace.isTrusted ? mode : 'never',
+      v.workspace.isTrusted && !plainMonitor ? mode : 'never',
     )
     this.all.set(host, session)
     session.on('state', () => this.events.fire(host))

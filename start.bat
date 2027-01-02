@@ -13,4 +13,4 @@ if /i "%1"=="package" (
 )
 call pnpm run build
 if errorlevel 1 exit /b 1
-call code --new-window --extensionDevelopmentPath="%CD%"
+call code --new-window --extensionDevelopmentPath="%CD%" "%CD%\.vscode\Resources.code-workspace"

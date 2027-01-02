@@ -39,7 +39,7 @@ const steps: {
     glyph: 'remote',
     title: 'Connect only when you need to.',
     text: 'Pick an alias from ~/.ssh/config. System OpenSSH uses your keys, ssh-agent and jump hosts. Other servers stay offline.',
-    hint: 'Files and Monitor share a session. In a Remote-SSH, WSL or Dev Container window, Files reuses the connection. Install Remote Helper in a trusted workspace for Monitor and Git.',
+    hint: 'Auto installs Remote Helper in trusted Remote-SSH folders and on demand in WSL and Dev Containers. Monitor can also connect directly over SSH.',
     action: 'sshConfig',
     label: 'Open SSH Config',
   },

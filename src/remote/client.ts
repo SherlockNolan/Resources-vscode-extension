@@ -33,7 +33,8 @@ export function detectWorkspace(ctx: v.ExtensionContext) {
         ? 'VSCode-WSL:' + encodeURIComponent(first.authority.slice(4))
         : 'VSCode-Container:' + createHash('sha256').update(first.authority).digest('hex').slice(0, 12)
   if (!host) return
-  const client = (workspace = new WorkspaceClient(host, first))
+  const vsix = v.Uri.joinPath(ctx.extensionUri, 'dist', 'resources-remote.vsix')
+  const client = (workspace = new WorkspaceClient(host, first, vsix))
   ctx.subscriptions.push(client, {
     dispose() {
       if (workspace === client) workspace = undefined
@@ -43,7 +44,24 @@ export function detectWorkspace(ctx: v.ExtensionContext) {
 }
 export class WorkspaceClient {
   readonly mode = helperMode()
+  private disposed = false
+  private readonly helperChanges = new v.EventEmitter<void>()
+  readonly onDidChangeHelper = this.helperChanges.event
+  private setup?: Promise<boolean>
+  private finishSetup?: (ready: boolean) => void
+  private installCommand?: Promise<void>
+  private handshakeError?: string
+  installError?: string
+  needsReload = false
+  get installing() {
+    return !!this.setup && !this.info
+  }
+  get fallback() {
+    return this.mode === 'auto' && !this.info && v.workspace.isTrusted
+  }
   get unavailable() {
+    if (this.installing) return tr('Installing Remote Helper…')
+    if (this.installError) return this.installError
     return this.mode === 'never'
       ? tr('Remote Helper is disabled. Change Remote Helper Mode and reload the window.')
       : tr('Install Resources Remote Helper in this remote window first.')
@@ -59,8 +77,10 @@ export class WorkspaceClient {
   constructor(
     readonly host: string,
     readonly base: v.Uri,
+    private readonly vsix: v.Uri,
   ) {
     this.subscriptions.push(
+      this.helperChanges,
       this.events,
       v.commands.registerCommand(take, (id: string) => {
         const req = this.pending.get(id)
@@ -101,17 +121,103 @@ export class WorkspaceClient {
   }
   async connect() {
     if (this.info) return true
-    if (this.mode === 'never' || !v.workspace.isTrusted) return false
-    return (this.connecting ??= this.request<WorkspaceInfo>({ type: 'hello', channel: this.channel })
+    if (this.disposed || this.mode === 'never' || !v.workspace.isTrusted) return false
+    if (this.connecting) return this.connecting
+    const attempt = this.request<WorkspaceInfo>({ type: 'hello', channel: this.channel })
       .then((info) => {
-        if (info?.protocol !== protocol) return false
+        if (this.disposed || !v.workspace.isTrusted) return false
+        if (this.info) return true
+        if (info?.protocol !== protocol) throw Error(tr('Incompatible Remote Helper version.'))
         this.info = info
+        this.needsReload = false
+        this.installError = undefined
+        this.finishSetup?.(true)
+        this.helperChanges.fire()
         return true
       })
-      .catch(() => false)
+      .catch((error) => {
+        this.handshakeError = error instanceof Error ? error.message : String(error)
+        return false
+      })
       .finally(() => {
+        if (this.connecting === attempt) this.connecting = undefined
+      })
+    this.connecting = attempt
+    return attempt
+  }
+  ensureHelper(explicit = false): Promise<boolean> {
+    if (this.info) return Promise.resolve(true)
+    if (this.disposed || !v.workspace.isTrusted || this.mode === 'never') return Promise.resolve(false)
+    if (this.setup) return this.setup
+    if (!explicit && (this.installError || this.mode !== 'auto')) return Promise.resolve(false)
+    this.installError = undefined
+    this.setup = this.install().finally(() => {
+      this.setup = undefined
+      if (this.info || this.disposed) return
+      this.helperChanges.fire()
+      if (this.installError) this.showFailure(this.installError)
+    })
+    this.helperChanges.fire()
+    return this.setup
+  }
+  private showFailure(reason: string) {
+    const action = this.needsReload ? tr('Reload Window') : tr('Retry')
+    void v.window.showWarningMessage(reason, action).then((choice) => {
+      if (choice !== action || this.disposed || this.info || reason !== this.installError) return
+      if (this.needsReload) void v.commands.executeCommand('workbench.action.reloadWindow')
+      else void this.ensureHelper(true)
+    })
+  }
+  private async install() {
+    const seconds = 30
+    let stage = tr('Remote Helper handshake')
+    let timer: NodeJS.Timeout | undefined
+    let timedOut = false
+    // VS Code may announce activation before its install command returns.
+    const attached = new Promise<boolean>((resolve) => {
+      this.finishSetup = resolve
+    })
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true
         this.connecting = undefined
-      }))
+        reject(Error(tr('Timed out after {0} seconds waiting for {1}.', seconds, stage)))
+      }, seconds * 1000)
+    })
+    const run = async () => {
+      if ((await this.connect()) || this.info) return true
+      if (timedOut || this.disposed || !v.workspace.isTrusted) return false
+      if (!this.needsReload) {
+        stage = tr('VS Code extension installation')
+        // Retrying a timed-out VSIX command must not start a second installation.
+        this.installCommand ??= Promise.resolve(
+          v.commands.executeCommand<void>('workbench.extensions.installExtension', this.vsix),
+        ).finally(() => {
+          this.installCommand = undefined
+        })
+        await this.installCommand
+        stage = tr('Remote Helper activation')
+        if (await this.connect()) return true
+      }
+      if (timedOut || this.disposed) return false
+      this.needsReload = true
+      throw Error(
+        [this.handshakeError, tr('Reload this remote window to activate Resources Remote Helper.')].join(' '),
+      )
+    }
+    try {
+      return await Promise.race([run(), attached, deadline])
+    } catch (error) {
+      if (this.info) return true
+      if (!this.disposed) {
+        const reason = error instanceof Error ? error.message : String(error)
+        this.installError = tr('Remote Helper setup failed on {0}. {1}', this.host, reason)
+      }
+      return false
+    } finally {
+      this.finishSetup = undefined
+      clearTimeout(timer)
+    }
   }
   async request<T = void>(
     req: RemoteRequest,
@@ -120,6 +226,10 @@ export class WorkspaceClient {
   ): Promise<T> {
     signal?.throwIfAborted()
     if (!v.workspace.isTrusted) throw Error(tr('Trust this workspace first'))
+    if (this.fallback && req.type !== 'hello' && req.type !== 'cancel') {
+      await this.ensureHelper()
+      signal?.throwIfAborted()
+    }
     if (this.mode === 'never' || (req.type !== 'hello' && !this.info)) throw Error(this.unavailable)
     const id = randomUUID()
     const cancel = () => {
@@ -161,7 +271,10 @@ export class WorkspaceClient {
     )
   }
   private files = new FileChannel((req) => this.request(req))
-  private async fallback(path: string) {
+  async readFile(path: string) {
+    return Buffer.from(await v.workspace.fs.readFile(this.uri(path)))
+  }
+  private async fallbackStat(path: string) {
     const stat = await v.workspace.fs.stat(this.uri(path))
     const directory = !!(stat.type & v.FileType.Directory),
       link = !!(stat.type & v.FileType.SymbolicLink)
@@ -182,7 +295,7 @@ export class WorkspaceClient {
         signal?.throwIfAborted()
         const entries = await Promise.all(
           names.slice(i, i + 32).map(async ([filename]) => {
-            const attrs = await this.fallback(v.Uri.joinPath(this.uri(path), filename).path).catch(
+            const attrs = await this.fallbackStat(v.Uri.joinPath(this.uri(path), filename).path).catch(
               () => undefined,
             )
             return attrs ? { filename, attrs } : undefined
@@ -202,7 +315,7 @@ export class WorkspaceClient {
     switch (method) {
       case 'stat':
       case 'lstat':
-        result = this.info ? await this.files.call<T>(method, key) : await this.fallback(key)
+        result = this.info ? await this.files.call<T>(method, key) : await this.fallbackStat(key)
         break
       case 'mkdir':
         await fs.createDirectory(this.uri(key))
@@ -221,6 +334,8 @@ export class WorkspaceClient {
     return result as T
   }
   dispose() {
+    this.disposed = true
+    this.finishSetup?.(false)
     this.pending.clear()
     this.streams.clear()
     for (const item of this.subscriptions) item.dispose()

@@ -12,6 +12,7 @@ Use the Command Palette (`Ctrl+Shift+P`) to search for **Resources** or **Resour
 | --- | --- | --- |
 | See which environments are available and choose a profile | **Resources: Resources Manager · Workspace Profiles…** | [Environments and profiles](design.md#environments-and-profiles) |
 | Use an SSH alias, key, or jump host | **Resources: Edit SSH Configuration** | [Connect a machine](getting-started.md#connect-a-linux-server) |
+| Check when Resources installs the Remote Helper | **Settings** → `@id:resources.remote.helperMode` | [How Auto works](getting-started.md#how-auto-works) |
 | Keep a set of project folders together | **Explorer → Resources Workspace** | [Workspace profiles](files.md#workspace-profiles) |
 | Browse a directory or edit a remote file | **Resources: Open in Resources Files** | [Files and shortcuts](files.md) |
 | Find a file by name or a line of code | **Resources: Go to File** or **Resources Search** | [Search scope and filters](files.md#search-by-name-or-content) |

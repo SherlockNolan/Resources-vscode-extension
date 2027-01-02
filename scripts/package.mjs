@@ -1,5 +1,5 @@
 import { createVSIX } from '@vscode/vsce'
-import { readFile, access, cp, copyFile, mkdir } from 'node:fs/promises'
+import { readFile, access, copyFile, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 for (const file of [
   'session-worker.mjs',
@@ -23,21 +23,10 @@ const helper = JSON.parse(await readFile('remote-helper/package.json', 'utf8'))
 if (helper.version !== version) throw Error('Helper version mismatch')
 if (publisher !== 'SherlockNolan' || helper.publisher !== publisher)
   throw Error('Resources and Remote Helper must use Marketplace publisher SherlockNolan')
-await cp('licenses', 'remote-helper/dist/licenses', { recursive: true })
-for (const file of ['LICENSE', 'COMMERCIAL-LICENSE.md', 'THIRD-PARTY-NOTICES.md'])
-  await copyFile(file, 'remote-helper/dist/' + file)
 const output = resolve('artifacts', 'vsix', version)
 await mkdir(output, { recursive: true })
 const packagePath = (extension) => resolve(output, `${publisher}.${extension}-${version}.vsix`)
-const helperPackage = packagePath(helper.name)
-await createVSIX({
-  cwd: resolve('remote-helper'),
-  packagePath: helperPackage,
-  dependencies: false,
-  githubBranch: 'main',
-  skipLicense: true,
-})
-await copyFile(helperPackage, 'dist/resources-remote.vsix')
+await copyFile('dist/resources-remote.vsix', packagePath(helper.name))
 await createVSIX({
   packagePath: packagePath(name),
   dependencies: false,

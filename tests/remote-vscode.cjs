@@ -18,7 +18,7 @@ exports.run = async () => {
     return fs.writeFile(results, JSON.stringify(messages, null, 2))
   }
   try {
-    const { app, repo, uri, helperInstalls, prompts } = await v.extensions
+    const { app, repo, uri, helperInstalls, prompts, finishInstall, nativeOpens } = await v.extensions
       .getExtension('SherlockNolan.resources')
       .activate()
     const { sessions, git, storage, provider, tree } = app
@@ -42,10 +42,22 @@ exports.run = async () => {
     assert.equal(git.online(loc.host), false)
     await report('Current folder auto-detected. Files works before helper install and no other host opens.')
     const session = sessions.get(loc.host)
+    if (peer.mode === 'auto') {
+      if (peer.kind === 'ssh-remote') await wait(() => helperInstalls.length === 1, 'automatic SSH install')
+      else assert.equal(helperInstalls.length, 0)
+      await v.commands.executeCommand('resources.git.full', { rootUri: uri })
+      await wait(() => helperInstalls.length === 1 && nativeOpens.length === 1, 'Git fallback during install')
+      assert.equal(nativeOpens[0], uri.path.replace(/^\/([a-z]:\/)/i, '$1'))
+      assert.equal((await storage.read({ host: loc.host, path: loc.path + '/sample.txt' })).toString(), 'hello\n')
+      await git.scan(loc)
+      assert.ok(git.recent.some((item) => item.loc?.host === loc.host && item.loc.path === loc.path))
+      assert.ok(peer.installing)
+      await report('Auto opens native Git, scans repositories and reads files during installation.')
+    }
     await v.commands.executeCommand('resources.monitor', loc.host)
     await wait(() => [...app.boards].some((board) => board.host === loc.host && board.ready), 'Monitor ready')
     assert.equal(session.monitoring, false)
-    assert.equal(helperInstalls.length, 0)
+    assert.equal(helperInstalls.length, peer.mode === 'auto' ? 1 : 0)
     if (peer.mode === 'never') {
       assert.equal(await peer.connect(), false)
       await assert.rejects(peer.exec('whoami', []), /disabled/)
@@ -54,10 +66,14 @@ exports.run = async () => {
       await report('Never keeps VS Code Files access without a helper handshake or monitor.')
       return
     }
+    finishInstall()
+    if (peer.mode === 'always') await v.commands.executeCommand('resources.installHelper')
+    await wait(() => peer.info && session.monitoring, 'automatic helper handshake and sampling')
+    if (peer.mode === 'auto') await wait(() => [...git.tabs].some((tab) => tab.repo), 'pending Git tab attached')
     await v.commands.executeCommand('resources.installHelper')
     assert.equal(helperInstalls.length, 1)
     assert.match(helperInstalls[0].path, /\/dist\/resources-remote\.vsix$/)
-    await wait(() => peer.info && session.monitoring, 'automatic helper handshake and sampling')
+    assert.ok((await fs.stat(helperInstalls[0].fsPath)).size > 0)
     await report(
       'Monitor opens before helper setup. The install command uses the bundled VSIX and starts sampling.',
     )
@@ -80,9 +96,9 @@ exports.run = async () => {
     repo.inputBox.value = 'edited'
     await wait(() => git.scm.input(r)?.value === 'edited', 'draft from native SCM')
     await v.commands.executeCommand('resources.git.full', { rootUri: uri })
-    await wait(() => [...git.tabs].some((tab) => tab.ready && tab.repo === r), 'full Git')
+    await wait(() => [...git.tabs].some((tab) => tab.p.active && tab.ready && tab.repo === r), 'full Git')
     await report('Real Git history, native SCM entry and two-way drafts share one repository.')
-    const remoteTab = [...git.tabs].find((tab) => tab.repo === r)
+    const remoteTab = [...git.tabs].find((tab) => tab.p.active && tab.repo === r)
     await git.togglePin(remoteTab)
     await wait(
       () => remoteTab.pinned && !v.window.tabGroups.activeTabGroup.activeTab.isPreview,
@@ -93,6 +109,8 @@ exports.run = async () => {
       windowsHide: true,
     })
     const second = v.Uri.file(secondPath)
+    assert.ok(peer.info.canOpenRepository)
+    assert.ok(!peer.native({ host: loc.host, path: second.path }))
     const scm = v.scm.createSourceControl('git', 'Second native repository', second)
     try {
       // Native SCM passes a SourceControl in the workspace extension host.
@@ -106,10 +124,48 @@ exports.run = async () => {
       )
       assert.ok([...git.tabs].some((tab) => tab.repo === r))
       assert.equal(sessions.all.size, 1)
+      const current = [...git.repos.values()].find((x) => x.loc.path === second.path)
+      assert.ok(peer.native(current.loc))
+      assert.equal(git.scm.controllers.size, 0)
+      const native = (await v.extensions.getExtension('vscode.git').activate()).getAPI(1)
+      const opened = native.repositories.find((x) => x.rootUri.path === second.path)
+      assert.ok(opened)
+      git.scm.input(current).value = 'second draft'
+      await wait(() => opened.inputBox.value === 'second draft', 'new native repo draft')
+      assert.equal(repo.inputBox.value, 'edited')
     } finally {
       scm.dispose()
     }
     await report('Remote SCM opens the exact selected repository through the workspace helper.')
+    const fallback = { host: loc.host, path: loc.path + '/fallback' }
+    execFileSync('git', ['init', '-q', path.join(repo.rootUri.fsPath, 'fallback')], { windowsHide: true })
+    const request = peer.request.bind(peer)
+    const requested = []
+    peer.request = async (req, ...args) => {
+      if (req.type !== 'openRepository') return request(req, ...args)
+      requested.push(req.path)
+      throw Error('Git unavailable')
+    }
+    try {
+      const other = await git.load(fallback)
+      const controller = git.scm.controllers.get(other.key)
+      assert.ok(controller)
+      assert.equal(controller.scm.rootUri.scheme, 'vscode-remote')
+      controller.scm.inputBox.value = 'fallback draft'
+      await git.refresh(other)
+      await git.scm.preferNative({ loc: { ...fallback, host: 'unrelated-host' } })
+      assert.deepEqual(requested, [fallback.path])
+      assert.equal(git.scm.input(other).value, 'fallback draft')
+      // Helpers released before active opening still advertise existing repositories.
+      delete peer.info.canOpenRepository
+      await git.scm.preferNative(other)
+      assert.deepEqual(requested, [fallback.path])
+      assert.equal(git.scm.input(r).value, 'edited')
+    } finally {
+      peer.info.canOpenRepository = true
+      peer.request = request
+    }
+    await report('Unavailable Git falls back once. Other hosts never use this workspace helper.')
     const file = { ...loc, path: loc.path + '/data.bin' }
     const bytes = Buffer.alloc(150000, 0xff)
     bytes[10] = 0

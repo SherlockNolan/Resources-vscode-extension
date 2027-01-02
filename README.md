@@ -33,7 +33,7 @@ Review a local Git commit, edit `train.py` on `lab-gpu`, check which GPUs are fr
 
 **Try it offline.** Run **Resources: Quick Start** from the Command Palette for six interactive examples. The tour uses sample data and leaves your hosts disconnected. Choose **Read the user guide** in the tour to open the illustrated guide bundled with the extension. The interface follows the VS Code display language and supports English and Simplified Chinese.
 
-Already in a Remote-SSH, WSL or Dev Container window? Files uses the current connection. Install the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) there for Monitor and Git. For Windows SSH, select the host in Files. For WSL and running Docker containers, use [Connect to Environment](docs/getting-started.md#wsl-and-containers).
+Already in a Remote-SSH, WSL or Dev Container window? Files uses the current connection. By default, Resources installs the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) in the background when you open a trusted Remote-SSH folder. In trusted WSL and Dev Container windows, it installs the helper when needed. For Windows SSH, select the host in Files. For WSL and running Docker containers, use [Connect to Environment](docs/getting-started.md#wsl-and-containers).
 
 ## Set up a workspace for each task
 
@@ -102,7 +102,7 @@ The [illustrated workflow](docs/README.md#example-workflow) uses sample data and
 | Running Linux containers | Docker CLI on this computer or a connected Linux SSH host | Yes | Container shell |
 | Current VS Code WSL or Dev Container folder | VS Code Files and Remote Helper for Git | With Remote Helper | VS Code remote terminal |
 
-By default, [Remote Helper Mode](docs/getting-started.md#choose-a-helper-mode) shares a temporary helper across Files, commands and Git on direct SSH, WSL and container connections with Node.js 18+ available. SSH file access falls back to SFTP if the helper is unavailable. Git runs on the machine that holds the repository. The [getting started guide](docs/getting-started.md#requirements) covers shell, authentication, and GPU dependencies.
+With the default [Remote Helper Mode](docs/getting-started.md#choose-a-helper-mode), Monitor reuses an existing session or connects directly over SSH. Other direct SSH, WSL and container connections try a temporary helper for Files, commands and Git when Node.js 18+ is available. SSH file access falls back to SFTP if the helper is unavailable. Git runs on the machine that holds the repository. The [getting started guide](docs/getting-started.md#requirements) covers shell, authentication, and GPU dependencies.
 
 ## Acknowledgments
 

@@ -5,7 +5,10 @@
       "name": "Resources",
       "type": "extensionHost",
       "request": "launch",
-      "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "${workspaceFolder}/.vscode/Resources.code-workspace"
+      ],
       "outFiles": ["${workspaceFolder}/dist/**/*.js"]
     },
     {
@@ -13,7 +16,10 @@
       "type": "extensionHost",
       "request": "launch",
       "preLaunchTask": "Resources: Prepare HMR",
-      "args": ["--extensionDevelopmentPath=${workspaceFolder}/.test-output/dev-host"],
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/.test-output/dev-host",
+        "${workspaceFolder}/.vscode/Resources.code-workspace"
+      ],
       "outFiles": ["${workspaceFolder}/.test-output/dev-host/dist/extension.js"]
     }
   ]

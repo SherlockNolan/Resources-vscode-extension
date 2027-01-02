@@ -2480,7 +2480,7 @@
     "test": "node --test --test-concurrency=1 tests/*.test.cjs",
     "test:ui": "node tests/explorer-ui.cjs && node tests/webviews.cjs && node tests/git-ui.cjs && node tests/tunnels-ui.cjs",
     "package": "pnpm run build && node scripts/package.mjs",
-    "test:git-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1",
+    "test:git-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1 && pwsh.exe -NoProfile -File scripts/test-git-host.ps1 -Suite git-native",
     "test:remote-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1 -Suite remote",
     "test:files-host": "pwsh.exe -NoProfile -File scripts/test-git-host.ps1 -Suite files"
   },

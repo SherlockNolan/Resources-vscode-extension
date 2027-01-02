@@ -33,9 +33,13 @@ pnpm run check
 pnpm run build
 ```
 
+The build includes `dist/resources-remote.vsix` so you can test automatic Remote Helper installation from the development host. Rebuild and restart `pnpm dev` after changing the helper to refresh the bundled VSIX.
+
 Open the checkout in VS Code. Press `F5` with the **Resources** launch configuration to start an Extension Development Host. Open **Explorer → Resources Locations → Local** to try the file browser without a server. After changing source files, rebuild and reload the development window.
 
 On Windows, `start.bat` installs missing dependencies, builds the extension, and launches a development window using the `code` CLI. Use `start.bat check` for type checking, a build, and the automated tests.
+
+Both launch configurations, `pnpm dev` and `start.bat` open `.vscode/Resources.code-workspace`. This empty workspace lets VS Code display the built-in Git provider without opening the extension checkout as a project.
 
 ## Live development
 
@@ -84,7 +88,7 @@ Run these checks from the project root after building.
 | `pnpm run test:ui` | Files, Monitor, Git, and tunnel webviews in Chrome. Set `CHROME_PATH` to the browser executable if needed. |
 | `node tests/webviews.cjs --english` | Files and Monitor with English labels |
 | `pnpm run test:files-host` | Files inside an isolated VS Code instance on Windows |
-| `pnpm run test:git-host` | Git Source Control, accounts, and activity inside an isolated VS Code instance on Windows |
+| `pnpm run test:git-host` | Git Source Control, accounts and activity in isolated windows on Windows. Covers the folderless fallback and clicks the native Commit button in a temporary repository. |
 | `pnpm run test:remote-host` | Run the UI and helper bundles with a simulated Remote-SSH folder inside an isolated VS Code instance. Uses a temporary Git repository, real VS Code commands, and the Windows collector. |
 
 The Windows host tests use PowerShell 7 and `code.cmd` on `PATH`. The separate `tests/vscode.cjs` extension-host suite stays offline unless you set `RESOURCES_TEST_HOST`.

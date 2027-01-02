@@ -133,7 +133,9 @@ The filter button narrows the names already loaded. It sends no directory reques
 
 Workspace searches include VS Code folders and the current Resources profile. The search tree groups matches by host and root. Offline hosts stay disconnected. Open a matching line, copy its file with Ctrl+C or cut it with Ctrl+X. The native shortcuts remain unchanged until you enable [shortcut overrides](settings.md#search-and-transfers).
 
-On Windows, unfiltered name searches can use a running Everything instance. Resources also enumerates paths to cover unindexed folders. Text search runs on the file host with ripgrep when available. Linux can use grep and Windows SSH can use PowerShell. Regex syntax can vary across engines. The index records paths, never file contents. Workspace indexes live on this computer. Temporary folders use memory only. **Manage Search Cache** shows usage by host and folder.
+In a trusted remote window, [Auto](getting-started.md#how-auto-works) lets you search before the Remote Helper is ready, even if [setup fails](troubleshooting.md#remote-helper-setup). Resources uses VS Code to list names and read text files up to **8 MiB each** for local matching. Narrow the folder or file pattern to reduce data transfer. Background indexing for that host waits for the helper.
+
+On Windows, unfiltered name searches can use a running Everything instance. Resources also enumerates paths to cover unindexed folders. Text search normally runs on the file host with ripgrep when available. Linux can use grep and Windows SSH can use PowerShell. Regex syntax can vary across engines. The index records paths, never file contents. Workspace indexes live on this computer. Temporary folders use memory only. **Manage Search Cache** shows usage by host and folder.
 
 Background indexing skips large folders. An explicit search asks whether to continue, skip once or exclude the folder from the current profile. Partial results remain visible. Reset exclusions in **Manage Search Cache**, then run the query again.
 

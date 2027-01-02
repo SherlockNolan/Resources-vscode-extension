@@ -65,13 +65,17 @@ exports.activate = async (ctx) => {
     },
   )
   const helperInstalls = []
+  const install = Promise.withResolvers()
+  const nativeOpens = []
   const commands = shadow(v.commands, {
     async executeCommand(id, ...args) {
       if (id === 'workbench.extensions.installExtension') {
         helperInstalls.push(args[0])
+        await install.promise
         await start()
         return
       }
+      if (id === 'git.openRepository') nativeOpens.push(args[0])
       if (!id.startsWith('_resources.')) return v.commands.executeCommand(id, ...args)
       return wire(await v.commands.executeCommand(id, ...wire(args)))
     },
@@ -111,5 +115,5 @@ exports.activate = async (ctx) => {
     await new Promise((resolve) => setTimeout(resolve, 150))
     return buttons[0]
   }
-  return { app, repo, uri, helperInstalls, prompts }
+  return { app, repo, uri, helperInstalls, prompts, finishInstall: install.resolve, nativeOpens }
 }

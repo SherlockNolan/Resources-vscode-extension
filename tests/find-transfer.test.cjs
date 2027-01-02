@@ -80,6 +80,31 @@ test('names and content filter in the same scope, include and exclude paths, rep
   assert.deepEqual(await engine.cache.info(), [])
   assert.notEqual(indexId(root, 'user1'), indexId(root, 'user2'))
 })
+test('workspace searches use VS Code Files without commands or persistent indexes during setup', async (t) => {
+  const cache = await dir(t)
+  const root = { host: 'remote', path: '/project' }
+  const workspace = {
+    fallback: true,
+    readFile: async (file) => {
+      assert.equal(file, '/project/src/sample.txt')
+      return Buffer.from('hello\nworld')
+    },
+  }
+  const files = new Storage(() => ({ workspace, exec: () => assert.fail('unexpected remote command') }))
+  files.directory = async function* (base) {
+    const directory = base.path === root.path
+    yield [{ ...child(base, directory ? 'src' : 'sample.txt'), name: directory ? 'src' : 'sample.txt', directory }]
+  }
+  files.stat = async () => ({ mode: 0o100644, size: 11 })
+  const engine = new Discovery(files, cache.path, () => budget, 'rg', () => false)
+  const rows = []
+  const sink = { push: (hits) => rows.push(...hits), partial: assert.fail }
+  await engine.run(root, emptyQuery, sink, signal(), true, 'index')
+  await engine.run(root, { ...emptyQuery, name: 'sample' }, sink, signal(), true)
+  await engine.run(root, { ...emptyQuery, content: true, text: 'world' }, sink, signal(), true)
+  assert.deepEqual(rows.map((r) => [r.name, r.line]), [['sample.txt', undefined], ['sample.txt', 2]])
+  assert.deepEqual(await engine.cache.info(), [])
+})
 test('oversized subtree prompts only on demand, other folders can finish, skip then resume', async (t) => {
   const root = await dir(t),
     cache = await dir(t)
