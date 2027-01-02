@@ -296,18 +296,10 @@ export class FilesSidebar {
       if (!this.profiles.opened) return
     }
     const profile = this.profiles.active
-    const missing = (items: Location[]) => {
-      const saved = new Set(this.profiles.active.roots.map(locationId))
-      return items.filter((folder) => !saved.has(locationId(folder)))
-    }
-    const additions = missing(folders)
+    const saved = new Set(profile.roots.map(locationId))
+    const additions = folders.filter((folder) => !saved.has(locationId(folder)))
     if (additions.length) {
       await this.profiles.add(additions)
-      if (this.profiles.opened?.id !== profile.id) return
-      // A delayed storage notification can replace the just-written profile snapshot.
-      // Merge only absent roots, once, into the original profile.
-      const pending = missing(additions)
-      if (pending.length) await this.profiles.add(pending, profile.id)
       if (this.profiles.opened?.id !== profile.id) return
       this.titles()
       this.tree.refresh()

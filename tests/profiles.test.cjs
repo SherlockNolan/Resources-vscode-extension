@@ -21,6 +21,22 @@ const remote = (host, path) => ({ host, path })
 const a = remote('A', '/code/train'),
   b = remote('B', '/code/train'),
   z = remote('B', '/code/alpha')
+test('a stale storage notification during add keeps concurrent roots and profile edits', async () => {
+  const state = new State()
+  const profiles = new Profiles(state, new State())
+  await profiles.add([a])
+  let overwritten = false
+  state.update = async (key, value) => {
+    if (!overwritten && Array.isArray(value) && value[0]?.roots) {
+      overwritten = true
+      value = [{ ...value[0], roots: [a, z], name: 'Renamed' }]
+    }
+    state.set(key, value)
+  }
+  await profiles.add([b])
+  assert.equal(profiles.active.name, 'Renamed')
+  assert.deepEqual(profiles.active.roots, [a, z, b])
+})
 test('project aliases are scoped to profiles and follow physical moves on the same host', async () => {
   const state = new State()
   const profiles = new Profiles(state, new State())

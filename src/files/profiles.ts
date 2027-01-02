@@ -211,6 +211,13 @@ export class Profiles {
     const roots = new Map(profile.roots.map((r) => [locationId(r), r]))
     for (const loc of folders) roots.set(locationId(loc), canonical(loc))
     await this.update({ roots: [...roots.values()] }, profile.id)
+    // A delayed VS Code storage notification can replace the just-written snapshot.
+    // Retry once, preserving the latest roots and any concurrent edits to this profile.
+    const current = this.all.find((p) => p.id === profile.id)
+    if (!current) return
+    const saved = new Map(current.roots.map((r) => [locationId(r), r]))
+    for (const loc of folders) saved.set(locationId(loc), canonical(loc))
+    if (saved.size > current.roots.length) await this.update({ roots: [...saved.values()] }, profile.id)
     if (this.openedId === profile.id) this.onOpen?.()
     else if (id === undefined) await this.select(profile.id, false)
   }
