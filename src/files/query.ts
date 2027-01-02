@@ -1,5 +1,7 @@
 import type { Location, SearchOptions } from '../types'
 export interface Query extends SearchOptions {
+  changedOnly: boolean
+  openOnly: boolean
   content: boolean
   name: string
   text: string
@@ -15,6 +17,8 @@ export interface Query extends SearchOptions {
   ignore: boolean
 }
 export const emptyQuery: Query = {
+  changedOnly: false,
+  openOnly: false,
   content: false,
   name: '',
   text: '',
@@ -32,4 +36,4 @@ export const emptyQuery: Query = {
   wholeWord: false,
   regex: false,
 }
-export type Scope = Location & { id: string; online: boolean }
+export type Scope = Location & { id: string; online: boolean; kind?: string; label?: string }

@@ -126,12 +126,18 @@ The filter button narrows the names already loaded. It sends no directory reques
 
 | Entry point | Scope and operation |
 | --- | --- |
-| **Resources Search** in the Activity Bar | Search code and text. Expand **Locations** to choose hosts and roots. Open the full page to carry over the current query and selections. |
+| **Resources Search** in the Activity Bar | Choose **Contents** for text or **Files** for names. Expand **Search In** to select environments and folders. Open the full page to carry over the query and selections. |
 | **Resources: Go to File** | Type part of a name or path. Recent files appear first, then indexed paths. Select a result to open it. |
-| **Resources: Open Full Search** | Choose **Files** or **Contents**. Combine file name, comma-separated include and exclude globs, extensions, sizes in KB and modification dates. Each root returns up to 2,500 hits. |
+| **Resources: Open Full Search** | Use the same modes and filters with a larger results area. Toggle the read-only preview to inspect matching lines. Each root returns up to 2,500 hits. |
 | **Advanced Search Here** | Open the full search UI with only the current directory checked. |
 
-Workspace searches include VS Code folders and the current Resources profile. The search tree groups matches by host and root. Offline hosts stay disconnected. Open a matching line, copy its file with Ctrl+C or cut it with Ctrl+X. The native shortcuts remain unchanged until you enable [shortcut overrides](settings.md#search-and-transfers).
+**Current Workspace** combines VS Code folders and the current Resources profile. Check an environment to include its folders or check folders individually. Collapsing a group keeps the selection. Offline hosts stay disconnected.
+
+Choose **Custom Folders** to start with the currently checked folders. Hover over **Search In** or move keyboard focus there. Use **+** beside the dropdown to [pick folders across environments](design.md#from-a-picker-address-to-a-file). The **×** on a folder removes it from this list only. Both scopes remember their checks separately for each profile in the current VS Code workspace. Even an empty selection is remembered. Go to File keeps its own scope.
+
+Open **…** below the query to include or exclude patterns such as `src/**` and `**/dist/**`. The include field can restrict results to changed files or open editors. **More Filters** adds extensions, sizes in KB and modification dates. Press Enter to search. Select a match to open it, copy its file with Ctrl+C or cut it with Ctrl+X. The native shortcuts remain unchanged until you enable [shortcut overrides](settings.md#search-and-transfers).
+
+In a trusted workspace, expand the arrow beside **Contents** search to enter replacement text. **Replace All** applies only to returned lines, including when the search reached a limit. Review the sample and affected files before confirming. If a line changed or its excerpt was truncated, run a narrower search or edit the file directly. The edits open in VS Code for review, saving or undo.
 
 In a trusted remote window, [Auto](getting-started.md#how-auto-works) lets you search before the Remote Helper is ready, even if [setup fails](troubleshooting.md#remote-helper-setup). Resources uses VS Code to list names and read text files up to **8 MiB each** for local matching. Narrow the folder or file pattern to reduce data transfer. Background indexing for that host waits for the helper.
 

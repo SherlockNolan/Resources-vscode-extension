@@ -235,6 +235,13 @@ export async function activate(ctx: v.ExtensionContext) {
     render,
     register,
     browse,
+    (title, extra) => sidebar.pickFolders(title, extra),
+    () =>
+      [...git.repos.values()].flatMap((repo) =>
+        repo.state.files
+          .filter((change) => !change.file.endsWith('/'))
+          .map((change) => repo.file(change.file)),
+      ),
   )
   const tools = registerFileTools(ctx, sessions, storage, tree, ops, provider, render, register)
   const sidebar = new FilesSidebar(

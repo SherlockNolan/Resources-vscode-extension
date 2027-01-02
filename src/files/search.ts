@@ -1,5 +1,6 @@
 import { Script, createContext } from 'node:vm'
 import { tr } from '../i18n'
+import type { Query } from './query'
 import type { SearchOptions } from '../types'
 import { buildFilenameSearchCommand, LEGACY_TOOLS } from './searchCommandBuilder'
 
@@ -11,6 +12,8 @@ export function compileSearch(text: string, options: SearchOptions) {
   const word = '[\\p{L}\\p{M}\\p{N}_]'
   const pattern = options.wholeWord ? '(?<!' + word + ')(?:' + source + ')(?!' + word + ')' : source
   try {
+    // An incomplete character class must not consume the closing word boundary.
+    if (options.wholeWord && options.regex) new RegExp(source, 'u')
     return new RegExp(pattern, options.caseSensitive ? 'u' : 'iu')
   } catch {
     throw new Error(tr('Invalid regular expression'))
@@ -43,6 +46,32 @@ export function localMatcher(pattern: RegExp, regex: boolean) {
     names: (values: string[]): boolean[] => bounded(matchNames, values),
     line: (values: string[]): number => bounded(firstLine, values),
   }
+}
+
+// Never evaluate user-provided source. Bound regex work just as we do in localMatcher.
+const replaceLines = new Script(`let total = 0; lines.map(line=>line.replace(pattern,(match,...args)=>{
+  const groups=typeof args.at(-1)==='object'?args.pop():undefined
+  args.splice(-2)
+  let text=regex?replacement.replace(/\\$(\\$|&|[0-9]{1,2}|<[^>]+>)/g,(token,key)=>{
+    if(key==='$')return '$'
+    if(key==='&'||key==='0')return match
+    if(key.startsWith('<'))return groups?groups[key.slice(1,-1)]??'':token
+    const n=Number(key)
+    return n>0&&n<=args.length?args[n-1]??'':token
+  }):replacement
+  total += text.length
+  if (total > 8388608) throw new RangeError('Replacement too large')
+  if(!preserve||!match||match.toLowerCase()===match.toUpperCase())return text
+  if(match===match.toUpperCase())return text.toUpperCase()
+  if(match===match.toLowerCase())return text.toLowerCase()
+  return match[0]===match[0].toUpperCase()?text.charAt(0).toUpperCase()+text.slice(1):text
+}))`)
+export function replaced(lines: string[], q: Query, replacement: string, preserve: boolean): string[] {
+  const re = compileSearch(q.text, q)
+  const pattern = new RegExp(re.source, re.flags + 'g')
+  return replaceLines.runInContext(createContext({ lines, pattern, regex: q.regex, replacement, preserve }), {
+    timeout: 250,
+  })
 }
 
 // Filter basenames in batches. grep reports matching positions, which map back

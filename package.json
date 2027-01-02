@@ -691,13 +691,13 @@
         "command": "resources.pickProject",
         "title": "%addProject.title%",
         "category": "Resources",
-        "icon": "$(new-folder)"
+        "icon": "$(add)"
       },
       {
         "command": "resources.addProject",
         "title": "%addProject.title%",
         "category": "Resources",
-        "icon": "$(new-folder)"
+        "icon": "$(add)"
       },
       {
         "command": "resources.removeProject",

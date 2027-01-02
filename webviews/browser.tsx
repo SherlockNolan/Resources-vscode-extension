@@ -6,7 +6,7 @@ import { AddressInput } from './address'
 import { useFileSelectionBox } from './fileSelection'
 import { defaultNavWidth, FileNavigation, type NavLayout } from './fileNavigation'
 import { atPointer, Menu, MenuItem, type MenuTarget } from './menu'
-import { Button, icon, persist, saved, send, size, useMessages } from './common'
+import { Button, icon, persist, saved, searchToggles, send, size, useMessages } from './common'
 import {
   keyOf,
   type Location,
@@ -92,11 +92,6 @@ function crumbs(folder: Location) {
   return list
 }
 type Sort = 'name' | 'size' | 'mtime' | 'type'
-const searchToggles = [
-  ['caseSensitive', 'case-sensitive', 'Match Case', 'c'],
-  ['wholeWord', 'whole-word', 'Match Whole Word', 'w'],
-  ['regex', 'regex', 'Use Regular Expression', 'r'],
-] as const
 function invalidPattern(text: string, regex: boolean) {
   if (!regex) return false
   try {

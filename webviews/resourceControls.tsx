@@ -15,16 +15,23 @@ export const scopeLabel = (scope: ResourceScope) =>
     }[scope],
   )
 
-export function ScopeSelect({ scope }: { scope: ResourceScope }) {
+export function ScopeSelect({ scope, search }: { scope: ResourceScope | 'custom'; search?: boolean }) {
   return (
     <Dropdown
       className="resourceScope"
       label={tr('Resource Scope')}
       value={scope}
-      options={resourceScopes.map((value) => ({ value, label: scopeLabel(value) }))}
+      options={
+        search
+          ? [
+              { value: 'workspace', label: tr('Current Workspace') },
+              { value: 'custom', label: tr('Custom Folders') },
+            ]
+          : resourceScopes.map((value) => ({ value, label: scopeLabel(value) }))
+      }
       change={(value) => send('scope', { scope: value })}
     >
-      <MenuItem label={tr('Manage Environments…')} run={() => send('manager')} />
+      {!search && <MenuItem label={tr('Manage Environments…')} run={() => send('manager')} />}
     </Dropdown>
   )
 }

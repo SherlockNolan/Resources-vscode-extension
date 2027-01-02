@@ -205,29 +205,64 @@ const tasks = ['Fetch origin', 'Pull origin', 'Commit'].map((label, id) => ({
   last: Date.now() - 91000,
   stall: 30,
 }))
+// The preview uses sample folders only. It cannot open the native folder picker.
+const workspace = roots.map((r) => ({ ...r, id: r.key, online: r.host !== 'Build-02' }))
+const scopes = { workspace: { roots: workspace, ids: workspace.map((r) => r.id) } }
+let scope = 'workspace'
+function search(m, send) {
+  const current = scopes[scope]
+  if (m.type === 'scope') {
+    scope = m.scope
+    scopes[scope] ??= {
+      roots: current.roots.filter((r) => current.ids.includes(r.id)),
+      ids: [...current.ids],
+    }
+  } else if (m.type === 'checkFolders') current.ids = m.ids
+  else if (m.type === 'addFolders' && scope === 'custom') {
+    const sample = { host: 'Ubuntu', kind: 'wsl', path: '/home/demo/code', id: 'wsl-code', online: true }
+    if (!current.roots.some((r) => r.id === sample.id)) current.roots.push(sample)
+    if (!current.ids.includes(sample.id)) current.ids.push(sample.id)
+  } else if (m.type === 'removeFolder' && scope === 'custom') {
+    current.roots = current.roots.filter((r) => r.id !== m.id)
+    current.ids = current.ids.filter((id) => id !== m.id)
+  } else if (m.type === 'preview') {
+    send({ type: 'preview', index: m.index, start: 0, lines: modified.split('\n') })
+    return true
+  } else if (m.type === 'run') {
+    send({ type: 'begin' })
+    let index = 0
+    const includes = (s, term) =>
+      m.q.caseSensitive ? s.includes(term) : s.toLowerCase().includes(term.toLowerCase())
+    for (const id of m.ids) {
+      if (!current.roots.find((r) => r.id === id)?.online) {
+        send({ type: 'partial', id, reason: 'Disconnected' })
+        continue
+      }
+      const rows = entries
+        .filter((name) => includes(name, m.q.name))
+        .flatMap((label) => {
+          const file = { label, path: 'src/' + label, directory: !label.includes('.') }
+          if (!m.q.content) return [{ ...file, index: index++ }]
+          if (!label.endsWith('.py')) return []
+          return modified
+            .split('\n')
+            .flatMap((excerpt, i) =>
+              includes(excerpt, m.q.text) ? [{ ...file, excerpt, line: i + 1, index: index++ }] : [],
+            )
+        })
+      send({ type: 'rows', id, rows })
+    }
+    send({ type: 'finished' })
+    return true
+  } else if (m.type !== 'ready') return false
+  send({ type: 'scopes', scope, ...scopes[scope] })
+  return true
+}
 export function handle(view, scene, m, send) {
   if (view === 'git') return git(scene, m, send)
   if (view === 'files') return files(scene, m, send)
   if (view === 'profiles') return profiles(scene, m, send)
-  if (m.type === 'run' && view.startsWith('search')) {
-    send({ type: 'begin' })
-    for (const id of m.ids)
-      send({
-        type: 'rows',
-        id,
-        rows: entries
-          .filter((name) => name.toLowerCase().includes(m.q.text.toLowerCase()))
-          .map((label, index) => ({
-            label,
-            path: 'src/' + label,
-            index,
-            line: 12,
-            excerpt: 'def train(model, data):',
-          })),
-      })
-    send({ type: 'finished' })
-    return true
-  }
+  if (view.startsWith('search')) return search(m, send)
   if (m.type === 'activityDetail') return true
   if (m.type !== 'ready') return false
   if (view === 'monitor' || view === 'monitorSidebar') {
@@ -246,12 +281,5 @@ export function handle(view, scene, m, send) {
   } else if (view === 'gitAccounts')
     send({ type: 'accounts', data: scene ? { ...accounts, sources: [], repos: [] } : accounts })
   else if (view === 'gitActivity') send({ type: 'activities', tasks: scene ? [] : tasks })
-  else
-    send({
-      type: 'scopes',
-      scope: 'workspace',
-      profile: 'Training',
-      roots: roots.map((r) => ({ ...r, id: r.key, online: r.host !== 'Build-02' })),
-    })
   return true
 }

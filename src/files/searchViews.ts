@@ -8,7 +8,9 @@ import { Discovery, type Sink } from './discovery'
 import { emptyQuery, type Query, type Scope } from './query'
 import { basename, contains, parent, paths, type Storage } from './storage'
 import { locationId } from './profiles'
-import type { RemoteFiles } from './provider'
+import { SearchFolders, distinctFolders } from './searchFolders'
+import { replaceResults } from './searchEdit'
+import { uri, type RemoteFiles } from './provider'
 import type { Tree, Item } from './tree'
 import type { FileActions } from './actions'
 import type { Transfers } from './transfers'
@@ -53,6 +55,8 @@ export function registerSearch(
   render: Render,
   register: Register,
   browse: (loc: Location) => void,
+  pickFolders: (title: string, extra: Location[]) => Promise<Location[]>,
+  changedFiles: () => Location[],
 ) {
   const budget = () => ({
     memory: config().get('memoryMB', 128),
@@ -90,6 +94,12 @@ export function registerSearch(
       ).values(),
     ]
   }
+  const folders = new SearchFolders(
+    ctx.workspaceState,
+    () => tree.profiles.active.id,
+    () => roots(undefined, true),
+  )
+  const searchPanels = new Set<() => void>()
   const exclusions = () => 'resources.search.skip.' + tree.profiles.active.id
   const recent = 'resources.search.recent'
   const running = new Map<string, AbortController>()
@@ -134,9 +144,17 @@ export function registerSearch(
         }
         return pick === keep
       }
+      const exclude = [q.exclude]
+      if (mode === 'query' && q.ignore)
+        for (const name of ['files', 'search']) {
+          const patterns = v.workspace
+            .getConfiguration(name, uri(root))
+            .get<Record<string, unknown>>('exclude', {})
+          for (const [pattern, on] of Object.entries(patterns)) if (on === true) exclude.push(pattern)
+        }
       await engine.run(
         root,
-        q,
+        { ...q, exclude: exclude.filter(Boolean).join(',') },
         { ...sink, large, excluded: excluded.length ? skip : undefined },
         task.signal,
         roots(undefined, true).some((r) => contains(r, root)),
@@ -159,6 +177,7 @@ export function registerSearch(
     const stamp = JSON.stringify([
       tree.profiles.active.id,
       catalog.scope('search'),
+      folders.snapshot().folders.map((f) => [locationId(f), tree.online(f)]),
       roots()
         .map((r) => [r.id, r.online])
         .sort(),
@@ -251,38 +270,57 @@ export function registerSearch(
     saveTo?: string,
     presetRoots: Location[] = [],
   ) {
-    const originalScope = catalog.scope('search')
     const originalProfile = tree.profiles.active.id
-    const offered = () => {
-      const includeSaved =
-        catalog.scope('search') === originalScope && tree.profiles.active.id === originalProfile
-      const list = roots(includeSaved ? extra : undefined)
-      if (!includeSaved) return list
-      for (const loc of presetRoots) {
-        const id = locationId(loc)
-        if (!list.some((r) => r.id === id)) list.push({ ...loc, id, online: tree.online(loc) })
+    let temporary =
+      extra || presetRoots.length
+        ? { folders: distinctFolders([...presetRoots, ...(extra ? [extra] : [])]), ids: initial?.ids }
+        : undefined
+    const selection = () => {
+      if (originalProfile !== tree.profiles.active.id) temporary = undefined
+      const current = folders.snapshot()
+      if (!temporary) return current
+      return {
+        scope: 'custom' as const,
+        folders: temporary.folders,
+        ids: temporary.ids ?? temporary.folders.map(locationId),
       }
-      return list
     }
+    const offered = () =>
+      selection().folders.map((loc) => ({
+        ...loc,
+        id: locationId(loc),
+        online: tree.online(loc),
+        kind: loc.host ? sessions.group(loc.host) : 'local',
+        label: basename(loc),
+      }))
     const web = view.webview
     let control: AbortController | undefined
     let hits: Entry[] = []
+    let completed: Query | undefined
+    let editing = false
     const post = (type: string, body = {}) => void web.postMessage({ type, ...body })
-    const update = () => {
+    function invalidate() {
       control?.abort()
+      completed = undefined
       hits = []
-      const available = offered()
+    }
+    function update() {
+      invalidate()
+      const { scope, ids } = selection()
       post('scopes', {
-        roots: available,
+        roots: offered(),
         profile: tree.profiles.title(tree.profiles.all.find((x) => x.id === saveTo)),
-        scope: catalog.scope('search'),
-        initial: initial && {
-          q: initial.q,
-          ids: initial.ids?.filter((id) => available.some((r) => r.id === id)),
-        },
+        scope,
+        ids,
+        initial,
       })
       initial = undefined
     }
+    const notify = () => {
+      if (temporary) update()
+      else for (const refresh of searchPanels) refresh()
+    }
+    searchPanels.add(update)
     views.add(update)
     const listener = web.onDidReceiveMessage((m) =>
       safely(
@@ -293,9 +331,82 @@ export function registerSearch(
               break
             case 'manager':
               return v.commands.executeCommand('resources.manageProfiles', 'environments')
-            case 'scope':
-              catalog.filter('search', m.scope)
+            case 'scope': {
+              if (m.scope !== 'workspace' && m.scope !== 'custom') return
+              const previous = selection()
+              const selected = previous.folders.filter((f) => previous.ids.includes(locationId(f)))
+              temporary = undefined
+              await folders.switchTo(m.scope, selected)
+              notify()
               break
+            }
+            case 'checkFolders': {
+              if (!Array.isArray(m.ids)) return
+              const ids = offered()
+                .map((f) => f.id)
+                .filter((id) => m.ids.includes(id))
+              if (temporary) temporary.ids = ids
+              else await folders.check(ids)
+              notify()
+              break
+            }
+            case 'addFolders': {
+              const profile = tree.profiles.active.id
+              const before = selection()
+              if (before.scope !== 'custom') return
+              const added = await pickFolders(tr('Add Folders to Search…'), before.folders)
+              if (!added.length || profile !== tree.profiles.active.id || !views.has(update)) return
+              if (temporary) {
+                temporary.folders = distinctFolders([...temporary.folders, ...added])
+                temporary.ids = [...new Set([...before.ids, ...added.map(locationId)])]
+              } else await folders.add(added)
+              notify()
+              break
+            }
+            case 'removeFolder': {
+              if (temporary) {
+                temporary.folders = temporary.folders.filter((f) => locationId(f) !== m.id)
+                temporary.ids = temporary.ids?.filter((i) => i !== m.id)
+              } else await folders.remove(m.id)
+              notify()
+              break
+            }
+            case 'preview': {
+              const hit = hits[m.index]
+              if (!hit?.line || !tree.online(hit)) return
+              const signal = control?.signal
+              try {
+                const resource = uri(hit)
+                const doc = v.workspace.textDocuments.find((d) => d.uri.toString() === resource.toString())
+                const start = Math.max(0, hit.line - 16)
+                const text = doc ? doc.getText() : (await fs.read(hit, 2 * 1024 * 1024)).toString('utf8')
+                if (!signal?.aborted)
+                  post('preview', {
+                    index: m.index,
+                    start,
+                    lines: text.split(/\r?\n/).slice(start, start + 36),
+                  })
+              } catch {
+                if (!signal?.aborted)
+                  post('preview', { index: m.index, start: hit.line - 1, lines: [hit.excerpt] })
+              }
+              break
+            }
+            case 'replace': {
+              if (editing || !completed?.content || !control || !v.workspace.isTrusted) return
+              editing = true
+              try {
+                const signal = control.signal
+                if (
+                  (await replaceResults(hits, completed, m.replacement, !!m.preserve, signal)) &&
+                  !signal.aborted
+                )
+                  update()
+              } finally {
+                editing = false
+              }
+              break
+            }
             case 'saveSearch': {
               const profile = tree.profiles.all.find((x) => x.id === saveTo) ?? tree.profiles.active
               const selected = offered()
@@ -321,7 +432,7 @@ export function registerSearch(
               await clear()
               break
             case 'openPage':
-              open(extra, { q: query(m.q), ids: m.ids })
+              open(undefined, { q: query(m.q), ids: m.ids }, saveTo, temporary?.folders)
               break
             case 'quickFile':
               await quick()
@@ -341,13 +452,13 @@ export function registerSearch(
             }
             case 'run': {
               const q = query(m.q)
-              if (sidebar) q.content = true
-              control?.abort()
+              invalidate()
               control = new AbortController()
               const signal = control.signal
               hits = []
               post('begin')
-              const selected = offered().filter((r) => m.ids?.includes(r.id))
+              const selected = offered().filter((r) => Array.isArray(m.ids) && m.ids.includes(r.id))
+              const only = q.openOnly || q.changedOnly ? filterLocations(q) : undefined
               const seen = new Set<string>()
               await Promise.all(
                 selected.map(async (root) => {
@@ -365,12 +476,14 @@ export function registerSearch(
                         line: row.line,
                         excerpt: row.excerpt,
                         directory: row.directory,
+                        size: row.size,
                       })
                       hits.push(row)
                     }
                     if (rows.length) post('rows', { rows, id: root.id })
                   }
                   await run(root, q, signal, 'query', {
+                    accept: only ? (loc) => only.has(locationId(loc)) : undefined,
                     push,
                     partial: (reason) => {
                       if (!signal.aborted) post('partial', { id: root.id, reason })
@@ -378,18 +491,53 @@ export function registerSearch(
                   })
                 }),
               )
-              if (!signal.aborted) post('finished')
+              if (!signal.aborted) {
+                completed = q
+                post('finished')
+              }
             }
           }
         })(),
       ),
     )
     view.onDidDispose(() => {
+      searchPanels.delete(update)
       views.delete(update)
       listener.dispose()
       control?.abort()
     })
     render(web, ctx.extensionUri, sidebar ? 'searchSidebar' : 'searchPage')
+  }
+  function filterLocations(q: Query) {
+    const ids = new Set<string>()
+    const include = (resource: v.Uri) => {
+      try {
+        ids.add(locationId(provider.locate(resource)))
+      } catch {
+        /* Non-file tabs */
+      }
+    }
+    if (q.openOnly) {
+      for (const g of v.window.tabGroups.all)
+        for (const t of g.tabs) {
+          if (t.input instanceof v.TabInputText) include(t.input.uri)
+          if (t.input instanceof v.TabInputTextDiff) include(t.input.modified)
+        }
+    } else {
+      for (const f of changedFiles()) ids.add(locationId(f))
+      const ext = v.extensions.getExtension('vscode.git')
+      if (ext?.isActive && ext.exports?.enabled) {
+        for (const repo of ext.exports.getAPI(1).repositories)
+          for (const change of [
+            ...repo.state.indexChanges,
+            ...repo.state.workingTreeChanges,
+            ...repo.state.mergeChanges,
+            ...(repo.state.untrackedChanges ?? []),
+          ])
+            include(change.uri)
+      }
+    }
+    return ids
   }
   async function quick() {
     const picker = v.window.createQuickPick<v.QuickPickItem & { loc: Location }>(),

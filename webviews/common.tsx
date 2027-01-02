@@ -22,6 +22,11 @@ export function useMessages(listen: (m: any) => void, ready = true) {
   }, [ready])
 }
 export const icon = (name: string) => <i className={'codicon codicon-' + name} aria-hidden="true" />
+export const searchToggles = [
+  ['caseSensitive', 'case-sensitive', 'Match Case', 'c'],
+  ['wholeWord', 'whole-word', 'Match Whole Word', 'w'],
+  ['regex', 'regex', 'Use Regular Expression', 'r'],
+] as const
 export function CheckboxMark({ mixed = false, checked = true }: { mixed?: boolean; checked?: boolean }) {
   return (
     <span className="checkboxMark" aria-hidden="true">

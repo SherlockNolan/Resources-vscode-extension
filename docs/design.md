@@ -30,7 +30,7 @@ A **folder** is a location in an environment. A **repository** adds Git state fo
 A **Resources Workspace Profile** collects references across environments. For example, `Training` can contain a local reports folder, the checkout on `lab-gpu`, the results folder on `lab-cpu` and a Jupyter forwarding rule. Adding a folder, a saved repository or a tunnel rule links its environment. Keep an environment independently if it should remain after its last reference is removed.
 
 - Adding or removing a profile entry leaves the VS Code workspace and the underlying files intact. The same directory can have different display names in two profiles.
-- **Resource Scope** filters what a view shows. The four choices are **Current Workspace**, **All Environments**, **Connected Only** and **Favorites**. Files, Monitor, Git, Search, the terminal picker and SSH Tunnels each keep their choice in the window. Go to File shares the Search choice. Filtering leaves membership and connections unchanged.
+- **Resource Scope** filters what a view shows. The four choices are **Current Workspace**, **All Environments**, **Connected Only** and **Favorites**. Files, Monitor, Git, Go to File, the terminal picker and SSH Tunnels each keep their choice in the window. Search uses a separate folder selection. Filtering leaves membership and connections unchanged.
 - **Connection** makes a target available. **Monitoring** collects samples on an available target. Stopping collection leaves file access and running terminals available.
 
 ### What happens when a profile changes
@@ -47,7 +47,7 @@ After a restart, Resources remembers the last profile for the picker. Opening it
 
 ## From a picker address to a file
 
-The **Add Folder to Resources Workspace** picker accepts `resources://` with forward slashes. Use it to browse across environments. In a Files tab, the [address bar](files.md#navigate-by-path) already has an environment and takes paths for that environment.
+The **Add Folder to Resources Workspace** and **Add Folders to Search…** actions share a picker that accepts `resources://` with forward slashes. Use it to browse across environments. In a Files tab, the [address bar](files.md#navigate-by-path) already has an environment and takes paths for that environment.
 
 | Picker input | Meaning |
 | --- | --- |
@@ -75,7 +75,7 @@ Use the [Explorer interaction model](files.md#create-and-rename-in-the-sidebar) 
 
 With automatic reveal enabled, the visible Files tree follows the active editor without navigating the right-hand listing. Once all Files tabs are hidden, the sidebar takes over. Prefer the deepest matching root and preserve keyboard focus.
 
-Search in a Files tab stays under its current directory. The Search sidebar looks for text. Go to File matches names and paths. Both default to the combined VS Code workspace and current Resources profile roots. Full Search adds filters to either mode. Native search shortcuts stay in place by default.
+Search in a Files tab stays under its current directory. The Search sidebar and full page start in **Contents** and also support **Files**. **Current Workspace** combines VS Code workspace folders with the current Resources profile roots. **Custom Folders** keeps a separate list for each profile in the current VS Code workspace. Both views share the selection. Go to File matches names and paths and retains its own scope. Native search shortcuts stay in place by default.
 
 The [path index](files.md#search-by-name-or-content) stores names and paths. Workspace indexes can persist locally within the [cache budget](settings.md#search-and-transfers). Other directories use memory only. Background indexing skips oversized directories. An explicit search lets you continue, skip once or exclude the directory from the current profile.
 

@@ -21,6 +21,7 @@ export function MoreMenu({ title, children, className }: Content & { title: stri
   return (
     <>
       <button
+        type="button"
         className="tool"
         title={title}
         aria-label={title}

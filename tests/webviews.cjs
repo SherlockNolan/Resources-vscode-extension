@@ -110,23 +110,51 @@ async function test() {
             { host: 'gpu-02', path: '/srv', id: 'offline', online: false },
           ],
         })
-        await page.locator('.rs-scopes summary').waitFor()
-        await page.locator('.rs-scopeTools .resourceScope').click()
-        await page.locator('.resourceDropdownMenu [role=menuitem]').click()
-        assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'manager' })
-        if (side) await page.locator('.rs-scopes summary').click()
-        await page.locator('.rs-scopes>div').last().locator('label').first().click()
-        const input = page.locator('.rs-run input')
+        const scope = page.locator('.rs-scopeTools .resourceScope')
+        await scope.waitFor()
+        assert.equal(await scope.evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px')
+        const tabs = page.locator('header button[aria-pressed]')
+        assert.equal(await tabs.first().getAttribute('aria-pressed'), 'true')
+        await tabs.last().click()
+        assert.equal(await page.locator('.rs-replace').count(), 0)
+        await tabs.first().click()
+        await page.locator('.rs-replace').click()
+        assert.equal(await page.locator('#rs-replacement .codicon-replace-all').count(), 1)
+        await page.locator('.rs-dots').click()
+        await page.locator('#rs-patterns .codicon-edit-code').click()
+        await page.locator('#rs-patterns .codicon-book').click()
+        assert.equal(await page.locator('#rs-patterns .active .codicon-edit-code').count(), 0)
+        await page.locator('#rs-patterns .codicon-book').click()
+        assert.equal(await page.locator('#rs-patterns .active .codicon-exclude').count(), 1)
+        await page.locator('.rs-dots').click()
+        await scope.click()
+        await page.locator('.resourceDropdownMenu [role=menuitemradio]').last().click()
+        assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), { type: 'scope', scope: 'custom' })
+        const roots = [
+          { host: '', path: 'D:/Projects', id: 'local', online: true },
+          { host: 'gpu-01', path: '/data/training', id: 'remote', online: true },
+          { host: 'gpu-02', path: '/srv', id: 'offline', online: false },
+        ]
+        await send({ type: 'scopes', scope: 'custom', roots, ids: roots.map((r) => r.id) })
+        await page.locator('.rs-scopeTools').hover()
+        const add = page.locator('.rs-scopeTools .codicon-add')
+        await add.click()
+        assert.equal(await page.evaluate(() => window.calls.at(-1).type), 'addFolders')
+        await page.locator('.rs-folder').last().hover()
+        await page.locator('.rs-folder .codicon-close').last().click()
+        assert.equal(await page.evaluate(() => window.calls.at(-1).id), 'offline')
+        await page.locator('.rs-host label').last().click()
+        assert.deepEqual(await page.evaluate(() => window.calls.at(-1).ids), ['local', 'remote'])
+        const input = page.locator('.rs-run input').first()
+        await input.press('Alt+r')
+        await input.fill('[')
+        assert.equal(await input.getAttribute('aria-invalid'), 'true')
+        await input.press('Alt+r')
+        assert.equal(await input.getAttribute('aria-invalid'), 'false')
         await input.fill('learning')
-        if (!side) {
-          await page.locator('header button[aria-pressed]').nth(1).click()
-          assert.equal(await input.inputValue(), '')
-          assert.equal(await page.locator('.rs-filter input').first().inputValue(), 'learning')
-          await input.fill('trainer')
-        }
         await page.locator('.rs-run .codicon-case-sensitive').click()
-        assert.equal(await page.evaluate(() => window.calls.some((m) => m.type === 'run')), false)
-        await page.locator('.rs-scopeTools .codicon-save').click()
+        await page.locator('header [aria-haspopup=menu]').click()
+        await page.locator('.resourcesMenu [role=menuitem]').first().click()
         const savedQuery = await page.evaluate(() => window.calls.at(-1))
         assert.equal(savedQuery.type, 'saveSearch')
         assert.ok(savedQuery.q.caseSensitive)
@@ -155,7 +183,7 @@ async function test() {
         await page.locator('.rs-warning').waitFor()
         await snap(kind)
         await page.locator('.rs-hit>button').first().click()
-        await page.locator('.rs-run .codicon-debug-stop').click()
+        await page.locator('header .codicon-debug-stop').click()
         assert.ok(
           await page.evaluate(
             () =>
@@ -163,6 +191,16 @@ async function test() {
               window.calls.some((x) => x.type === 'cancel'),
           ),
         )
+        await send({ type: 'finished' })
+        await page.locator('#rs-replacement input').fill('test')
+        await page.locator('#rs-replacement .codicon-replace-all').click()
+        assert.equal(await page.evaluate(() => window.calls.at(-1).type), 'replace')
+        if (!side) {
+          await page.locator('article .codicon-open-preview').click()
+          await page.locator('.rs-reader').waitFor()
+          await send({ type: 'preview', index: 0, start: 17, lines: ['def trainer(config):'] })
+          await page.locator('.rs-reader .selected').waitFor()
+        }
         if (side) {
           await page.locator('.codicon-open-preview').click()
           assert.equal(

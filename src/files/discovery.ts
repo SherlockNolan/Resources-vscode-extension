@@ -14,6 +14,7 @@ import { estimate, indexId, PathCache, type IndexData, type Budget } from './ind
 
 import type { Query } from './query'
 export type Sink = {
+  accept?: (loc: Location) => boolean
   push: (rows: Entry[]) => void
   partial: (reason: string) => void
   large?: (dir: Location, count: number) => Promise<boolean>
@@ -308,7 +309,7 @@ export class Discovery {
       for (const name of found) {
         if (full) return
         const loc = locate(name)
-        if (!contains(root, loc) || sink.excluded?.(loc)) continue
+        if (!contains(root, loc) || sink.excluded?.(loc) || (sink.accept && !sink.accept(loc))) continue
         let file: Entry = {
           ...loc,
           name: basename(loc),

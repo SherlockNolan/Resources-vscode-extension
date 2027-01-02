@@ -99,6 +99,42 @@ try {
     console.log('Checking', view)
     await page.getByRole('button', { name: view, exact: true }).click()
     await check(selector)
+    if (view.startsWith('Search')) {
+      const dropdown = frame.locator('.rs-scopeTools .resourceScope')
+      await dropdown.click()
+      await frame.getByRole('menuitemradio', { name: 'Custom Folders' }).click()
+      await frame.locator('.rs-scopeTools').hover()
+      await frame.locator('.rs-scopeTools .codicon-add').click()
+      await check('.rs-host .codicon-terminal-linux')
+      await frame.locator('.rs-replace').click()
+      for (const theme of ['hc', 'dark', 'light']) {
+        await page.selectOption('#theme', theme)
+        await check('body.vscode-' + (theme === 'hc' ? 'high-contrast' : theme))
+        await frame.locator('.rs-scopeTools').hover()
+        const layout = await frame.locator('.rs-search').evaluate((el) => {
+          const box = (s) => el.querySelector(s).getBoundingClientRect()
+          const add = box('.rs-scopeTools .tool')
+          const scope = box('.rs-scopeTools .resourceScope')
+          return {
+            gap: scope.left - add.right,
+            vertical: box('.rs-scopeTools').top - box('.rs-dots').bottom,
+            overflow: el.querySelector('form').scrollWidth - el.querySelector('form').clientWidth,
+          }
+        })
+        assert.ok(
+          layout.gap >= 0 && layout.gap <= 5 && layout.vertical >= 0 && layout.overflow <= 1,
+          JSON.stringify(layout),
+        )
+      }
+      const input = frame.locator('.rs-run input').first()
+      await input.fill('model')
+      await input.press('Enter')
+      await check('.rs-hit code')
+      await frame.locator('header button[aria-pressed]').last().click()
+      await input.fill('train')
+      await input.press('Enter')
+      await check('.rs-hit .codicon-file')
+    }
     if (view === 'Profiles') {
       await page.selectOption('#scene', '1')
       await check('.pmInventory')
