@@ -50,6 +50,24 @@ Drag a divider to resize a pane. Drag it to either edge to collapse that side. P
 
 Open **Navigation Options** next to **Working Tree Changes** to show hidden sections, switch between a branch tree and a flat list, sort names, or reset the navigation layout. Resources remembers these choices for each repository on each host.
 
+## Filter Git refs
+
+In Settings, search for `resources.git.excludedRefs`. By default, **All Commits** skips Orca checkpoints, including nested sessions and turns. This applies before history search and pagination. A commit remains visible if another included ref or the current HEAD reaches it. Filtering leaves the refs on disk and does not inspect author names or commit messages.
+
+Use full names for individual refs and a trailing `*` for prefixes. For example, to also exclude local scratch branches and their tracking refs, use the following setting.
+
+```json
+{
+  "resources.git.excludedRefs": [
+    "refs/orca/checkpoints/*",
+    "refs/heads/scratch/*",
+    "refs/remotes/origin/scratch/*"
+  ]
+}
+```
+
+Resources Push targets one branch explicitly, even when the remote has a wildcard push rule. It stops if the local or destination branch matches an exclusion. With tag exclusions, Resources disables automatic tag following for that push. Git sends all ancestors required by the branch. These rules apply only to Resources commands. Terminal commands and VS Code's built-in Git use their own settings.
+
 ## Compare revisions
 
 1. Click a branch or worktree to filter history in place. Use `Ctrl+click` (`Cmd+click` on macOS) to combine worktrees, local branches and remote branches. `Shift+click` selects a range of visible entries, skipping collapsed folders. Hold `Ctrl` or `Cmd` with `Shift` to add a range. The graph shows shared commits once. Click a selected worktree again or use **×** on a filter to remove just that entry. Choose **All Commits** to clear the filters. Double-click a local branch to switch to it.

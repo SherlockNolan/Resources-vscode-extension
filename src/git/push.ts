@@ -4,6 +4,7 @@ import { tr } from '../i18n'
 import { ask, confirm, pick, type Accounts } from './accounts'
 import { checkedURL, command, type CommandFeedback } from './runner'
 import { oid, valid, type Repository } from './repository'
+import { checkPushRef } from './refFilter'
 import { checkedRef, collaboration, fork, publish, type PushPlan } from './publish'
 import { githubSlug } from './github'
 import { tracking, type Publication, type PushAction, type PushDestination } from './pushModel'
@@ -55,6 +56,7 @@ export async function pushAction(
   if (m.id !== 'pushAccount' && m.id !== 'fetchUpstream' && m.id !== 'syncFork') {
     if (branch === '(detached)') throw Error(tr('HEAD is detached. Create or switch branches first.'))
     if (!head) throw Error(tr('Create a commit before publishing a branch.'))
+    if (m.id !== 'pullRequest') checkPushRef('refs/heads/' + branch, r.state.excludedRefs)
   }
   const check = async (expected: string) => {
     signal?.throwIfAborted()
@@ -123,6 +125,8 @@ export async function pushAction(
       track: m.id === 'publishBranch' || (!r.state.upstream && m.id !== 'pushTo'),
     }
     if (m.id === 'fork') return fork(r, a, plan, signal)
+    if (!['pushAccount', 'fetchUpstream', 'syncFork', 'pullRequest'].includes(m.id))
+      checkPushRef('refs/heads/' + dest, r.state.excludedRefs)
     if (m.id === 'force') {
       if (upstream?.remote !== name) throw Error(tr('Set the upstream branch on this remote first'))
       const hash = r.state.refs.find((x) => x.type === 'remote' && x.name === r.state.upstream)?.oid

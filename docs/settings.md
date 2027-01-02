@@ -72,6 +72,7 @@ Changing the SSH configuration path can disconnect existing sessions. After edit
 | `resources.git.scanRepositories` | `[]` | Local directories to scan. Use a host override for SSH directories. |
 | `resources.git.scanMaxDepth` | `1` | Descend this many levels below each scan root. Range 0–12. |
 | `resources.git.ignoredFolders` | `[".git", "node_modules", ".venv"]` | Folder names to skip during discovery. |
+| `resources.git.excludedRefs` | `["refs/orca/checkpoints/*"]` | Exclude full Git ref names or prefixes ending in `*` from history and Resources Push. Use `[]` to show all refs. [Examples](git.md#filter-git-refs) |
 | `resources.git.autoOpenPreview` | `true` | Open a preview from Source Control while a repository is pinned or another editor is active. An active Git page with an unpinned repository follows in place even when this is off. |
 | `resources.git.autoFetch` | `"periodic"` | Fetch on open and periodically. Use `"open"` for open only or `"manual"` to disable automatic fetches. |
 | `resources.git.fetchInterval` | `5` | Minutes between periodic fetches. Minimum 1. |

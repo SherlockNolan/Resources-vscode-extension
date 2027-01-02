@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { checkedURL, Runner, type CommandFeedback, type Login } from './runner'
 import { repoKey, Repository, valid } from './repository'
+import { checkPushRef, excluded } from './refFilter'
 import type { Location } from '../types'
 import type { Binding, Source } from './model'
 import {
@@ -523,15 +524,9 @@ export class Accounts {
     const args =
       op === 'test'
         ? ['ls-remote', '--symref', url, 'HEAD']
-        : [
-            op,
-            '--progress',
-            ...extra.filter((x) => !x.startsWith('HEAD:')),
-            remote,
-            ...extra.filter((x) => x.startsWith('HEAD:')),
-          ]
-    if (op === 'push' && !repo.state.upstream && !extra.some((x) => x.startsWith('HEAD:')))
-      args.push('HEAD:refs/heads/' + valid(repo.state.branch))
+        : op === 'push'
+          ? pushArguments(repo, remote, extra)
+          : [op, '--progress', ...extra, remote]
     if (op === 'pull' && repo.state.upstream.startsWith(remote + '/'))
       args.push(repo.state.upstream.slice(remote.length + 1))
     let pending: Binding | undefined
@@ -584,4 +579,24 @@ export class Accounts {
       await this.remember(pending)
     return result
   }
+}
+
+// Never fall back to remote.*.push or push.default, even with an upstream.
+function pushArguments(repo: Repository, remote: string, extra: string[]) {
+  const { branch, upstream, excludedRefs } = repo.state
+  const options: string[] = []
+  let dest: string | undefined
+  for (const arg of extra) {
+    if (arg === '-u' || arg.startsWith('--force-with-lease=')) options.push(arg)
+    else if (!dest && arg.startsWith('HEAD:refs/heads/')) dest = arg.slice('HEAD:'.length)
+    else throw Error(tr('Invalid name or revision'))
+  }
+  const target = upstream.startsWith(remote + '/') ? upstream.slice(remote.length + 1) : branch
+  dest ??= 'refs/heads/' + valid(target)
+  checkPushRef('refs/heads/' + branch, excludedRefs)
+  checkPushRef(dest, excludedRefs)
+  // An explicit branch refspec still permits implicit annotated tags via push.followTags.
+  if (excluded('refs/tags/', excludedRefs) || excludedRefs?.some((ref) => ref.startsWith('refs/tags/')))
+    options.push('--no-follow-tags')
+  return ['push', '--progress', ...options, remote, 'HEAD:' + dest]
 }

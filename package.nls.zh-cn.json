@@ -105,6 +105,7 @@
   "git.scanRepositories.description": "本机扫描目录。服务器目录可在 hostOverrides 中设置。",
   "git.scanMaxDepth.description": "仓库发现深度。",
   "git.ignoredFolders.description": "扫描时忽略的文件夹。",
+  "git.excludedRefs.description": "从全部提交和 Resources 推送中排除 Git 引用。填写完整引用名，或在末尾加 * 匹配前缀，例如 refs/orca/checkpoints/* 或 refs/heads/tmp-*。保留共享提交和当前 HEAD。清空列表可取消过滤。",
   "git.autoFetch.description": "仅自动更新已打开且有授权的仓库。",
   "git.fetchInterval.description": "定时 Fetch 间隔（分钟）。",
   "git.stallSeconds.description": "活动中心无输出提醒（秒）。",

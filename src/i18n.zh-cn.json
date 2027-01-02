@@ -604,6 +604,7 @@
   "Local credentials unavailable. Switch accounts or sign in locally.": "本机凭据不可用，请更换账号或在本机登录",
   "Credentials retrieved": "已读取凭据",
   "Invalid name or revision": "名称或版本无效",
+  "Push blocked. {0} is excluded by resources.git.excludedRefs.": "已阻止推送。{0} 已被 resources.git.excludedRefs 排除。",
   "Invalid commit ID": "无效的提交 ID",
   "Invalid repository-relative path": "无效的仓库相对路径",
   "Open Repository": "打开仓库",

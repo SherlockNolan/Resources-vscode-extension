@@ -3,6 +3,7 @@ import { tr } from '../i18n'
 import { ask, confirm, type Accounts } from './accounts'
 import { GitHub, githubSlug, slug, type GithubRepo } from './github'
 import { valid, type Repository } from './repository'
+import { checkPushRef } from './refFilter'
 import type { Publication } from './pushModel'
 
 export interface PushPlan {
@@ -34,6 +35,7 @@ export async function publish(r: Repository, form: Publication, signal?: AbortSi
   if (!form || form.head !== r.state.head || form.local !== r.state.branch)
     throw Error(tr('Branch or commit changed. Select the operation again.'))
   await checkedRef(r, form.branch)
+  checkPushRef('refs/heads/' + form.branch, r.state.excludedRefs)
   const remote = valid(form.remote)
   await r.run(['check-ref-format', 'refs/remotes/' + remote + '/check'], { quiet: true })
   if ((await names(r)).includes(remote))
@@ -151,6 +153,7 @@ export async function fork(
     throw Error(tr('Remote {0} already exists. Choose a different name.', remote))
   const url = reuse?.url || remoteURL(dest, !/^https:/i.test(from.url))
   const branch = await checkedRef(r, await ask(tr('Branch on the fork'), r.state.branch))
+  checkPushRef('refs/heads/' + branch, r.state.excludedRefs)
   await confirm(
     tr('Push to Fork'),
     [

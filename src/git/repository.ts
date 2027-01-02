@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { Location } from '../types'
 import { keyOf } from '../types'
 import { Runner, type Options, quote } from './runner'
+import { defaultExcludedRefs, excluded } from './refFilter'
 import {
   parseLog,
   parseStatus,
@@ -73,6 +74,7 @@ export class Repository {
       ahead: '',
       files: [],
       refs: [],
+      excludedRefs: [...defaultExcludedRefs],
       remotes: [],
       operation: '',
       draft: '',
@@ -139,15 +141,17 @@ export class Repository {
         read(['stash', 'list', '--format=%H%x00%gd%x00%s']),
         this.run(['config', '--get-regexp', '^user[.](name|email)$'], { background: true, ok: [1] }),
       ])
-      const refs: Ref[] = lines(heads).map((s) => {
+      const refs: Ref[] = []
+      for (const s of lines(heads)) {
         const [name, hash, note, peeled] = s.split('\0')
-        return {
+        if (excluded(name, this.state.excludedRefs)) continue
+        refs.push({
           name: name.replace(/^refs\/(heads|remotes|tags)\//, ''),
           type: name.startsWith('refs/heads/') ? 'branch' : name.startsWith('refs/tags/') ? 'tag' : 'remote',
           oid: peeled || hash,
           note,
-        }
-      })
+        })
+      }
       for (const s of lines(stashes)) {
         const [hash, name, note] = s.split('\0')
         refs.push({ type: 'stash', name, oid: hash, note })
@@ -163,6 +167,11 @@ export class Repository {
       })
     }
     Object.assign(this.state, next)
+  }
+  private allRefs() {
+    // Exclude starting refs before walking the graph. Shared ancestors remain
+    // reachable and --skip/-n count only commits in the visible history.
+    return [...(this.state.excludedRefs ?? defaultExcludedRefs).map((ref) => '--exclude=' + ref), '--all']
   }
   async history(skip: number, filter: string | string[], query: string, file: string, limit = 160) {
     const args = ['log', logFormat, '-z', '--topo-order', '--skip=' + Math.max(0, skip | 0), '-n' + limit]
@@ -181,7 +190,7 @@ export class Repository {
       input = tips.join('\n') + '\n'
     } else if (tips.length) args.push(tips[0])
     else if (!file) {
-      args.push('--all')
+      args.push(...this.allRefs())
       if (this.state.head) args.push('HEAD')
     } else if (!this.state.head) return []
     args.push('--')
@@ -197,7 +206,7 @@ export class Repository {
         .map((x) => ({ name: x.slice(x.indexOf('\t') + 1), oid: x.split(' ')[1], type }))
     }
     if (!this.state.head) return []
-    return lines(await this.run(['reflog', '--format=%H%x00%gd%x00%gs', '--all'], { quiet: true })).map(
+    return lines(await this.run(['reflog', '--format=%H%x00%gd%x00%gs', ...this.allRefs()], { quiet: true })).map(
       (x) => {
         const [hash, name, note] = x.split('\0')
         return { type, name, oid: hash, note }

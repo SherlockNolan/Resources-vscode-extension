@@ -105,6 +105,7 @@
   "git.scanRepositories.description": "Local folders to scan. Configure remote folders in hostOverrides.",
   "git.scanMaxDepth.description": "Maximum repository scan depth.",
   "git.ignoredFolders.description": "Folders to exclude when scanning.",
+  "git.excludedRefs.description": "Exclude Git refs from All Commits and Resources Push. Use a full ref name or a trailing * for a prefix (for example, refs/orca/checkpoints/* or refs/heads/tmp-*). Shared commits and the current HEAD remain visible. Clear the list to include all refs.",
   "git.autoFetch.description": "Automatically fetch only for open repositories with authorization.",
   "git.fetchInterval.description": "Interval between scheduled fetches in minutes.",
   "git.stallSeconds.description": "Seconds without output before Git Activity shows a notice.",

@@ -87,6 +87,7 @@ export interface State extends Location {
   head: string
   files: FileChange[]
   refs: Ref[]
+  excludedRefs?: string[]
   remotes: string[]
   operation: string
   account: string

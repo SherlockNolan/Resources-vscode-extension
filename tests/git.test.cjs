@@ -14,7 +14,7 @@ buildSync({
     contents:
       "export * from './src/git/runner';export * from './src/git/model';export * from './src/git/repository';" +
       "export * from './src/git/navigation';export * from './webviews/git/refs';export * from './src/git/worktrees';" +
-      "export * from './src/git/stash'",
+      "export * from './src/git/stash';export * from './src/git/refFilter'",
     resolveDir: process.cwd(),
   },
   platform: 'node',
@@ -131,6 +131,46 @@ async function fixture(t) {
   const repo = await Repository.open(runner, { host: '', path: root })
   return { repo, root, file, runner, write, git }
 }
+test('Git exclusion settings and runtime agree on exact names and prefix patterns', () => {
+  const { refPatterns, defaultExcludedRefs, excluded } = require(target + '/git.cjs')
+  const setting = require('../package.json').contributes.configuration.properties['resources.git.excludedRefs']
+  assert.deepEqual(setting.default, defaultExcludedRefs)
+  const pattern = new RegExp(setting.items.pattern)
+  const valid = ['refs/orca/checkpoints/*', 'refs/heads/tmp-*', 'refs/tags/v1.0']
+  const invalid = ['--all', 'main', 'refs/heads/*/tmp', 'refs/heads/foo?', 'refs/heads/[abc]', 'refs/heads/a b']
+  assert.ok(valid.every((s) => pattern.test(s)))
+  assert.ok(invalid.every((s) => !pattern.test(s)))
+  assert.deepEqual(refPatterns([...valid, ...invalid, null, valid[0]]), valid)
+  assert.deepEqual(refPatterns([]), [])
+  assert.equal(excluded('refs/orca/checkpoints/session/turn'), true)
+  assert.equal(excluded('refs/heads/orca/checkpoints/session/turn'), false)
+  assert.equal(excluded('refs/tags/v1.01', valid), false)
+})
+test('exclude checkpoint refs before graph pagination and search, keeping shared history', async (t) => {
+  const { repo, git } = await fixture(t)
+  git('commit', '--allow-empty', '-qm', 'base')
+  const tree = git('rev-parse', 'HEAD^{tree}')
+  const checkpoint = git('commit-tree', tree, '-p', 'HEAD', '-m', 'snapshot')
+  const ref = 'refs/orca/checkpoints/session/turn-1'
+  git('update-ref', '--create-reflog', '-m', 'snapshot', ref, checkpoint)
+  git('commit', '--allow-empty', '-qm', 'orca checkpoint ref=normal commit')
+  await repo.refresh()
+  const log = (skip = 0, query = '', limit = 160) => repo.history(skip, '', query, '', limit)
+  assert.deepEqual((await log()).map((c) => c.subject), ['orca checkpoint ref=normal commit', 'base'])
+  assert.equal((await log(1, '', 1))[0].subject, 'base')
+  assert.deepEqual(await log(0, 'snapshot'), [])
+  assert.ok(!(await repo.extra('log')).some((c) => c.oid === checkpoint))
+  repo.state.excludedRefs = []
+  assert.equal((await log(0, 'snapshot'))[0].oid, checkpoint)
+  git('branch', 'tmp/keep', checkpoint)
+  repo.state.excludedRefs = ['refs/orca/checkpoints/*']
+  assert.equal((await log(0, 'snapshot'))[0].oid, checkpoint)
+  repo.state.excludedRefs.push('refs/heads/tmp/keep')
+  await repo.refresh()
+  assert.deepEqual(await log(0, 'snapshot'), [])
+  assert.ok(!repo.state.refs.some((r) => r.name === 'tmp/keep'))
+  assert.equal(git('rev-parse', ref), checkpoint)
+})
 test('selective stash saves only picked layers and lines and validates stale files', async (t) => {
   const { repo, runner, root, file, git, write } = await fixture(t)
   const storage = {

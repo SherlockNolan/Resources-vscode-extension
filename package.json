@@ -13,7 +13,7 @@
     "url": "https://github.com/SherlockNolan/Resources-vscode-extension/issues"
   },
   "description": "Files and Git over SSH with on-demand Windows and Linux monitoring on local and remote hosts",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -2193,6 +2193,17 @@
           "description": "%git.ignoredFolders.description%",
           "items": {
             "type": "string"
+          }
+        },
+        "resources.git.excludedRefs": {
+          "type": "array",
+          "default": ["refs/orca/checkpoints/*"],
+          "scope": "application",
+          "description": "%git.excludedRefs.description%",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^refs/[^*?\\[\\]\\\\\\s\\x00-\\x1f:~^]+\\*?$"
           }
         },
         "resources.git.autoFetch": {

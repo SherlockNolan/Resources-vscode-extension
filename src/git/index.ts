@@ -24,6 +24,7 @@ import { SCM, RepoTree, type Node } from './scm'
 import { Runner, checkedURL, clean, type CommandFeedback } from './runner'
 import { discoverAccounts, setupLocal } from './accountSources'
 import { repoKey, Repository, oid } from './repository'
+import { defaultExcludedRefs, refPatterns } from './refFilter'
 import { operate, chooseAction, repositoryMenus, remoteOf, noDirty, smartCommitSettings } from './actions'
 import { canPostCommit, isPushAction } from './pushModel'
 import { pushAction } from './push'
@@ -365,14 +366,20 @@ export class Git {
         if (changed(positionSetting)) {
           for (const tab of this.tabs) if (tab.ready) void tab.p.webview.postMessage(detailsPosition())
         }
-        if (historyChanged || changed(positionSetting)) {
+        if (historyChanged || changed(positionSetting) || changed('excludedRefs')) {
           // View and history preferences must not trigger discovery or reschedule fetches.
           if (
             !Object.keys(config()).some(
-              (k) => k !== positionSetting && !activitySettings.includes(k) && changed(k),
+              (k) => k !== positionSetting && k !== 'excludedRefs' && !activitySettings.includes(k) && changed(k),
             )
-          )
+          ) {
+            if (changed('excludedRefs')) {
+              for (const r of this.repos.values()) {
+                if (this.online(r.loc.host)) safely(this.refresh(r))
+              }
+            }
             return
+          }
         }
         if (e.affectsConfiguration('resources.git')) {
           for (const host of ['', ...sessions.online().map((s) => s.host)]) safely(this.discover(host))
@@ -893,6 +900,7 @@ export class Git {
     const current = () => this.repos.get(r.key) === r && this.online(r.loc.host)
     if (!current()) return
     const update = this.runner.withActivitySource(source, async () => {
+      if (full) r.state.excludedRefs = refPatterns(option(r.loc, 'excludedRefs', defaultExcludedRefs))
       await r.refresh(full)
       if (!current()) return
       r.state.smartCommit = smartCommitSettings(r)

@@ -341,7 +341,7 @@ function History({
     }
     send('history', { filter, query, file, skip, request: (pending.current = request()) })
   }
-  const key = JSON.stringify([noTips, scope.query, scope.file, filter]),
+  const key = JSON.stringify([noTips, scope.query, scope.file, filter, state.excludedRefs]),
     sig = state.head + state.refs.map((x) => x.oid).join()
   useEffect(() => {
     setRows([])

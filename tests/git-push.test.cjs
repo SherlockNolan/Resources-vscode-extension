@@ -440,6 +440,21 @@ test('Canceling the publication review does not create a repository or add a rem
     false,
   )
 })
+test('excluded source and destination branches stop push before writes', async () => {
+  const { repo, run, git, runner, accounts } = setup()
+  try {
+    repo.state.excludedRefs = ['refs/heads/feature/*']
+    await assert.rejects(run('push'), /excludedRefs/)
+    await assert.rejects(run('publishGithub'), /excludedRefs/)
+    repo.state.excludedRefs = ['refs/heads/private']
+    repo.state.upstream = 'origin/private'
+    await assert.rejects(run('sync'), /excludedRefs/)
+    await assert.rejects(accounts.network(repo, 'push', 'origin'), /excludedRefs/)
+    assert.ok(!git.some(([op]) => ['push', 'pull'].includes(op)))
+  } finally {
+    runner.dispose()
+  }
+})
 test('Real local Git publishes a new branch then pushes a commit to a temporary bare remote', async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'resources-push-'))
   t.after(() => fs.rm(root, { force: true, recursive: true }))
@@ -453,6 +468,8 @@ test('Real local Git publishes a new branch then pushes a commit to a temporary 
   git('commit', '--allow-empty', '-qm', 'test')
   git('init', '--bare', '-q', '-b', 'main', '.git/bare')
   git('remote', 'add', 'origin', path.join(root, '.git/bare'))
+  git('update-ref', 'refs/orca/checkpoints/session/turn', 'HEAD')
+  git('config', 'remote.origin.push', 'refs/*:refs/*')
   const r = await Repository.open(runner, { host: '', path: root })
   await r.refresh()
   await pushAction(r, accounts, { id: 'push' }, hooks)
@@ -474,4 +491,9 @@ test('Real local Git publishes a new branch then pushes a commit to a temporary 
     runner.history.find((x) => x.command.startsWith('git push')).command,
     'git push --progress origin HEAD:refs/heads/main',
   )
+  git('config', 'push.followTags', 'true')
+  git('tag', '-a', 'private', '-m', 'local only')
+  r.state.excludedRefs.push('refs/tags/private')
+  await accounts.network(r, 'push', 'origin')
+  assert.equal(git('--git-dir=.git/bare', 'for-each-ref', '--format=%(refname)'), 'refs/heads/main')
 })
