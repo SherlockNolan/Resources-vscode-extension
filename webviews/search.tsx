@@ -378,18 +378,31 @@ export function SearchPage({ sidebar }: { sidebar: boolean }) {
         }}
       >
         <header>
-          {[true, false].map((content) => (
-            <button
-              key={String(content)}
-              type="button"
-              aria-pressed={content === q.content}
-              onClick={() => {
-                if (content !== q.content) set({ content, kind: 'any' })
-              }}
-            >
-              {content ? tr('Contents') : tr('Files')}
-            </button>
-          ))}
+          <div role="tablist" aria-label={tr('Search Mode')}>
+            {[true, false].map((content) => (
+              <button
+                key={String(content)}
+                id={content ? 'rs-contents' : 'rs-files'}
+                type="button"
+                role="tab"
+                aria-selected={content === q.content}
+                aria-controls="rs-query"
+                tabIndex={content === q.content ? 0 : -1}
+                onKeyDown={(e) => {
+                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+                  e.preventDefault()
+                  const next = e.key === 'Home' || (e.key !== 'End' && !content)
+                  document.getElementById(next ? 'rs-contents' : 'rs-files')?.focus()
+                  if (next !== content) set({ content: next, kind: 'any' })
+                }}
+                onClick={() => {
+                  if (content !== q.content) set({ content, kind: 'any' })
+                }}
+              >
+                {content ? tr('Contents') : tr('Files')}
+              </button>
+            ))}
+          </div>
           <span className="grow" />
           {running ? (
             <Button name="debug-stop" title={tr('Cancel')} click={() => send('cancel')} />
@@ -407,7 +420,7 @@ export function SearchPage({ sidebar }: { sidebar: boolean }) {
           {sidebar && (
             <Button
               name="open-preview"
-              title={tr('Open Full Search')}
+              title={tr('Open Search in Editor')}
               click={() => send('openPage', { q, ids })}
             />
           )}
@@ -420,11 +433,16 @@ export function SearchPage({ sidebar }: { sidebar: boolean }) {
             <MenuItem label={tr('Saved Searches')} run={() => send('savedSearches')} />
             <hr />
             <MenuItem label={tr('Go to File')} run={() => send('quickFile')} />
-            <MenuItem label={tr('Manage Search Cache')} run={() => send('cache')} />
+            <MenuItem label={tr('Manage Search Cache…')} run={() => send('cache')} />
             <MenuItem label={tr('Manage Environments…')} run={() => send('manager')} />
           </MoreMenu>
         </header>
-        <div className="rs-controls">
+        <div
+          className="rs-controls"
+          role="tabpanel"
+          id="rs-query"
+          aria-labelledby={q.content ? 'rs-contents' : 'rs-files'}
+        >
           <div className="rs-run">
             {q.content && (
               <button

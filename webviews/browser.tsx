@@ -466,7 +466,7 @@ export function Browser() {
               {scopeLabel(s)}
             </option>
           ))}
-          <option value="discover">{tr('Connect to Environment…')}</option>
+          <option value="discover">{tr('Connect to WSL or a Container…')}</option>
           <option value="manager">{tr('Resources Manager')}</option>
         </optgroup>
       )}

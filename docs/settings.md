@@ -37,7 +37,7 @@ These options apply to the tabs VS Code reopens. Profile connections, repository
 - **`keep`** keeps connections and collectors. Hidden targets use the background interval.
 - **`disconnect`** lists affected Resources sessions and known tasks before disconnecting. Keep the connections, confirm disconnection, or cancel the switch. Shared environments, required container hosts and VS Code's own connection stay available.
 
-Changing the SSH configuration path can disconnect existing sessions. After editing aliases in the current file, run **Resources: Refresh**. Removing an alias from the list can close its session.
+Changing the SSH configuration path can disconnect existing sessions. After editing aliases in the current file, run **Resources: Refresh Environments and Files**. Removing an alias from the list can close its session.
 
 ## Files
 

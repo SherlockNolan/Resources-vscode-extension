@@ -23,6 +23,8 @@ const colors = {
   'checkbox-border': '#454545',
   'menu-background': '#252525',
   'list-activeSelectionBackground': '#04395e',
+  'toolbar-hoverBackground': '#383838',
+  'panelTitle-activeBorder': '#0078d4',
   focusBorder: '#007acc',
   'button-background': '#0078d4',
   'button-foreground': '#fff',
@@ -113,11 +115,27 @@ async function test() {
         const scope = page.locator('.rs-scopeTools .resourceScope')
         await scope.waitFor()
         assert.equal(await scope.evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px')
-        const tabs = page.locator('header button[aria-pressed]')
-        assert.equal(await tabs.first().getAttribute('aria-pressed'), 'true')
+        const tabs = page.getByRole('tab')
+        assert.equal(await tabs.first().getAttribute('aria-selected'), 'true')
+        const tabWidths = () => tabs.evaluateAll((items) => items.map((el) => el.offsetWidth))
+        const widths = await tabWidths()
         await tabs.last().click()
+        assert.deepEqual(await tabWidths(), widths)
+        await tabs.last().evaluate((el) => {
+          const style = getComputedStyle(el)
+          const line = getComputedStyle(el, '::after')
+          if (
+            style.borderLeftWidth !== '0px' ||
+            style.outlineStyle !== 'none' ||
+            style.backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+            line.borderBottomWidth !== '1px' ||
+            line.borderBottomColor !== 'rgb(0, 120, 212)'
+          ) throw Error('The selected search tab should only have a theme underline')
+        })
         assert.equal(await page.locator('.rs-replace').count(), 0)
-        await tabs.first().click()
+        await tabs.last().press('ArrowLeft')
+        assert.equal(await tabs.first().getAttribute('aria-selected'), 'true')
+        assert.ok(await tabs.first().evaluate((el) => el.matches(':focus-visible')))
         await page.locator('.rs-replace').click()
         assert.equal(await page.locator('#rs-replacement .codicon-replace-all').count(), 1)
         await page.locator('.rs-dots').click()
@@ -136,8 +154,14 @@ async function test() {
           { host: 'gpu-02', path: '/srv', id: 'offline', online: false },
         ]
         await send({ type: 'scopes', scope: 'custom', roots, ids: roots.map((r) => r.id) })
-        await page.locator('.rs-scopeTools').hover()
-        const add = page.locator('.rs-scopeTools .codicon-add')
+        await page.locator('.rs-disclosure').hover()
+        const add = page.locator('.rs-scopeTools > .tool')
+        const getButtonStyle = () => add.evaluate((el) => getComputedStyle(el).backgroundColor)
+        assert.equal(await getButtonStyle(), 'rgba(0, 0, 0, 0)')
+        const position = await scope.boundingBox()
+        await add.hover()
+        assert.equal(await getButtonStyle(), 'rgb(56, 56, 56)')
+        assert.deepEqual(await scope.boundingBox(), position)
         await add.click()
         assert.equal(await page.evaluate(() => window.calls.at(-1).type), 'addFolders')
         await page.locator('.rs-folder').last().hover()

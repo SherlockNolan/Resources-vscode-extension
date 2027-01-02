@@ -14,7 +14,7 @@ Resources runs in the local extension host. You can browse a local folder, open 
 
 ## Take the Quick Start tour
 
-Quick Start opens once per VS Code profile. Choose **Next** or **Back**, use the left and right arrow keys, or jump to a topic in the navigation list. To reopen the tour, press `Ctrl+Shift+P` and run **Resources: Quick Start**.
+Quick Start opens once per VS Code profile. Choose **Next** or **Back**, use the left and right arrow keys, or jump to a topic in the navigation list. To reopen the tour, press `Ctrl+Shift+P` and run **Resources: Open Quick Start**.
 
 The six feature pages follow a sample project named `training`. Watch **Files** copy a configuration file to `lab-gpu`, see **Monitor** identify the process using 26 GB of GPU memory, and follow **Git** from a commit to a side-by-side diff. Pause or replay each demo using the controls above it. With reduced motion enabled, each demo shows its result. These examples work offline and never run commands, transfer files or connect to a host.
 
@@ -49,7 +49,7 @@ For example, select `lab-gpu` in Monitor from a local window, then open a reposi
 
 ## WSL and containers
 
-In **Explorer → Resources Locations**, expand **WSL** or **Docker / Dev Containers** and choose the first row. You can also run **Resources: Connect to Environment…**. Opening the tree only shows saved targets. The selector lists environments on demand and selecting one connects it.
+In **Explorer → Resources Locations**, expand **WSL** or **Docker / Dev Containers** and choose the first row. You can also run **Resources: Connect to WSL or a Container…**. Opening the tree only shows saved targets. The selector lists environments on demand and selecting one connects it.
 
 - **WSL** uses the distribution's default user. Choosing a stopped distribution starts it. Disconnecting closes Resources sessions and leaves the distribution running.
 - **Docker** lists running containers in the active Docker context. Choose Local or a Linux SSH server you already connected in Resources. The Docker CLI and permission to use the daemon are required on that host. The command does not build or start containers. A rebuilt container gets a new ID. Select it again and use **Resources: Forget Environment…** to remove the old entry.
@@ -131,18 +131,18 @@ Host lab-cpu
 
 1. From a local terminal, try `ssh lab-gpu`. On first use, verify the host fingerprint with the server administrator before accepting it. Exit the session.
 2. If the key has a passphrase, load it into the SSH agent available to VS Code. Run `ssh -o BatchMode=yes lab-gpu hostname`. A successful test prints the server's name without asking for input.
-3. In VS Code, run **Resources: Refresh**. Expand **Explorer → Resources Locations → SSH Servers**. Click the alias to connect, or expand its arrow and choose **Connect**.
+3. In VS Code, run **Resources: Refresh Environments and Files**. Expand **Explorer → Resources Locations → SSH Servers**. Click the alias to connect, or expand its arrow and choose **Connect**.
 4. Open your home directory or `/`. Right-click the project folder and choose **Open in Resources Files**. Use **Open in Integrated Terminal** to start a shell in that directory.
 
 Repeat the connection steps for `lab-cpu` when you need it. Adding aliases to the file leaves them offline. With both connected, try the [two-server workflow](README.md#example-workflow).
 
 For a separate SSH config, set [`resources.sshConfig`](settings.md#connection-and-monitoring) and use the same file with `ssh -F` in your tests. Resources delegates keys, usernames, ports, and jump hosts to OpenSSH.
 
-**Password-only login.** Run **Resources: Connect Interactively in Local Terminal** if you need a password prompt. The terminal is independent. Files, Git over SSH, and Monitor still need a login that works in batch mode. Resources does not save SSH passwords.
+**Password-only login.** Run **Resources: Open Terminal for Environment…** if you need a password prompt. The terminal is independent. Files, Git over SSH, and Monitor still need a login that works in batch mode. Resources does not save SSH passwords.
 
 ## Connect a Windows server
 
-Open **Monitor**, select the alias, and review the **Upload and Run** prompt if it appears. See [Windows collector and sensors](monitor.md#windows-collector-and-sensors) for the cache location and optional sensor requirements. For a shell, use **Resources: Connect Interactively in Local Terminal**. For Files, enable the OpenSSH SFTP subsystem if the session helper is unavailable. For Git, install Git for Windows with its bundled Bash and make git.exe available on PATH.
+Open **Monitor**, select the alias, and review the **Upload and Run** prompt if it appears. See [Windows collector and sensors](monitor.md#windows-collector-and-sensors) for the cache location and optional sensor requirements. For a shell, use **Resources: Open Terminal for Environment…**. For Files, enable the OpenSSH SFTP subsystem if the session helper is unavailable. For Git, install Git for Windows with its bundled Bash and make git.exe available on PATH.
 
 ## Session behavior
 

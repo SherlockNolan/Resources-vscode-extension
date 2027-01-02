@@ -50,20 +50,36 @@
   margin: 0 10px 6px 12px;
   gap: 2px;
 }
-.rs-search header [aria-pressed] {
+.rs-search [role='tablist'] {
+  display: flex;
   height: 100%;
-  padding: 0 9px;
+  --tab-inset: 9px;
+}
+.rs-search [role='tab'] {
+  position: relative;
+  height: 100%;
+  padding: 0 var(--tab-inset);
+  border: 0;
   border-radius: 0;
-  border-bottom: 2px solid transparent;
+  color: var(--vscode-panelTitle-inactiveForeground, var(--rs-dim));
 }
-.rs-search header [aria-pressed]:hover {
+.rs-search [role='tab']:hover:not(:disabled),
+.rs-search [role='tab'][aria-selected='true'] {
   background: transparent;
-  color: var(--vscode-textLink-foreground);
+  color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground));
 }
-.rs-search header [aria-pressed='true'] {
-  border-color: var(--vscode-focusBorder);
-  color: var(--vscode-textLink-foreground);
-  font-weight: 600;
+.rs-search [role='tab'][aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--tab-inset);
+  bottom: 2px;
+  border-bottom: 1px solid var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder));
+}
+.rs-search [role='tab']:focus:not(:focus-visible) {
+  outline: none;
+}
+.rs-search [role='tab']:focus-visible {
+  outline-offset: -3px;
 }
 .rs-controls {
   margin: 0 11px 5px 21px;
@@ -233,8 +249,27 @@
 .rs-file:hover {
   background: var(--rs-hover);
 }
-.rs-search :is(.rs-scopeTools, .rs-host, .rs-folder, .rs-hit) button:hover:not(:disabled) {
+.rs-search .rs-disclosure:hover:not(:disabled),
+.rs-search :is(.rs-host, .rs-folder, .rs-hit) button:hover:not(:disabled) {
   background: transparent;
+}
+.rs-search .rs-scopeTools > .tool {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  border: 0;
+  border-radius: var(--vscode-cornerRadius-small, 3px);
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+}
+.rs-search .rs-scopeTools > .tool:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, color-mix(in srgb, currentColor 12%, transparent));
+}
+.rs-search .rs-scopeTools > .tool:hover:not(:focus-visible) {
+  outline: 1px dashed var(--vscode-toolbar-hoverOutline, transparent);
+  outline-offset: -1px;
+}
+.rs-search .rs-scopeTools > .tool:active:not(:disabled) {
+  background: var(--vscode-toolbar-activeBackground, color-mix(in srgb, currentColor 20%, transparent));
 }
 @media (hover: hover) {
   .rs-search :is(.rs-scopeTools, .rs-folder, .rs-hit):not(:hover, :focus-within) > .tool {
@@ -397,8 +432,8 @@
     margin-left: 4px;
     margin-right: 4px;
   }
-  .rs-search header [aria-pressed] {
-    padding: 0 5px;
+  .rs-search [role='tablist'] {
+    --tab-inset: 5px;
   }
   .rs-search .rs-scopeTools .resourceScope {
     font-size: 11px;

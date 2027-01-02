@@ -50,7 +50,7 @@ Run these commands from a checkout with dependencies installed. Both servers lis
 | Command | Where to use it |
 |---|---|
 | `pnpm dev:ui` | Open the browser preview. Pick Git, Files, Monitor, SSH Tunnels, Git Accounts, Git Activity, Profiles, Search, or the Search and Monitor sidebars. |
-| `pnpm dev` | Open an Extension Development Host. Use **Resources Git: Open Git Repository…** to test a checkout or open a Resources view. This window can act on **real** repositories, connections and credentials. |
+| `pnpm dev` | Open an Extension Development Host. Use **Resources: Open Git Repository…** to test a checkout or open a Resources view. This window can act on **real** repositories, connections and credentials. |
 | `pnpm run test:dev` | Check the preview scenes and verify CSS updates and React state preservation in Chrome. Set `CHROME_PATH` if necessary. |
 
 **Browser preview.** Choose a scene, a light, dark or high contrast theme, English or Simplified Chinese, and a preview width. The URL remembers these choices. The refresh button resets the current scene. The frame renders the actual Webview components and Monaco Diff with sample data from `tests/fixtures`. The footer identifies simulated actions. This mode has no extension host, SSH sessions or Git commands. Use the development host to verify real VS Code colors, menus, editor tabs and Git operations.
@@ -101,7 +101,7 @@ The Windows host tests use PowerShell 7 and `code.cmd` on `PATH`. The separate `
 
 Run `pnpm run package` or, on Windows, `start.bat package`. Both VSIX files go to `artifacts/vsix/<version>/`, using the version in `package.json`. Install `SherlockNolan.resources-<version>.vsix`. It includes the Remote Helper, English guides and screenshots. Keep release packages outside `dist/`, which the build cleans. Packaging requires both Windows artifacts.
 
-The extension's **Details** page uses the full root README. During packaging, VSCE rewrites relative image and document links to GitHub URLs on `main`. Before uploading, check that the images and linked guides are public on that branch. For offline reading, **Resources: Quick Start** opens the illustrated guide bundled in `docs/`.
+The extension's **Details** page uses the full root README. During packaging, VSCE rewrites relative image and document links to GitHub URLs on `main`. Before uploading, check that the images and linked guides are public on that branch. For offline reading, **Resources: Open Quick Start** opens the illustrated guide bundled in `docs/`.
 
 Install the VSIX in an isolated VS Code profile and verify the affected views before distributing it. Keep generated output, test profiles, and packages out of source control.
 

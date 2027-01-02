@@ -111,7 +111,7 @@ export async function chooseEnvironment(
           : []),
         { label: '$(server-environment) Docker / Dev Containers', platform: 'docker' as const },
       ],
-      { title: tr('Connect to Environment…') },
+      { title: tr('Connect to WSL or a Container…') },
     )
     kind = pick?.platform
   }

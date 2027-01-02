@@ -100,6 +100,7 @@ try {
     await page.getByRole('button', { name: view, exact: true }).click()
     await check(selector)
     if (view.startsWith('Search')) {
+      if (view === 'Search Sidebar') await page.selectOption('#size', '360')
       const dropdown = frame.locator('.rs-scopeTools .resourceScope')
       await dropdown.click()
       await frame.getByRole('menuitemradio', { name: 'Custom Folders' }).click()
@@ -110,19 +111,27 @@ try {
       for (const theme of ['hc', 'dark', 'light']) {
         await page.selectOption('#theme', theme)
         await check('body.vscode-' + (theme === 'hc' ? 'high-contrast' : theme))
-        await frame.locator('.rs-scopeTools').hover()
+        await frame.locator('.rs-disclosure').hover()
+        await frame.locator('.rs-scopeTools > .tool').hover()
+        if (theme === 'light')
+          await frame.locator('.rs-search form').screenshot({ path: `.test-output/${view}-hover.png` })
         const layout = await frame.locator('.rs-search').evaluate((el) => {
           const box = (s) => el.querySelector(s).getBoundingClientRect()
           const add = box('.rs-scopeTools .tool')
           const scope = box('.rs-scopeTools .resourceScope')
+          const hover = getComputedStyle(el.querySelector('.rs-scopeTools .tool'))
+          const row = getComputedStyle(el.querySelector('.rs-scopeTools'))
           return {
+            feedback:
+              (hover.outlineStyle !== 'none' && hover.outlineColor !== 'rgba(0, 0, 0, 0)') ||
+              (hover.backgroundColor !== 'rgba(0, 0, 0, 0)' && hover.backgroundColor !== row.backgroundColor),
             gap: scope.left - add.right,
             vertical: box('.rs-scopeTools').top - box('.rs-dots').bottom,
             overflow: el.querySelector('form').scrollWidth - el.querySelector('form').clientWidth,
           }
         })
         assert.ok(
-          layout.gap >= 0 && layout.gap <= 5 && layout.vertical >= 0 && layout.overflow <= 1,
+          layout.feedback && layout.gap >= 0 && layout.gap <= 5 && layout.vertical >= 0 && layout.overflow <= 1,
           JSON.stringify(layout),
         )
       }
@@ -130,10 +139,11 @@ try {
       await input.fill('model')
       await input.press('Enter')
       await check('.rs-hit code')
-      await frame.locator('header button[aria-pressed]').last().click()
+      await frame.getByRole('tab', { name: 'Files', exact: true }).click()
       await input.fill('train')
       await input.press('Enter')
       await check('.rs-hit .codicon-file')
+      if (view === 'Search Sidebar') await page.selectOption('#size', '0')
     }
     if (view === 'Profiles') {
       await page.selectOption('#scene', '1')

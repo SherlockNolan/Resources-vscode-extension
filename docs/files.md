@@ -44,12 +44,12 @@ A profile can group folders from several machines without changing your VS Code 
    - Use `↑` or `↓` to focus a folder, then `Space` to toggle its checkbox. While typing a path, spaces remain part of its name. Use **Select Current Folder** to include the directory you are browsing.
    - Clear the field or choose **Folder Locations** to switch environments. For example, check `project` on two servers and a local drive. The title shows the total. Choose **OK** or press `Ctrl+Enter` (`Cmd+Enter` on macOS) once to add all three to the profile. `Esc` discards the selection.
    - Use a folder’s context menu to add it directly, or choose **Add Current Folder to Resources Workspace** in a Files tab.
-3. Run **Resources: Group and Sort…** to group roots by host or show a flat list. Drag one project root onto another to reorder the shortcuts. Removing a project from the profile keeps the folder on disk.
+3. Run **Resources: Group and Sort Workspace Folders…** to group roots by host or show a flat list. Drag one project root onto another to reorder the shortcuts. Removing a project from the profile keeps the folder on disk.
 4. Use **Resources: Switch Workspace Profile…** to change sets. Resources saves your folders and the Git repositories you open in each profile. After restarting VS Code, choose a profile from **Resources Workspace** or **Resources Repositories**. The picker lists the last selection first. The last profile stays inactive until you open it. Opening a profile connects all linked environments by default.
 
 ### Manage profiles
 
-From **Switch Workspace Profile…**, choose **Manage Workspace Profiles…**. You can also run **Resources: Resources Manager · Workspace Profiles…** from the Command Palette. Selecting a name in the editor lets you review or edit that profile without activating it. Choose **Switch to Profile** to use it.
+From **Switch Workspace Profile…**, choose **Manage Workspace Profiles…**. You can also run **Resources: Manage Workspace Profiles…** from the Command Palette. Selecting a name in the editor lets you review or edit that profile without activating it. Choose **Switch to Profile** to use it.
 
 The profile editor has three tabs. **Resources** shows environments, folders and saved Git repositories. **Shortcuts** collects port forwards, command snippets and saved searches. **Preferences** controls folder order, server grouping and Git discovery. Use the arrow keys to move between tabs.
 
@@ -90,7 +90,7 @@ Use **Toggle File Navigation**, the first button on the Files toolbar, to show o
 
 By default, the tree follows the current folder. When you edit a file beside a Files tab, the tree locates the file's parent and the listing on the right stays where you left it. Once all Files tabs are hidden or closed, the Resources sidebar follows the active editor, preferring the deepest matching project root.
 
-Toggle **Follow Active Editor and Files Tab** on the sidebar toolbar to pause this behavior. Run **Resources: Reveal in Resources Sidebar** to locate a file once. The sidebar uses VS Code's `files.exclude` setting. Dotfiles such as `.gitignore` are visible by default, while excluded paths reveal their nearest visible parent. Use **Toggle Hidden Files** to include excluded entries.
+Toggle **Follow Active Editor and Files Tab** on the sidebar toolbar to pause this behavior. Run **Resources: Reveal in Resources Sidebar** to locate a file once. The sidebar uses VS Code's `files.exclude` setting. Dotfiles such as `.gitignore` are visible by default, while excluded paths reveal their nearest visible parent. Use **Toggle Hidden File Visibility** to include excluded entries.
 
 ## Navigate by path
 
@@ -126,9 +126,10 @@ The filter button narrows the names already loaded. It sends no directory reques
 
 | Entry point | Scope and operation |
 | --- | --- |
-| **Resources Search** in the Activity Bar | Choose **Contents** for text or **Files** for names. Expand **Search In** to select environments and folders. Open the full page to carry over the query and selections. |
+| **Resources: Show Search Sidebar** | Choose **Contents** for text or **Files** for names. Expand **Search In** to select environments and folders. Choose **Open Search in Editor** to carry over the query and selections. |
+| **Resources: Search in Current Folder** | Search file names under the selected folder in Files. |
 | **Resources: Go to File** | Type part of a name or path. Recent files appear first, then indexed paths. Select a result to open it. |
-| **Resources: Open Full Search** | Use the same modes and filters with a larger results area. Toggle the read-only preview to inspect matching lines. Each root returns up to 2,500 hits. |
+| **Resources: Open Search in Editor** | Use the same modes and filters with a larger results area. Toggle the read-only preview to inspect matching lines. Each root returns up to 2,500 hits. |
 | **Advanced Search Here** | Open the full search UI with only the current directory checked. |
 
 **Current Workspace** combines VS Code folders and the current Resources profile. Check an environment to include its folders or check folders individually. Collapsing a group keeps the selection. Offline hosts stay disconnected.
@@ -141,9 +142,9 @@ In a trusted workspace, expand the arrow beside **Contents** search to enter rep
 
 In a trusted remote window, [Auto](getting-started.md#how-auto-works) lets you search before the Remote Helper is ready, even if [setup fails](troubleshooting.md#remote-helper-setup). Resources uses VS Code to list names and read text files up to **8 MiB each** for local matching. Narrow the folder or file pattern to reduce data transfer. Background indexing for that host waits for the helper.
 
-On Windows, unfiltered name searches can use a running Everything instance. Resources also enumerates paths to cover unindexed folders. Text search normally runs on the file host with ripgrep when available. Linux can use grep and Windows SSH can use PowerShell. Regex syntax can vary across engines. The index records paths, never file contents. Workspace indexes live on this computer. Temporary folders use memory only. **Manage Search Cache** shows usage by host and folder.
+On Windows, unfiltered name searches can use a running Everything instance. Resources also enumerates paths to cover unindexed folders. Text search normally runs on the file host with ripgrep when available. Linux can use grep and Windows SSH can use PowerShell. Regex syntax can vary across engines. The index records paths, never file contents. Workspace indexes live on this computer. Temporary folders use memory only. **Manage Search Cache…** shows usage by host and folder.
 
-Background indexing skips large folders. An explicit search asks whether to continue, skip once or exclude the folder from the current profile. Partial results remain visible. Reset exclusions in **Manage Search Cache**, then run the query again.
+Background indexing skips large folders. An explicit search asks whether to continue, skip once or exclude the folder from the current profile. Partial results remain visible. Reset exclusions in **Manage Search Cache…**, then run the query again.
 
 ## Compare, recover and follow logs
 

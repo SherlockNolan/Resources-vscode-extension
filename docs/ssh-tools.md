@@ -6,7 +6,7 @@
 
 Right-click a folder in Resources and choose **Open in Integrated Terminal**. The terminal starts in that directory, locally or on a connected Linux host. Repeat the command for another terminal tab. Remote terminals opened this way belong to the host session and close when you disconnect.
 
-For a password prompt or a Windows SSH shell, run **Resources: Connect Interactively in Local Terminal**. Close that separate login yourself. It does not authenticate Files or Monitor.
+For a password prompt or a Windows SSH shell, run **Resources: Open Terminal for Environment…**. Close that separate login yourself. It does not authenticate Files or Monitor.
 
 ## Forward a port
 
@@ -59,11 +59,11 @@ Saving an empty crontab clears that user's scheduled entries. Closing the draft 
 
 Right-click a connected host and select **View Shell Environment**. The names and values come from a new shell on that host. A running training process can have different values. Type a name to narrow the list. Select a masked value to inspect just that variable.
 
-**Command Snippets…** stores named shell commands and working directories in the current Resources profile on this computer. Keep credentials out of snippets. Select a snippet to edit, remove or run it. You can change the command and working directory before confirming the list of hosts.
+**Manage Command Snippets…** stores named shell commands and working directories in the current Resources profile on this computer. Keep credentials out of snippets. Select a snippet to edit, remove or run it. You can change the command and working directory before confirming the list of hosts.
 
 ## Run a batch command
 
-Run **Resources: Run Batch Command**. Choose **New Batch Command** and select one or more connected Linux hosts. Try a read-only check such as
+Run **Resources: Run Command on Multiple Servers…**. Choose **New Batch Command** and select one or more connected Linux hosts. Try a read-only check such as
 
 ```sh
 hostname && df -h /

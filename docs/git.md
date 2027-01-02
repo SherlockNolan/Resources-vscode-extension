@@ -16,9 +16,9 @@ In a Remote-SSH, WSL or Dev Container window with the [helper](getting-started.m
 
 - **From Files**, open the project folder and select **Open in Resources Git**.
 - **From Source Control → Repositories**, open the repository row's **…** menu or right-click it, then choose **Open in Resources Git**. In a Remote-SSH, WSL or Dev Container window, the Remote Helper adds this entry to VS Code's Git repositories. If the list is hidden, enable **Repositories** in the Source Control view menu.
-- **From the Command Palette**, run **Resources Git: Open Git Repository…**. Choose **Local** or a connected server. For a remote repository, enter a path such as `~/training`.
+- **From the Command Palette**, run **Resources: Open Git Repository…**. Choose **Local** or a connected server. For a remote repository, enter a path such as `~/training`.
 
-Use **Resources Git: Clone Repository** for a new checkout, **Resources Git: Initialize Repository** for an existing folder, or **Resources Git: Scan Folders** to find repositories under a chosen directory. Scanning records entries in **Source Control → Resources Repositories**. Open one to load its status.
+Use **Resources: Clone Git Repository…** for a new checkout, **Resources: Initialize Git Repository…** for an existing folder, or **Resources: Scan Folder for Git Repositories…** to find repositories under a chosen directory. Scanning records entries in **Source Control → Resources Repositories**. Open one to load its status.
 
 Double-click the Git tab to keep it open in VS Code. The **Pin Repository** button beside the repository name controls which repository the page shows. Pinning keeps the tab open and adds a small pin to its Git icon. Choose **Follow Repository Selection** to unlock it. The page stays exactly where it is until you select a repository.
 
@@ -125,7 +125,7 @@ If authentication fails, use **Switch Account** or sign in again. A write denial
 
 The SSH login to a computer and the Git credentials for a repository's remote are separate. For example, connecting to `lab-gpu` lets you open a checkout there. Fetching from its `origin` can still require authorization.
 
-1. Open **Resources Git: Accounts and Access**. The list shows accounts you have added. Choose **Add Account** to check local sign-ins and loaded SSH keys, or enter an HTTPS token. Select **Refresh** after setting up an agent or signing in from a terminal.
+1. Open **Resources: Manage Git Accounts and Access**. The list shows accounts you have added. Choose **Add Account** to check local sign-ins and loaded SSH keys, or enter an HTTPS token. Select **Refresh** after setting up an agent or signing in from a terminal.
 2. Choose **Select Account** for read access. **Push Access** has a separate grant for network remotes, even when the URL is the same.
 3. Review the host, repository path, remote name, URL, and credential source. Choose **Allow and Remember** only for a trusted target.
 4. Use **Test Connection** to check read access. Set **Commit Identity** separately if you need to change the author name and email.
@@ -148,7 +148,7 @@ During an authorized remote operation, processes on the server may have access t
 
 ## Follow a Git task
 
-Open **Resources Git: Show Git Activity**. Filter by host and repository, select a task, and inspect the command, live output, elapsed time, and exit code. You can cancel a running or queued task and retry eligible operations. Output is bounded, and some operations record only a summary.
+Open **Resources: Show Git Activity**. Filter by host and repository, select a task, and inspect the command, live output, elapsed time, and exit code. You can cancel a running or queued task and retry eligible operations. Output is bounded, and some operations record only a summary.
 
 **User** contains explicitly started operations, including manual refresh and fetch. **Background** includes automatic refresh, scheduled fetch and the history, commit details and diff that the Git view loads. The view labels those entries **View Read**.
 

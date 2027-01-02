@@ -31,13 +31,13 @@ Review a local Git commit, edit `train.py` on `lab-gpu`, check which GPUs are fr
 2. Open **Explorer → Resources Locations**. Try **Local**, or select a Linux host under **SSH Servers** from your `~/.ssh/config`.
 3. Right-click a folder and choose **Open in Resources Files**. Double-click a file to edit it, or choose **Open in Integrated Terminal** to work in that directory.
 
-**Try it offline.** Run **Resources: Quick Start** from the Command Palette for six interactive examples. The tour uses sample data and leaves your hosts disconnected. Choose **Read the user guide** in the tour to open the illustrated guide bundled with the extension. The interface follows the VS Code display language and supports English and Simplified Chinese.
+**Try it offline.** Run **Resources: Open Quick Start** from the Command Palette for six interactive examples. The tour uses sample data and leaves your hosts disconnected. Choose **Read the user guide** in the tour to open the illustrated guide bundled with the extension. The interface follows the VS Code display language and supports English and Simplified Chinese.
 
-Already in a Remote-SSH, WSL or Dev Container window? Files uses the current connection. By default, Resources installs the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) in the background when you open a trusted Remote-SSH folder. In trusted WSL and Dev Container windows, it installs the helper when needed. For Windows SSH, select the host in Files. For WSL and running Docker containers, use [Connect to Environment](docs/getting-started.md#wsl-and-containers).
+Already in a Remote-SSH, WSL or Dev Container window? Files uses the current connection. By default, Resources installs the bundled [Remote Helper](docs/getting-started.md#work-in-an-existing-remote-ssh-window) in the background when you open a trusted Remote-SSH folder. In trusted WSL and Dev Container windows, it installs the helper when needed. For Windows SSH, select the host in Files. For WSL and running Docker containers, use [Connect to WSL or a Container…](docs/getting-started.md#wsl-and-containers).
 
 ## Set up a workspace for each task
 
-Open **Resources: Resources Manager · Workspace Profiles…**. In **All Environments**, pick a known environment to browse its folders or scan a specific directory for Git repositories. Adding a folder or repository links its environment to the profile. You can also add an environment on its own.
+Open **Resources: Manage Workspace Profiles…**. In **All Environments**, pick a known environment to browse its folders or scan a specific directory for Git repositories. Adding a folder or repository links its environment to the profile. You can also add an environment on its own.
 
 **Switch Workspace Profile…** opens the chosen profile. By default, Resources connects its linked environments and starts Monitor as each becomes available. Returning to another profile keeps existing connections and stops only the automatic monitoring of environments you leave behind. You can [configure these choices independently](docs/settings.md#connection-and-monitoring).
 

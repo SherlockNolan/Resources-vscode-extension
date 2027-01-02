@@ -40,7 +40,8 @@ Use the current VS Code display language, font, Codicons and theme variables. Us
 ## Toolbars and rows
 
 - Keep view actions in the title bar or toolbar. Put contextual actions at the right edge of their group or row. Reserve their space. Reveal them on hover and keyboard focus. Keep them reachable on touch devices.
-- Paint a single hover background across the row, using `--vscode-list-hoverBackground`. Child buttons stay transparent on hover. Preserve independent focus outlines and the selected state.
+- Paint a single hover background across list rows using `--vscode-list-hoverBackground`. Child buttons stay transparent on hover. In toolbars such as **Search In**, give independent actions such as **Add Folders to Search…** their own toolbar hover and pressed states. Preserve keyboard focus outlines.
+- For search mode tabs, use the panel title colors and a 1px indicator under the active label. Keep label widths stable and show a focus ring only for keyboard navigation.
 - Use a disclosure button with `aria-expanded` and `aria-controls` for a collapsible group. Keep actions outside the disclosure button. Filtering may reveal matches temporarily. Clearing the filter restores the original folds.
 
 ## Forms and verification

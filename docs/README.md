@@ -10,7 +10,7 @@ Use the Command Palette (`Ctrl+Shift+P`) to search for **Resources** or **Resour
 
 | I want to… | Open in VS Code | Guide |
 | --- | --- | --- |
-| See which environments are available and choose a profile | **Resources: Resources Manager · Workspace Profiles…** | [Environments and profiles](design.md#environments-and-profiles) |
+| See which environments are available and choose a profile | **Resources: Manage Workspace Profiles…** | [Environments and profiles](design.md#environments-and-profiles) |
 | Use an SSH alias, key, or jump host | **Resources: Edit SSH Configuration** | [Connect a machine](getting-started.md#connect-a-linux-server) |
 | Check when Resources installs the Remote Helper | **Settings** → `@id:resources.remote.helperMode` | [How Auto works](getting-started.md#how-auto-works) |
 | Keep a set of project folders together | **Explorer → Resources Workspace** | [Workspace profiles](files.md#workspace-profiles) |
@@ -19,8 +19,8 @@ Use the Command Palette (`Ctrl+Shift+P`) to search for **Resources** or **Resour
 | Copy a folder to another server | **Explorer → Resources Transfers** to track the copy | [Transfers](files.md#transfer-files) |
 | See who is using a GPU | **Monitor → Overview → View Procs** | [Processes](monitor.md#find-a-process) |
 | Pick GPUs for a new job | **Monitor → Overview → Copy Env Var** | [CUDA selection](monitor.md#select-gpus-for-a-job) |
-| Review a commit or stage part of a file | **Resources Git: Open Git Repository…** | [Git](git.md) |
-| Check authorization or a failed push | **Resources Git: Show Git Activity** | [Accounts and activity](git.md#accounts-and-access) |
+| Review a commit or stage part of a file | **Resources: Open Git Repository…** | [Git](git.md) |
+| Check authorization or a failed push | **Resources: Show Git Activity** | [Accounts and activity](git.md#accounts-and-access) |
 | Open a forwarded service | **Resources: Manage SSH Tunnels** | [SSH tunnels](ssh-tools.md#forward-a-port) |
 | Manage a service, edit cron, or run a batch command | **Monitor** on a connected Linux host | [Server tools](ssh-tools.md#manage-a-service) |
 | Change defaults for one host or repository | **Preferences: Open User Settings (JSON)** | [Settings reference](settings.md) |
@@ -41,6 +41,6 @@ You train a model on one Linux server and analyze its metrics on another. Your l
 4. **[Transfer the results](files.md#transfer-files).** Open both folders in separate Files tabs. Copy `metrics.json` from `training` to `results` and confirm completion in **Resources Transfers**.
 5. **[Open both notebooks](ssh-tools.md#forward-a-port).** Forward each server's Jupyter port. Use the address in the `lab-cpu` row to inspect the copied metrics. Stop the listeners when you finish.
 
-To explore the interface without connecting a server, run **Resources: Quick Start**. Its examples are self-contained.
+To explore the interface without connecting a server, run **Resources: Open Quick Start**. Its examples are self-contained.
 
 [Build and test Resources](development.md) · [Orca Quick Commands](orca.md)

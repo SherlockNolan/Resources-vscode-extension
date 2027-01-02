@@ -36,7 +36,10 @@ body {
   --vscode-charts-blue: var(--vscode-focusBorder);
   --vscode-inputOption-activeBorder: var(--vscode-focusBorder);
   --vscode-inputOption-activeForeground: var(--vscode-foreground);
-  --vscode-toolbar-hoverBackground: var(--vscode-list-hoverBackground);
+  --vscode-toolbar-hoverBackground: #b8b8b850;
+  --vscode-panelTitle-activeBorder: var(--vscode-focusBorder);
+  --vscode-panelTitle-activeForeground: var(--vscode-foreground);
+  --vscode-panelTitle-inactiveForeground: var(--vscode-foreground);
   --vscode-button-secondaryBackground: var(--vscode-list-activeSelectionBackground);
   --vscode-button-secondaryForeground: var(--vscode-foreground);
   --vscode-textLink-foreground: var(--vscode-focusBorder);
@@ -68,6 +71,9 @@ body[data-theme='hc'] {
   --vscode-input-background: #303030;
   --vscode-list-activeSelectionBackground: #243e5a;
   --vscode-list-hoverBackground: #2a2d2e;
+  --vscode-toolbar-hoverBackground: #5a5d5e50;
+  --vscode-panelTitle-activeBorder: #0078d4;
+  --vscode-panelTitle-inactiveForeground: #9d9d9d;
   --vscode-button-background: #0078d4;
   --vscode-button-hoverBackground: #026ec1;
   --vscode-focusBorder: #56a8f5;
@@ -87,4 +93,7 @@ body[data-theme='hc'] {
   --vscode-focusBorder: #f38518;
   --vscode-contrastBorder: #6fc3df;
   --vscode-contrastActiveBorder: #f38518;
+  --vscode-toolbar-hoverBackground: transparent;
+  --vscode-toolbar-hoverOutline: var(--vscode-contrastActiveBorder);
+  --vscode-panelTitle-activeBorder: var(--vscode-contrastActiveBorder);
 }
