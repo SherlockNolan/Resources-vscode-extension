@@ -18,9 +18,12 @@ The example shows [GPU selection](#select-gpus-for-a-job). Press `Esc` to return
 
 ## Switch machines or pause sampling
 
-In Auto mode, selecting a server from Monitor reuses an existing session or connects directly over SSH. In a trusted Remote-SSH folder, Resources installs the [Remote Helper](getting-started.md#work-in-an-existing-remote-ssh-window) in the background. If setup fails or takes longer than 30 seconds, follow the notification to retry or reload the window.
+With [Auto](getting-started.md#how-auto-works), the connection depends on the target you select.
 
-The helper starts monitoring the current host by default. Disable `resources.remote.autoMonitor` to start manually. Stopping collection on a host marked **VS Code** keeps the window and its SSH connection open.
+- When you select an **SSH alias in a local window**, Monitor reuses an existing session or connects over SSH without starting a temporary session helper. Windows targets may still ask for [collector approval](#windows-collector-and-sensors).
+- Monitoring the **current host marked VS Code** requires the Remote Helper. Setup starts when you open a trusted Remote-SSH folder. In a trusted WSL or Dev Container window, selecting the host starts setup if needed. See [Remote Helper setup](troubleshooting.md#remote-helper-setup) if monitoring does not start.
+
+Sampling starts by default when the helper connects. Disable `resources.remote.autoMonitor` to start manually. Stopping collection on a host marked **VS Code** keeps the window and its connection open.
 
 Opening a [Resources profile](files.md#workspace-profiles) starts monitoring its available members by default. Turn off `resources.profiles.autoMonitor` for manual sampling. With automatic connection disabled, Monitor waits until you connect each member.
 

@@ -27,8 +27,8 @@ These options apply to the tabs VS Code reopens. Profile connections, repository
 | `resources.interval` | `1` | Seconds between samples when the target is visible in the focused window. Range 1–60. |
 | `resources.backgroundInterval` | `5` | Seconds between background samples. Range 1–120. |
 | `resources.monitor.historyMinutes` | `5` | Minutes of chart history kept in memory per host. Range 1–120. Reloading VS Code clears the samples. |
-| `resources.remote.helperMode` | `"auto"` | [Remote Helper mode](getting-started.md#choose-a-helper-mode) for trusted connections. `auto` installs in Remote-SSH folders at startup and in WSL or Dev Container windows on demand. Monitor can connect directly over SSH. `always` requires a helper and `never` disables helpers and install prompts. Reconnect direct environments or reload the remote VS Code window after changing this setting. |
-| `resources.remote.autoMonitor` | `true` | Start sampling the current trusted VS Code remote environment through the installed helper. |
+| `resources.remote.helperMode` | `"auto"` | [Auto](getting-started.md#how-auto-works) installs the helper in trusted Remote-SSH folders at startup and in trusted WSL or Dev Container windows on demand. Monitor can connect directly over SSH. [Other modes](getting-started.md#choose-a-helper-mode) are `always` (require a helper) and `never` (disable helpers and install prompts). Reconnect direct environments or reload the remote window after changing this setting. |
+| `resources.remote.autoMonitor` | `true` | Start sampling the current trusted VS Code remote environment when the helper is ready. Turning this off leaves Auto's installation behavior unchanged. |
 | `resources.profiles.autoConnect` | `true` | Connect the linked environments when you explicitly open a profile. Turn this off to connect each environment manually. |
 | `resources.profiles.autoMonitor` | `true` | Start sampling available members when you open a profile or connect one of its environments later. This setting alone never connects a remote host. |
 | `resources.profiles.onSwitch` | `stopMonitoring` | Controls environments unique to the previous profile. See below. |
